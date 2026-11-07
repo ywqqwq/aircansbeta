@@ -41,10 +41,10 @@
       </div>
       <div class="letter-honeypot" aria-hidden="true"><label>Website<input id="letterWebsite" type="text" tabindex="-1" autocomplete="off"></label></div>
       </fieldset><div id="letterChallenge"></div><p class="letter-error" id="letterSubmitError" role="alert"></p><button class="letter-link" id="letterRetryChallenge" type="button" hidden>重新加载投稿服务 ↻</button><button type="submit" class="letter-primary" id="letterSubmit" disabled>提交寄语　 ↗</button><p class="letter-help">提交后由管理员审核，并遵循你选择的公开方式。请在提交前确认内容。</p></form><div class="letter-step-actions"><button class="letter-link" id="letterBackCategory" data-step="category">← 重新选择章节</button></div></div>
-    <div data-letter-step="success" hidden><div class="letter-success"><h2 tabindex="-1">寄语提交成功</h2><p>你的心意已收下，正在等待管理员审核。</p><button class="letter-primary" id="letterOpenReceipt">查看我的信笺</button><button class="letter-link" data-step="welcome">返回寄语墙</button></div></div>
+    <div data-letter-step="success" hidden><div class="letter-success"><h2 tabindex="-1">寄语提交成功</h2><p>你的心意已收下，正在等待管理员审核。</p><div class="letter-success-actions"><button class="letter-primary" id="letterOpenReceipt">查看我的信笺</button><button class="letter-secondary" id="letterReturnWall">返回寄语墙</button></div></div></div>
     <div class="letter-note" id="letterLocal" hidden>本地预览 · 投稿和审核仅保存在这台电脑，尚未发布到线上。</div>
     </div><dialog class="letter-lightbox" id="letterLightbox" aria-label="寄语照片"><button aria-label="关闭照片">×</button><img alt="寄语附图"></dialog>
-    <dialog class="letter-receipt-dialog" id="letterSuccessDialog" aria-labelledby="letterSuccessTitle" aria-describedby="letterSuccessText"><button class="letter-dialog-close" id="letterCloseReceipt" aria-label="关闭成功提示">×</button><span class="letter-receipt-check" aria-hidden="true">✓</span><h2 id="letterSuccessTitle" tabindex="-1" autofocus>寄语提交成功</h2><p class="letter-receipt-intro">感谢你对艾热的爱。可右键或长按下方图片保存这封信笺。</p><img id="letterReceiptImage" alt="本次提交的寄语信笺"><p id="letterReceiptError" class="letter-error" role="status" hidden>寄语已提交成功，但信笺图片生成失败。你可以保存下面的文字，无需再次提交。</p><p id="letterReceiptFallback" hidden></p><a class="letter-secondary letter-download" id="letterDownload" download>下载信笺 JPG</a><p class="letter-help" id="letterSuccessText"></p><div class="letter-receipt-actions"><button class="letter-secondary" id="letterWriteAgain">继续选择章节</button><button class="letter-primary" id="letterDone">查看大家的寄语</button></div></dialog>`;
+    <dialog class="letter-receipt-dialog" id="letterSuccessDialog" aria-labelledby="letterSuccessTitle" aria-describedby="letterSuccessText"><button class="letter-dialog-close" id="letterCloseReceipt" aria-label="关闭成功提示">×</button><span class="letter-receipt-check" aria-hidden="true">✓</span><h2 id="letterSuccessTitle" tabindex="-1" autofocus>寄语提交成功</h2><p class="letter-receipt-intro">感谢你对艾热的爱。可右键或长按下方图片保存这封信笺。</p><img id="letterReceiptImage" alt="本次提交的寄语信笺"><p id="letterReceiptError" class="letter-error" role="status" hidden>寄语已提交成功，但信笺图片生成失败。你可以保存下面的文字，无需再次提交。</p><p id="letterReceiptFallback" hidden></p><a class="letter-secondary letter-download" id="letterDownload" download>下载信笺 JPG</a><p class="letter-help" id="letterSuccessText"></p><div class="letter-receipt-actions"><button class="letter-secondary" id="letterWriteAgain">继续选择章节</button><button class="letter-primary" id="letterDone">返回寄语墙</button></div></dialog>`;
 
   async function api(url, options) {
     const response = await fetch(url, { cache: 'no-store', ...options });
@@ -226,7 +226,13 @@
     } catch(e) { $('#letterSubmitError').textContent = e.name === 'TimeoutError' ? '网络超时，可再次点击提交；相同内容不会重复保存。' : e.message; if (widget !== null) { token = ''; window.turnstile.reset(widget); } }
     finally { submitting = false; refreshSubmit(); $('#letterFields').disabled = false; $('#letterBackCategory').disabled = false; $('#letterSubmit').textContent = '提交寄语　 ↗'; }
   };
-  $('#letterDone').onclick = () => { $('#letterSuccessDialog').close(); setStep('welcome'); $('#letterWall').scrollIntoView({ behavior: 'smooth' }); };
+  function returnToWall() {
+    if ($('#letterSuccessDialog').open) $('#letterSuccessDialog').close();
+    setStep('welcome');
+    $('#letterWall').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  $('#letterDone').onclick = returnToWall;
+  $('#letterReturnWall').onclick = returnToWall;
   function openReceipt() { $('#letterSuccessDialog').showModal(); $('#letterSuccessDialog').scrollTop = 0; $('#letterSuccessTitle').focus({ preventScroll: true }); }
   $('#letterOpenReceipt').onclick = openReceipt;
   $('#letterCloseReceipt').onclick = () => $('#letterSuccessDialog').close();

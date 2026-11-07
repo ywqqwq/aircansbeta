@@ -194,8 +194,8 @@ body[data-route="messages"] .ocean-wash,body[data-route="messages"] .jelly-compa
 .letter-form #letterChallenge:empty{display:none}
 .letter-form .letter-error:empty{display:none}
 .letters-page .letter-note{margin:36px auto 0;max-width:810px;font-size:11px;color:#959081;background:transparent;padding:0;text-align:center}
-.letters-page .letter-success{padding:50px 0 80px}
-.letters-page .letter-success h2{font-family:inherit;font-weight:600;color:var(--letter-ink);letter-spacing:.02em}
+.letters-page .letter-success{max-width:560px;margin:24px auto;padding:28px 0 48px}
+.letters-page .letter-success h2{font-size:26px;margin:16px 0;font-family:inherit;font-weight:600;color:var(--letter-ink);letter-spacing:.02em}
 .letters-page .letter-success-mark{background:#efede3;color:#787b60}
 .letters-page .letter-lightbox{background:#faf9f6;color:#30302b}
 .letters-page :focus-visible{outline-color:#b4876a}
@@ -234,18 +234,24 @@ body[data-route="messages"] .ocean-wash,body[data-route="messages"] .jelly-compa
 /* Quiet input focus: keep the field border without an outer glow. */
 .letters-page .letter-form input[type=text]:focus,
 .letters-page .letter-form textarea:focus{outline:none;box-shadow:none;border-color:#bdb7a9}
-.letter-receipt-dialog{inset:0;height:fit-content;max-width:none;transform:none;font-family:inherit;box-sizing:border-box;width:min(860px,calc(100% - 32px));max-height:calc(100dvh - 36px);margin:auto;padding:40px 55px 36px;border:0;border-radius:24px;background:#fff;color:#30302b;text-align:center;box-shadow:0 24px 80px #0002;overflow:auto;overscroll-behavior:contain}
+.letter-receipt-dialog{inset:0;height:fit-content;max-width:none;transform:none;font-family:inherit;box-sizing:border-box;width:min(640px,calc(100% - 32px));max-height:calc(100dvh - 36px);margin:auto;padding:26px 32px 24px;border:0;border-radius:24px;background:#fff;color:#30302b;text-align:center;box-shadow:0 24px 80px #0002;overflow:auto;overscroll-behavior:contain}
 .letter-receipt-dialog::backdrop{background:#292723c9}
 body:has(#letterSuccessDialog[open]){overflow:hidden}
 .letter-dialog-close{position:absolute;right:16px;top:12px;width:36px;height:36px;background:transparent;border:0;color:#908b80;font-size:25px;cursor:pointer}
-.letter-receipt-check{display:grid;place-items:center;width:64px;height:64px;margin:0 auto 24px;border:1px solid #d1dbd0;border-radius:50%;color:#788e7b;font-size:36px;font-family:Georgia,serif}
-.letter-receipt-dialog h2{font-family:inherit;font-size:26px;margin:0 0 18px;font-weight:650;outline:none}
-.letter-receipt-intro{font-size:15px;line-height:1.9;color:#827e71;margin:0 0 28px}
-#letterReceiptImage{display:block;width:100%;max-width:570px;height:auto;margin:0 auto 18px;box-shadow:0 10px 35px #443c3010}
-.letter-receipt-dialog .letter-download{display:inline-block;text-decoration:none;padding:12px 22px;border:1px solid #e2d9ca;border-radius:10px;color:#9d7868;background:#fff;font-size:15px}
+.letter-receipt-check{display:grid;place-items:center;width:44px;height:44px;margin:0 auto 16px;border:1px solid #d1dbd0;border-radius:50%;color:#788e7b;font-size:28px;font-family:Georgia,serif}
+.letter-receipt-dialog h2{font-family:inherit;font-size:22px;margin:0 0 12px;font-weight:650;outline:none}
+.letter-receipt-intro{font-size:13px;line-height:1.8;color:#827e71;margin:0 0 18px}
+#letterReceiptImage{display:block;width:100%;max-width:400px;height:auto;margin:0 auto 18px;box-shadow:0 10px 35px #443c3010}
+.letter-receipt-dialog .letter-download{display:inline-block;text-decoration:none;padding:10px 18px;border:1px solid #e2d9ca;border-radius:10px;color:#9d7868;background:#fff;font-size:15px}
 .letter-receipt-dialog .letter-help{font-size:12px;line-height:1.8;color:#918c80;margin:12px 0}
-.letter-receipt-actions{display:flex;gap:15px;margin-top:24px}
-.letter-receipt-actions button{flex:1;min-width:0;padding:16px 10px;border-radius:11px;font-size:16px}
+.letter-receipt-actions{display:flex;gap:12px;margin-top:18px}
+.letter-receipt-actions button{flex:1;min-width:0;padding:12px 10px;border-radius:11px;font-size:14px}
 .letter-receipt-actions .letter-secondary{background:#fff;border:1px solid #d8d0c1;color:#736b5a}
 #letterReceiptFallback{text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;padding:24px;background:#faf8f1}
-@media(max-width:700px){.letter-receipt-dialog{width:calc(100% - 24px);max-height:calc(100dvh - 24px);padding:30px 20px 24px;border-radius:20px}.letter-receipt-check{width:52px;height:52px;font-size:30px;margin-bottom:20px}.letter-receipt-dialog h2{font-family:inherit;font-size:23px}.letter-receipt-intro{font-size:13px;margin-bottom:20px}.letter-receipt-actions{gap:10px;margin-top:20px}.letter-receipt-actions button{font-size:13px;padding:13px 8px}}
+@media(max-width:700px){.letter-receipt-dialog{width:calc(100% - 24px);max-height:calc(100dvh - 24px);padding:24px 18px 20px;border-radius:20px}.letter-receipt-check{width:40px;height:40px;font-size:26px;margin-bottom:14px}.letter-receipt-dialog h2{font-family:inherit;font-size:21px}.letter-receipt-intro{font-size:13px;margin-bottom:20px}.letter-receipt-actions{gap:10px;margin-top:20px}.letter-receipt-actions button{font-size:13px;padding:13px 8px}}
+
+.letter-success-actions{display:flex;justify-content:center;gap:14px;flex-wrap:wrap;margin-top:24px}
+.letters-page .letter-success-actions button{min-height:44px;padding:12px 24px;font-size:14px;border-radius:12px}
+.admin-export-actions,.admin-export-parts{display:flex;flex-wrap:wrap;gap:12px}
+.admin-export-parts:empty{display:none}
+@media(max-width:600px){.letters-page .letter-success h2{font-size:23px}.letter-success-actions{gap:10px}.letters-page .letter-success-actions button{padding:12px 18px}.letter-receipt-dialog #letterReceiptImage{max-width:340px}}
