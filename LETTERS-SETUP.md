@@ -2,7 +2,7 @@
 
 当前新增功能：站内 `#messages`、最多 300 字＋1 张选填照片、五个章节选择、按章节显示填写提示、选择是否公开及昵称/匿名署名、填写后直接提交、待审核提交、审核后公开、图片权限检查、多人审核、操作记录、主管理员管理审核员与导出 JSON。
 
-本仓库为内测版代码。D1/R2/Access/Turnstile 资源需在自己的 Cloudflare 账号中创建和绑定。参考站的真实投稿、图片、账号与 PDF 没有迁入；当前不包含生成 PDF、点赞、回复或粉丝账号。
+本仓库为内测版代码。D1/R2/Access 资源需在自己的 Cloudflare 账号中创建和绑定，Turnstile 为可选项。参考站的真实投稿、图片、账号与 PDF 没有迁入；当前不包含生成 PDF、点赞、回复或粉丝账号。
 
 ## 本地体验
 
@@ -17,7 +17,7 @@ node scripts/serve-letters.mjs
 - 本地测试身份：`owner@aircans.test`，无真实登录，只监听本机。
 - 测试数据保存在 `.letters-local/letters.sqlite`，照片在 `.letters-local/photos/`。此目录已忽略，不能上传。
 - 本地启动时自动应用尚未执行的章节迁移，保留原测试留言。
-- 本地与线上使用同一份 API 逻辑；只有本地启动器注入测试身份并跳过 Turnstile。线上入口不读取任何本地登录开关，也不信任邮箱请求头。
+- 本地与线上使用同一份 API 逻辑；本地启动器注入测试身份并跳过 Turnstile；线上是否启用 Turnstile 由服务端密钥配置决定。线上入口不读取任何本地登录开关，也不信任邮箱请求头。
 - 普通 `python3 -m http.server` 只能查看前端，不能提交或审核。
 
 ## 朋友内测：建议单独的 Pages 项目
@@ -30,12 +30,12 @@ GitHub 保存代码；Pages 提供朋友能打开的链接并运行 Functions；
 4. D1 SQL database → Create database，建议名 `aircans-letters-beta`。打开新库 → Console，复制 `setup/cloudflare-new-database.sql` 的全部内容，Execute 一次。它仅用于空库，创建全部表/索引/触发器并登记 0001～0003。不要再重复执行这些旧迁移。可执行 `SELECT name FROM d1_migrations ORDER BY id;` 检查三条记录。
 5. R2 Object Storage → Create bucket，建议名 `aircans-letter-photos-beta`，保持私有，不启用 r2.dev 或公开域名。
 6. 测试 Pages 项目 Settings → Bindings → 选 Production 环境，添加 D1 binding：变量名 `DB`，选择测试数据库；添加 R2 binding：变量名 `PHOTOS`，选择测试桶。大小写必须一致。修改后重新部署。
-7. Turnstile → Add widget，选择 Managed，允许测试项目的实际域名（如 `aircans-beta.pages.dev`，不含协议与路径）。在该 Pages 项目的 Variables and Secrets 设置下面的 `TURNSTILE_SITE_KEY`、`TURNSTILE_SECRET_KEY`、`RATE_LIMIT_SALT`。线上内测也使用真实 widget，不用绕过验证的测试 key。
+7. 在 Pages 的 Variables and Secrets 添加 `RATE_LIMIT_SALT`，使用随机长字符串并设为加密 Secret。内测可以先不创建 Turnstile，两项 `TURNSTILE_SITE_KEY`、`TURNSTILE_SECRET_KEY` 都不填写即可直接投稿。以后需要启用时，在 Turnstile 创建 Managed 组件、允许实际网站域名，同时填入两项密钥并重新部署；只填一项会提示配置不完整。频率限制、同源校验、图片限制和管理员审核始终保留。
 8. 为方便内测，可给整个测试域名设置 Access 邮箱名单：测试项目 Settings → General → Enable access policy → Manage，打开生成的 Access 应用，在 Public hostname 中把 `*.aircans-beta.pages.dev` 改成实际固定域名 `aircans-beta.pages.dev`（移除前面的通配符；以控制台实际项目名为准）。设置 Allow 策略，允许你和内测朋友的邮箱，用邮箱验证码登录。填入该应用的 `ACCESS_AUD`、团队域名 `ACCESS_TEAM_DOMAIN` 和你的 `OWNER_EMAIL`。这个操作保护的是固定测试域名；原预览通配符如仍使用，需重新开启预览 Access 策略。仅能访问测试站的朋友不自动获得审核权限，需要一起审核时再从后台「共同管理」授权。
 9. 重新部署成功后，将实际测试域名加 `/#messages` 发给朋友；管理入口为同一域名 `/admin/`。使用上一步邮箱名单后，只有获准的朋友能登录测试站；仍须后台角色授权才能审核。
 10. 用一条测试留言验证：提交成功、后台待审核、公开且通过后寄语墙可见、不公开且通过后仍不可见。旧本地测试数据不会自动进入线上数据库。
 
-如果不新建项目，也可以使用原项目的非主分支 Preview deployment，但必须在 Preview 环境绑定独立测试 D1/R2，并正确配置预览域名的 Turnstile 和 Access。单独项目的固定地址更便于朋友内测。
+如果不新建项目，也可以使用原项目的非主分支 Preview deployment，但必须在 Preview 环境绑定独立测试 D1/R2，并配置 Access；启用 Turnstile 时还需允许预览域名。单独项目的固定地址更便于朋友内测。
 
 手动建库文件与正常迁移两条初始化路径二选一；已有数据库只能根据实际迁移记录升级。该 SQL 未在你的 Cloudflare 账户执行，需你手动操作。
 
@@ -46,7 +46,7 @@ GitHub 保存代码；Pages 提供朋友能打开的链接并运行 Functions；
 1. 在自己的 Cloudflare 账号创建 D1 数据库（建议 `aircans-letters`）；使用 Wrangler 迁移运行器按顺序应用 `migrations/`：`npx wrangler d1 migrations apply aircans-letters --remote`（先配置对应数据库名/ID）。若此前手动执行过部分迁移，则先核实迁移记录，只补齐后续未执行的迁移，避免重复重建；0002 需在一个事务内完成，保留已有留言与审核记录。
 2. 创建 R2 标准存储桶（建议 `aircans-letter-photos`），关闭公开访问、r2.dev 和公开自定义域名。仅通过 Functions 读取照片。
 3. 在 Pages 生产环境绑定 D1 为 `DB`、R2 为 `PHOTOS`。
-4. 创建 Turnstile widget，允许实际提交域名，例如 `aircans.top`。生产密钥不使用测试 key。设置以下变量/密钥。
+4. 设置 `RATE_LIMIT_SALT`。Turnstile 可选：两项密钥都留空时不要求人机验证；同时配置时自动启用，允许实际提交域名，例如 `aircans.top`，且不用测试 key。
 5. 配置 Cloudflare Access，使用邮箱验证码或已有身份提供方，只允许主管理员和指定朋友邮箱。使用同一个自托管应用覆盖 `aircans.top/admin`、`aircans.top/admin/*`、`aircans.top/api/admin/*`，根据控制台路径配置实际测试。保存该应用的 AUD。若用多应用，各 AUD 必须调整服务端支持；当前只接受一个 AUD。
 6. 在 Access 身份层允许朋友邮箱后，由主管理员进入后台“共同管理”添加同一邮箱。两层都通过才能审核。后台撤销权限后，仍存续的 Access 登录也无法继续操作。
 7. Pages 构建命令：`node scripts/prepare-site.mjs`；输出目录：`.site`；仓库根目录保持正式项目根。Functions 位于根目录 `functions/`，由 Pages Git 构建打包。
@@ -58,8 +58,8 @@ GitHub 保存代码；Pages 提供朋友能打开的链接并运行 Functions；
 | `OWNER_EMAIL` | 主管理员邮箱，小写 | 环境变量（后端） |
 | `ACCESS_TEAM_DOMAIN` | `团队名.cloudflareaccess.com`，不含协议或路径 | 环境变量 |
 | `ACCESS_AUD` | 上述 Access 应用的 audience tag | 环境变量 |
-| `TURNSTILE_SITE_KEY` | widget site key | 环境变量，可返回给前端 |
-| `TURNSTILE_SECRET_KEY` | widget secret | 加密 secret |
+| `TURNSTILE_SITE_KEY` | 可选，启用验证时与 secret 成对配置 | 环境变量，可返回给前端 |
+| `TURNSTILE_SECRET_KEY` | 可选，启用验证时与 site key 成对配置 | 加密 secret |
 | `RATE_LIMIT_SALT` | 随机高强度字符串，用于匿名化限流标识 | 加密 secret |
 
 密钥只在 Cloudflare 控制台配置，不能写进网页、Git 或本说明。D1/R2/变量修改后重新部署，使绑定生效。原 Pages 域名和其他域名不一定触发 Access 登录界面，但所有管理 API 都会验证签名、issuer、AUD、有效期与当前角色，不能绕过权限读取内容。用于管理的域名必须正确配置 Access。
@@ -83,7 +83,7 @@ GitHub 保存代码；Pages 提供朋友能打开的链接并运行 Functions；
 
 - 昵称 1～30 个 Unicode 码点，寄语 1～300 个码点；不按 UTF-16 长度误算中文扩展字和单个 emoji。多码点组合 emoji 按多个码点计数。
 - 每次最多一张图；前端支持 JPG/PNG/WebP，原图最多 12 MB、4000 万像素，压缩到最长边 1600px、JPEG 不超过 1 MB，并通过 Canvas 重编码移除原始 EXIF 元数据。HEIC 需要先转格式。
-- 后端独立校验大小、文件签名、类型、字数、公开意愿和署名、Turnstile hostname/action、同源请求与每 IP 每小时 10 次提交尝试。文字按纯文本展示。
+- 后端独立校验大小、文件签名、类型、字数、公开意愿和署名、启用时的 Turnstile hostname/action、同源请求与每 IP 每小时 10 次提交尝试。文字按纯文本展示。
 - 免登录只能限制每条，不能严格保证一人一次。确认失败时同一个请求标识可重试，避免网络超时导致重复投稿。
 - 本轮上限为 1000 条投稿（含无照片和被拒绝的投稿），数据库触发器负责并发保护。满额会明确提示，之后需要主管理员决定下一轮规则。
 - 待审核 → 已通过 / 已拒绝；已通过 → 已下架；已拒绝 / 已下架 → 待审核。恢复展示须重新审核。
@@ -105,7 +105,7 @@ node scripts/prepare-site.mjs
 git diff --check
 ```
 
-上线验收：真实邮箱登录、未授权邮箱拒绝、朋友审核员角色、撤销后失效、真实手机照片压缩/上传、Turnstile 验证、审核前文字和照片均不可公开访问、审核后展示、下架后图片 404、两名管理员同时操作冲突、失败重试不重复保存。浏览器中的访问体验不能仅凭接口测试认定通过。
+上线验收：真实邮箱登录、未授权邮箱拒绝、朋友审核员角色、撤销后失效、真实手机照片压缩/上传、未配置 Turnstile 可提交 / 配齐后验证生效、审核前文字和照片均不可公开访问、审核后展示、下架后图片 404、两名管理员同时操作冲突、失败重试不重复保存。浏览器中的访问体验不能仅凭接口测试认定通过。
 
 建议定期导出 D1，并单独备份 R2 图片。后台 JSON 导出不含照片二进制，也不等同于完整数据库备份；完整备份需要 D1 导出与 R2 同步下载。当前版本未创建自动备份任务。
 
@@ -119,3 +119,11 @@ git diff --check
 信笺 JPG 在浏览器中生成，包含本次提交的署名、章节、正文及可用附图；不额外上传图片副本。提交成功不代表已公开；弹窗保留审核与公开状态说明。
 
 内测参考：[D1 控制台建表](https://developers.cloudflare.com/d1/get-started/)、[Pages Git 集成](https://developers.cloudflare.com/pages/configuration/git-integration/)、[保护固定 pages.dev 域名](https://developers.cloudflare.com/pages/platform/known-issues/#enable-access-on-your-pagesdev-domain)。
+
+## 到哪里查看和审核留言
+
+- 内测网址为 `https://aircansbeta.pages.dev/`，投稿入口为 `/#messages`，管理入口为 `/admin/`。
+- D1/R2 建好并绑定、数据库已初始化后，还需要 `RATE_LIMIT_SALT` 才能投稿；Turnstile 两项密钥现在可都留空。
+- 后台在线登录需完成 Access 配置，以及 `OWNER_EMAIL`、`ACCESS_TEAM_DOMAIN`、`ACCESS_AUD` 三项变量。进入后台会默认显示「待审核」，可看文字和照片，点击「通过并公开」或「拒绝」。不公开投稿显示「通过并收录」，审核后仍不会公开。
+- 将管理入口加入浏览器书签或手机主屏幕，就能直接进入审核。朋友一起审核需先加入 Access 邮箱允许名单，再由主管理员在「共同管理」中添加邮箱。
+- 暂未配置后台登录时，可在 Cloudflare 的 D1 数据库 → Tables → letters 查看已收到的文字和状态；图片保存在私有 R2。日常审核应使用网站后台，让操作记录和并发检查正常执行。

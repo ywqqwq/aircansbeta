@@ -75,7 +75,8 @@
     $('#letterCount').classList.toggle('over-limit', count > 300);
   }
   function changed() { requestKey = crypto.randomUUID(); updateCount(); }
-  function refreshSubmit() { $('#letterSubmit').disabled = imageBusy || submitting || !config?.available || (!config.local && !token); }
+  function needsChallenge() { return config?.turnstileRequired ?? (!!config?.siteKey && !config?.local); }
+  function refreshSubmit() { $('#letterSubmit').disabled = imageBusy || submitting || !config?.available || (needsChallenge() && !token); }
   const nameMode = () => $('#letterPublic').checked && $('#letterUseAnonymous').checked ? 'anonymous' : 'nickname';
   const visibility = () => $('#letterPublic').checked ? 'public' : 'private';
   function updatePreferences() {
@@ -146,7 +147,10 @@
     try {
       if (!config?.available) config = await api('/api/config');
       if (!config.available) throw Error('投稿服务暂未开放，请稍后再来。');
-      if (config.local) { refreshSubmit(); return; }
+      if (!needsChallenge()) {
+        if (widget !== null) { window.turnstile.remove(widget); widget = null; }
+        token = ''; refreshSubmit(); return;
+      }
       if (!challengePromise) challengePromise = new Promise((resolve,reject) => {
         if (window.turnstile) return resolve();
         window.airLettersTurnstileReady = resolve;
@@ -164,7 +168,8 @@
     $('#letterSubmitError').textContent = '';
     try {
       validate();
-      if (!config?.available || (!config.local && !token)) throw Error('请先完成人机验证。');
+      if (!config?.available) throw Error('投稿服务暂未开放，请稍后再来。');
+      if (needsChallenge() && !token) throw Error('请先完成人机验证。');
       submitting = true; refreshSubmit(); $('#letterFields').disabled = true; $('#letterBackCategory').disabled = true; $('#letterSubmit').textContent = '正在寄出…';
       const body = new FormData();
       for (const [key,value] of Object.entries({ nickname: nameMode() === 'nickname' ? $('#letterNickname').value.trim() : '', nameMode: nameMode(), visibility: visibility(), message: $('#letterMessage').value.trim(), category, requestKey, turnstile:token, website:$('#letterWebsite').value })) body.append(key,value);

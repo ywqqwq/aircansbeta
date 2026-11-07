@@ -61,9 +61,16 @@ async function limit(request, env) {
   if (row.count > 10) throw error(429, '提交太频繁，请稍后再试。');
   await env.DB.prepare('DELETE FROM rate_limits WHERE expires_at < ?').bind(Math.floor(Date.now() / 1000)).run();
 }
+function turnstileConfig(env, local) {
+  if (local) return { required: false, siteKey: null };
+  const siteKey = env.TURNSTILE_SITE_KEY?.trim() || null;
+  const secretKey = env.TURNSTILE_SECRET_KEY?.trim() || null;
+  if (!!siteKey !== !!secretKey) throw error(503, '投稿验证配置不完整，请同时配置或移除两项 Turnstile 密钥。');
+  return { required: !!siteKey, siteKey, secretKey };
+}
 async function submit(request, env, local) {
   sameOrigin(request);
-  if (!local && (!env.TURNSTILE_SECRET_KEY || !env.TURNSTILE_SITE_KEY)) throw error(503, '投稿服务尚未开放，请稍后再来。');
+  const challenge = turnstileConfig(env, local);
   await limit(request, env);
   const contentType = request.headers.get('content-type') || '';
   if (!contentType.startsWith('multipart/form-data')) throw error(415, '请使用投稿表单提交。');
@@ -98,10 +105,10 @@ async function submit(request, env, local) {
     if (previous.fingerprint !== fingerprint) throw error(409, '投稿内容已变化，请刷新页面后重新提交。');
     return json({ id: previous.id, received: true });
   }
-  if (!local) {
+  if (challenge.required) {
     const token = str('turnstile');
     if (!token || token.length > 2048) throw error(400, '请先完成人机验证。');
-    const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: new URLSearchParams({ secret: env.TURNSTILE_SECRET_KEY, response: token, remoteip: request.headers.get('CF-Connecting-IP') || '' }), signal: AbortSignal.timeout(10000) });
+    const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: new URLSearchParams({ secret: challenge.secretKey, response: token, remoteip: request.headers.get('CF-Connecting-IP') || '' }), signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw error(503, '验证服务暂时不可用，请稍后重试。');
     const result = await response.json();
     if (!result.success || result.hostname !== new URL(request.url).hostname || result.action !== 'letter') throw error(400, '验证已过期，请重新验证后提交。');
@@ -138,7 +145,10 @@ export async function handleRequest(request, env, local = null) {
   try {
     const url = new URL(request.url), path = url.pathname, method = request.method;
     if (!env.DB || !env.PHOTOS) throw error(503, '寄语服务暂未配置，请稍后再来。');
-    if (path === '/api/config' && method === 'GET') return json({ local: !!local, siteKey: env.TURNSTILE_SITE_KEY || null, available: !!local || !!(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY && env.RATE_LIMIT_SALT), maxLetters: 1000 });
+    if (path === '/api/config' && method === 'GET') {
+      const challenge = turnstileConfig(env, local);
+      return json({ local: !!local, siteKey: challenge.siteKey, turnstileRequired: challenge.required, available: !!env.RATE_LIMIT_SALT, maxLetters: 1000 });
+    }
     if (path === '/api/letters' && method === 'GET') return await list(url, env, false);
     if (path === '/api/letters' && method === 'POST') return await submit(request, env, local);
     const isAdmin = path.startsWith('/api/admin/');

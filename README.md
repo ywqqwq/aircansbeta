@@ -16,7 +16,7 @@
 | Build output directory | `.site` |
 | Root directory | 仓库根目录（留空） |
 
-寄语模块上线前还需创建 D1 和私有 R2，分别绑定为 `DB`、`PHOTOS`，配置 Turnstile 和 Access。新建空数据库可在 Console 执行 [setup/cloudflare-new-database.sql](setup/cloudflare-new-database.sql) 一次。完整操作见 [LETTERS-SETUP.md](LETTERS-SETUP.md)。本地运行寄语服务使用 `node scripts/serve-letters.mjs`；下方 Python 静态预览不提供投稿和审核接口。
+寄语模块上线前还需创建 D1 和私有 R2，分别绑定为 `DB`、`PHOTOS`，设置 `RATE_LIMIT_SALT` 并配置后台 Access 登录；Turnstile 可暂不配置。新建空数据库可在 Console 执行 [setup/cloudflare-new-database.sql](setup/cloudflare-new-database.sql) 一次。完整操作见 [LETTERS-SETUP.md](LETTERS-SETUP.md)。本地运行寄语服务使用 `node scripts/serve-letters.mjs`；下方 Python 静态预览不提供投稿和审核接口。
 
 ## 本地预览
 

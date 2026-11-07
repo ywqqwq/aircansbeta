@@ -79,8 +79,8 @@ test('cross-site submission and moderation fail; missing production configuratio
   const {env}=fixture(t);
   const request=post(); request.headers.set('Origin','https://evil.test');
   await body(await handleRequest(request,env,owner),403);
-  await body(await handleRequest(post(),env),503);
-  const cfg=await body(await handleRequest(get('/api/config'),env)); assert.equal(cfg.available,false);
+  await body(await handleRequest(post(),{...env,RATE_LIMIT_SALT:''}),503);
+  const cfg=await body(await handleRequest(get('/api/config'),{...env,RATE_LIMIT_SALT:''})); assert.equal(cfg.available,false);
   await body(await handleRequest(get('/api/admin/letters'),env),503);
   await body(await handleRequest(mutation('/api/admin/letters/123',{status:'approved',version:1},'PATCH',{Origin:'https://evil.test'}),env,owner),403);
   await body(await handleRequest(mutation('/api/admin/letters/123',{},'PATCH',{'X-Air-Admin':'0'}),env,owner),403);
@@ -147,9 +147,36 @@ test('production Turnstile is verified server-side against hostname and action',
   const oldFetch=globalThis.fetch; t.after(()=>globalThis.fetch=oldFetch);
   let value={success:true,hostname:'evil.test',action:'letter'},calls=0;
   globalThis.fetch=async(url,options)=>{calls++;assert.equal(url,'https://challenges.cloudflare.com/turnstile/v0/siteverify');assert.equal(options.body.get('secret'),'secret');return Response.json(value);};
+  const config=await body(await handleRequest(get('/api/config'),env));
+  assert.equal(config.turnstileRequired,true); assert.equal(config.siteKey,'site'); assert.equal('secretKey' in config,false);
+  await body(await handleRequest(post({turnstileRequired:'false'},null),env),400);
+  assert.equal(calls,0);
   await body(await handleRequest(post({turnstile:'token'},null),env),400);
   value={success:true,hostname:'aircans.test',action:'wrong'}; await body(await handleRequest(post({turnstile:'token'},null),env),400);
   value={success:true,hostname:'aircans.test',action:'letter'}; await body(await handleRequest(post({turnstile:'token'},null),env),201); assert.equal(calls,3);
+});
+test('production accepts submissions without Turnstile while preserving privacy, rate limits and admin authentication',async t => {
+  const {env}=fixture(t), oldFetch=globalThis.fetch;
+  t.after(()=>globalThis.fetch=oldFetch);
+  globalThis.fetch=async()=>{throw Error('Turnstile must not be called when unconfigured');};
+  const config=await body(await handleRequest(get('/api/config'),env));
+  assert.equal(config.local,false); assert.equal(config.available,true); assert.equal(config.turnstileRequired,false); assert.equal(config.siteKey,null);
+  const {id}=await body(await handleRequest(post({visibility:'private',nameMode:'anonymous'}),env),201);
+  assert.equal((await env.DB.prepare('SELECT status FROM letters WHERE id=?').bind(id).first()).status,'pending');
+  assert.equal((await body(await handleRequest(get('/api/letters'),env))).total,0);
+  assert.equal((await handleRequest(get(`/api/images/${id}`),env)).status,404);
+  await body(await handleRequest(get('/api/admin/session'),env),503);
+  await body(await handleRequest(post({website:'spam'},null),env),400);
+  for(let i=0;i<8;i++) await body(await handleRequest(post({},null),env),201);
+  await body(await handleRequest(post({},null),env),429);
+});
+test('a partially configured Turnstile cannot silently disable verification',async t => {
+  const {env}=fixture(t);
+  for(const settings of [{TURNSTILE_SITE_KEY:'site'},{TURNSTILE_SECRET_KEY:'secret'}]) {
+    await body(await handleRequest(get('/api/config'),{...env,...settings}),503);
+    await body(await handleRequest(post({},null),{...env,...settings}),503);
+  }
+  assert.equal((await env.DB.prepare('SELECT count(*) n FROM letters').first()).n,0);
 });
 test('static server whitelist excludes database, secret files, server source and traversal',()=>{
   for(const path of ['.letters-local/letters.sqlite','.dev.vars','server/letters.mjs','migrations/0001_letters.sql','assets/../../.env','scripts/serve-letters.mjs']) assert.equal(isPublicPath(path),false,path);
