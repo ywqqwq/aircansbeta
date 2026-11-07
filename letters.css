@@ -115,10 +115,13 @@
 @media(max-width:700px){.nav nav{gap:clamp(4px,1.7vw,12px)}.nav nav a{white-space:nowrap}}
 
 /* The letters area has its own warm, paper-like appearance. */
-body[data-route="messages"]{background:#f8f7f0;color:#30302b}
-body[data-route="messages"]:before{background:linear-gradient(160deg,#f5f7f0eb,#fcf9f2f0),url('assets/ocean-wide-v2-light.webp') center / cover no-repeat}
+body[data-route="messages"]{--ink:#414b43;--muted:#7c8579;--line:#cbd3c64d;background:#f6f7f0;color:#3e463e}
+body[data-route="messages"]:before{background:linear-gradient(165deg,#edf3edef 0%,#f6f7f0f0 38%,#faf7f0f5 100%),url('assets/ocean-wide-v2-light.webp') center / cover no-repeat}
+body[data-route="messages"] .nav{background:#eff3ecdf;border-bottom-color:#cbd3c64d;color:#535f52;box-shadow:0 8px 24px #64725f04}
+body[data-route="messages"] .nav a[aria-current="page"]{color:#3e5949}
+body[data-route="messages"] .nav a:hover{color:#3e5949}
 body[data-route="messages"] .ocean-wash,body[data-route="messages"] .jelly-companion,body[data-route="messages"] .egg-bubble{display:none!important}
-.letters-page{--letter-ink:#30302b;--letter-muted:#89887e;--letter-blue:#33332d;--letter-line:#e6e3db;max-width:none;padding:0;margin:0;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif}
+.letters-page{--letter-ink:#3e463e;--letter-muted:#818677;--letter-blue:#33332d;--letter-line:#e6e3db;max-width:none;padding:0;margin:0;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif}
 .letters-topbar{min-height:76px;padding:18px 5%;display:flex;align-items:center;justify-content:space-between;gap:24px;border-bottom:1px solid var(--letter-line);background:#faf9f6}
 .letters-brand{display:flex;align-items:center;gap:13px;background:none;border:0;white-space:nowrap;color:var(--letter-ink);padding:0;font-size:17px;letter-spacing:2px}
 .letters-brand img{width:36px;height:36px;object-fit:contain}
@@ -139,7 +142,7 @@ body[data-route="messages"] .ocean-wash,body[data-route="messages"] .jelly-compa
 .letters-page .letter-secondary{border-radius:9px;border-color:var(--letter-line);color:var(--letter-ink);background:#fff}
 .letters-page .letter-link{color:#89887e;font-size:13px}
 .letter-cover-label{font-size:13px!important;letter-spacing:.15em;line-height:1.5!important;margin:0 0 15px!important;color:var(--letter-muted)!important}
-.letter-cover-stage{display:flex;justify-content:center;align-items:center;padding:14px 25px;background:#efeee8;border-radius:14px;box-shadow:0 15px 50px #57534409}
+.letter-cover-stage{display:flex;justify-content:center;align-items:center;padding:14px 25px;background:#eceee5b3;border-radius:14px;box-shadow:0 15px 50px #57534409}
 .letter-cover-stage img{display:block;width:auto;max-width:100%;height:auto;max-height:calc(100dvh - 190px);object-fit:contain;box-shadow:0 8px 30px #48433d1c}
 .letter-wall{margin:20px 18px 45px;padding-top:45px;border-color:var(--letter-line)}
 .letter-wall-heading h2{font-family:inherit;font-weight:600;font-size:27px;letter-spacing:.02em}
@@ -147,7 +150,7 @@ body[data-route="messages"] .ocean-wash,body[data-route="messages"] .jelly-compa
 .letter-card{background:#fff;border-color:var(--letter-line);border-radius:12px}
 .letter-card p{font-family:inherit;font-size:15px}
 .letter-card img{background:#f7f6f2}
-.letter-flow-card{max-width:810px;margin:10px auto 40px;padding:36px 40px;background:#fff;border:1px solid var(--letter-line);border-radius:20px;box-shadow:0 12px 45px #77705d06}
+.letter-flow-card{max-width:810px;margin:10px auto 40px;padding:36px 40px;background:#fffdf9eb;border:1px solid var(--letter-line);border-radius:20px;box-shadow:0 12px 45px #77705d06}
 .letter-step-heading{max-width:none;margin:0 0 25px}
 .letter-step-heading h2{font-family:inherit;font-size:25px;font-weight:600;line-height:1.5;letter-spacing:.01em;margin:20px 0 15px;color:var(--letter-ink)}
 .letter-step-heading p{font-size:14px;color:var(--letter-muted);line-height:2;margin:0}
@@ -211,7 +214,7 @@ body[data-route="messages"] .ocean-wash,body[data-route="messages"] .jelly-compa
 @media(min-width:1650px){.letter-hero{gap:90px}.letter-cover-stage img{max-height:760px}}
 @media(max-width:1000px) and (min-width:701px){.letter-hero{gap:30px;grid-template-columns:1fr 1fr}.letter-hero h1{font-size:32px}.letter-hero p{font-size:14px}.letters-top-tag{display:none}.letter-cover-stage{padding:12px}.letter-cover-stage img{max-height:620px}}
 @media(max-width:700px){
- body[data-route="messages"]:before{background:linear-gradient(160deg,#f5f7f0eb,#fcf9f2f0),url('assets/sea-reference-light.webp') center / cover no-repeat}
+ body[data-route="messages"]:before{background:linear-gradient(165deg,#edf3edef 0%,#f6f7f0f0 38%,#faf7f0f5 100%),url('assets/sea-reference-light.webp') center / cover no-repeat}
  .letter-choice-row{gap:8px}.letter-form .letter-choice{font-size:12px;padding:9px 10px}.letter-anonymous-line{font-size:12px;gap:2px}.letter-anonymous-line input{padding:11px 8px!important;font-size:14px!important}
  .letters-page{padding:0}.letters-topbar{min-height:68px;padding:14px 20px;gap:12px}.letters-brand{font-size:15px;gap:8px;letter-spacing:1px}.letters-brand img{width:30px;height:30px}.letters-top-tag{display:none}.letters-top-right>span{display:none}.letters-top-right a{font-size:11px}
  .letters-shell{padding:22px 18px 45px}.letter-hero{display:flex;flex-direction:column;gap:35px;padding:18px 0 35px;min-height:0;align-items:stretch}.letter-welcome-copy{padding:0 6px}.letter-kicker{font-size:11px}.letter-hero h1{font-size:clamp(28px,7.8vw,39px);white-space:normal;margin:20px 0 24px}.letter-hero p{font-size:14px;line-height:2.1}.letter-hero .letter-actions{gap:20px;margin-top:24px}.letter-hero .letter-primary{min-width:165px}.letter-cover-label{font-size:11px!important}.letter-cover-stage{padding:12px 18px;border-radius:11px}.letter-cover-stage img{width:100%;max-width:380px;max-height:none}
@@ -241,7 +244,6 @@ body:has(#letterSuccessDialog[open]){overflow:hidden}
 #letterReceiptImage{display:block;width:100%;max-width:570px;height:auto;margin:0 auto 18px;box-shadow:0 10px 35px #443c3010}
 .letter-receipt-dialog .letter-download{display:inline-block;text-decoration:none;padding:12px 22px;border:1px solid #e2d9ca;border-radius:10px;color:#9d7868;background:#fff;font-size:15px}
 .letter-receipt-dialog .letter-help{font-size:12px;line-height:1.8;color:#918c80;margin:12px 0}
-.letter-receipt-dialog #letterReceipt{font-size:10px;overflow-wrap:anywhere}
 .letter-receipt-actions{display:flex;gap:15px;margin-top:24px}
 .letter-receipt-actions button{flex:1;min-width:0;padding:16px 10px;border-radius:11px;font-size:16px}
 .letter-receipt-actions .letter-secondary{background:#fff;border:1px solid #d8d0c1;color:#736b5a}
