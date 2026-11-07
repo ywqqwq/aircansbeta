@@ -1,0 +1,26 @@
+.DS_Store
+__pycache__/
+*.pyc
+node_modules/
+.env
+.env.*
+*.zip
+
+# Local screenshots and asset preparation files.
+/*preview*.png
+/image-optimization.json
+/assets/*-original.png
+/assets/ocean-wide-v2.png
+/assets/sea-reference.png
+/assets/pearl-reference.png
+/assets/*.prompt.txt
+/assets/air-stage.jpg
+/assets/air-banner-mobile.webp
+/assets/stage/*.jpg
+
+# Local letters data and deploy staging (never publish).
+.letters-local/
+.site/
+.wrangler/
+.dev.vars
+.dev.vars.*

@@ -1,0 +1,121 @@
+# 粉丝寄语：本地预览与 Cloudflare 配置
+
+当前新增功能：站内 `#messages`、最多 300 字＋1 张选填照片、五个章节选择、按章节显示填写提示、选择是否公开及昵称/匿名署名、填写后直接提交、待审核提交、审核后公开、图片权限检查、多人审核、操作记录、主管理员管理审核员与导出 JSON。
+
+本仓库为内测版代码。D1/R2/Access/Turnstile 资源需在自己的 Cloudflare 账号中创建和绑定。参考站的真实投稿、图片、账号与 PDF 没有迁入；当前不包含生成 PDF、点赞、回复或粉丝账号。
+
+## 本地体验
+
+在正式仓库目录，用 Node 24（使用内置 SQLite，无需安装依赖）：
+
+```sh
+node scripts/serve-letters.mjs
+```
+
+- 粉丝入口：`http://127.0.0.1:4178/#messages`
+- 管理入口：`http://127.0.0.1:4178/admin/`
+- 本地测试身份：`owner@aircans.test`，无真实登录，只监听本机。
+- 测试数据保存在 `.letters-local/letters.sqlite`，照片在 `.letters-local/photos/`。此目录已忽略，不能上传。
+- 本地启动时自动应用尚未执行的章节迁移，保留原测试留言。
+- 本地与线上使用同一份 API 逻辑；只有本地启动器注入测试身份并跳过 Turnstile。线上入口不读取任何本地登录开关，也不信任邮箱请求头。
+- 普通 `python3 -m http.server` 只能查看前端，不能提交或审核。
+
+## 朋友内测：建议单独的 Pages 项目
+
+GitHub 保存代码；Pages 提供朋友能打开的链接并运行 Functions；D1 保存留言/审核状态；R2 保存图片。GitHub 仓库可以保持私有，朋友不需要 GitHub 账号。不要使用 GitHub Pages 代替这里的 Pages Functions。
+
+1. 内测代码使用独立仓库 `https://github.com/ywqqwq/aircansbeta`，默认部署分支为 `main`。不要把 `.letters-local/`、密钥或本地照片上传。
+2. GitHub Settings → Applications → Installed GitHub Apps → Cloudflare Workers and Pages → Configure，在 Only select repositories 中加入 `aircansbeta` 并保存。回到 Cloudflare Workers & Pages → Create application → Pages → Connect to Git，选择 `ywqqwq/aircansbeta`；新项目建议名 `aircans-beta`，Production branch 选 `main`。这里的 Production 只是独立内测项目的默认部署。
+3. Framework preset 选 None，Build command 填 `node scripts/prepare-site.mjs`，Build output directory 填 `.site`。根目录为这个仓库根。不能用控制台拖拽静态文件代替 Git 构建 Functions。
+4. D1 SQL database → Create database，建议名 `aircans-letters-beta`。打开新库 → Console，复制 `setup/cloudflare-new-database.sql` 的全部内容，Execute 一次。它仅用于空库，创建全部表/索引/触发器并登记 0001～0003。不要再重复执行这些旧迁移。可执行 `SELECT name FROM d1_migrations ORDER BY id;` 检查三条记录。
+5. R2 Object Storage → Create bucket，建议名 `aircans-letter-photos-beta`，保持私有，不启用 r2.dev 或公开域名。
+6. 测试 Pages 项目 Settings → Bindings → 选 Production 环境，添加 D1 binding：变量名 `DB`，选择测试数据库；添加 R2 binding：变量名 `PHOTOS`，选择测试桶。大小写必须一致。修改后重新部署。
+7. Turnstile → Add widget，选择 Managed，允许测试项目的实际域名（如 `aircans-beta.pages.dev`，不含协议与路径）。在该 Pages 项目的 Variables and Secrets 设置下面的 `TURNSTILE_SITE_KEY`、`TURNSTILE_SECRET_KEY`、`RATE_LIMIT_SALT`。线上内测也使用真实 widget，不用绕过验证的测试 key。
+8. 为方便内测，可给整个测试域名设置 Access 邮箱名单：测试项目 Settings → General → Enable access policy → Manage，打开生成的 Access 应用，在 Public hostname 中把 `*.aircans-beta.pages.dev` 改成实际固定域名 `aircans-beta.pages.dev`（移除前面的通配符；以控制台实际项目名为准）。设置 Allow 策略，允许你和内测朋友的邮箱，用邮箱验证码登录。填入该应用的 `ACCESS_AUD`、团队域名 `ACCESS_TEAM_DOMAIN` 和你的 `OWNER_EMAIL`。这个操作保护的是固定测试域名；原预览通配符如仍使用，需重新开启预览 Access 策略。仅能访问测试站的朋友不自动获得审核权限，需要一起审核时再从后台「共同管理」授权。
+9. 重新部署成功后，将实际测试域名加 `/#messages` 发给朋友；管理入口为同一域名 `/admin/`。使用上一步邮箱名单后，只有获准的朋友能登录测试站；仍须后台角色授权才能审核。
+10. 用一条测试留言验证：提交成功、后台待审核、公开且通过后寄语墙可见、不公开且通过后仍不可见。旧本地测试数据不会自动进入线上数据库。
+
+如果不新建项目，也可以使用原项目的非主分支 Preview deployment，但必须在 Preview 环境绑定独立测试 D1/R2，并正确配置预览域名的 Turnstile 和 Access。单独项目的固定地址更便于朋友内测。
+
+手动建库文件与正常迁移两条初始化路径二选一；已有数据库只能根据实际迁移记录升级。该 SQL 未在你的 Cloudflare 账户执行，需你手动操作。
+
+## 第一次上线
+
+先核实 Cloudflare Pages 实际项目名称、Git 集成、分支和域名。不要把旧 ZIP 上传说明当作当前配置。
+
+1. 在自己的 Cloudflare 账号创建 D1 数据库（建议 `aircans-letters`）；使用 Wrangler 迁移运行器按顺序应用 `migrations/`：`npx wrangler d1 migrations apply aircans-letters --remote`（先配置对应数据库名/ID）。若此前手动执行过部分迁移，则先核实迁移记录，只补齐后续未执行的迁移，避免重复重建；0002 需在一个事务内完成，保留已有留言与审核记录。
+2. 创建 R2 标准存储桶（建议 `aircans-letter-photos`），关闭公开访问、r2.dev 和公开自定义域名。仅通过 Functions 读取照片。
+3. 在 Pages 生产环境绑定 D1 为 `DB`、R2 为 `PHOTOS`。
+4. 创建 Turnstile widget，允许实际提交域名，例如 `aircans.top`。生产密钥不使用测试 key。设置以下变量/密钥。
+5. 配置 Cloudflare Access，使用邮箱验证码或已有身份提供方，只允许主管理员和指定朋友邮箱。使用同一个自托管应用覆盖 `aircans.top/admin`、`aircans.top/admin/*`、`aircans.top/api/admin/*`，根据控制台路径配置实际测试。保存该应用的 AUD。若用多应用，各 AUD 必须调整服务端支持；当前只接受一个 AUD。
+6. 在 Access 身份层允许朋友邮箱后，由主管理员进入后台“共同管理”添加同一邮箱。两层都通过才能审核。后台撤销权限后，仍存续的 Access 登录也无法继续操作。
+7. Pages 构建命令：`node scripts/prepare-site.mjs`；输出目录：`.site`；仓库根目录保持正式项目根。Functions 位于根目录 `functions/`，由 Pages Git 构建打包。
+8. 预览环境必须使用独立 D1、R2 和测试密钥，或不配置（接口会关闭）。不要把生产绑定复制给任意 PR 预览。
+9. 提交推送后验证正式域名的部署结果，不把 Git 成功当作上线成功。
+
+| 变量 | 内容 | 类型 |
+| --- | --- | --- |
+| `OWNER_EMAIL` | 主管理员邮箱，小写 | 环境变量（后端） |
+| `ACCESS_TEAM_DOMAIN` | `团队名.cloudflareaccess.com`，不含协议或路径 | 环境变量 |
+| `ACCESS_AUD` | 上述 Access 应用的 audience tag | 环境变量 |
+| `TURNSTILE_SITE_KEY` | widget site key | 环境变量，可返回给前端 |
+| `TURNSTILE_SECRET_KEY` | widget secret | 加密 secret |
+| `RATE_LIMIT_SALT` | 随机高强度字符串，用于匿名化限流标识 | 加密 secret |
+
+密钥只在 Cloudflare 控制台配置，不能写进网页、Git 或本说明。D1/R2/变量修改后重新部署，使绑定生效。原 Pages 域名和其他域名不一定触发 Access 登录界面，但所有管理 API 都会验证签名、issuer、AUD、有效期与当前角色，不能绕过权限读取内容。用于管理的域名必须正确配置 Access。
+
+## 界面与章节
+
+寄语页按用户提供的截图使用暖白色背景、深色按钮、左文右封面和爱心标识，复用 aircans 顶部导航；底色混合原海洋背景的低透明度图层，仅寄语页隐藏水母。封面原图保存在 `assets/letters/cover.png`，图标保存在 `assets/letters/logo-heart.svg`。
+
+章节：同频共振的音乐、值得纪念的时刻、关于你、巡演过程中想说的话、自由发言。流程为封面 → 选择章节 → 填写并直接提交 → 成功弹窗与可下载 JPG 信笺 → 等待审核；图片可为照片或手写签名，合计一张。
+
+## 公开意愿与署名
+
+- 提交前勾选「将留言公开到平台」，默认不勾选、仅管理员可见；勾选后才显示「匿名展示」。公开意愿独立于审核状态保存。文字列表、数量、分页与图片 GET/HEAD 接口都只对外提供 `approved` 且 `visibility=public` 的记录。
+- 不公开投稿在后台使用「通过并收录」，审核通过仍然私有；管理员审核接口不能覆盖投稿者的公开意愿。
+- 匿名展示统一署名「热气球」，不再填写描述；后端忽略匿名请求夹带的昵称与描述，不保存这些字段。既有匿名投稿在列表中也统一显示「热气球」。正文和图片内的身份信息不自动去除。
+- 已移除单独的授权勾选框；点击提交保存所选公开方式和署名方式。后端不要求或伪造 `consent=yes`。历史字段 `consent_version` 对新投稿记录为 `2026-11-07-submit-v3`，表示提交界面版本，不表示勾选过旧授权文案。既有投稿保留原设置。
+- 新增迁移 `0003_letter_privacy.sql`，应在 0001、0002 之后执行；本地启动自动应用并保留既有记录。
+- 大家的寄语按时间统一展示，不再显示章节筛选；章节仍用于投稿引导与后台整理。
+
+## 产品规则
+
+- 昵称 1～30 个 Unicode 码点，寄语 1～300 个码点；不按 UTF-16 长度误算中文扩展字和单个 emoji。多码点组合 emoji 按多个码点计数。
+- 每次最多一张图；前端支持 JPG/PNG/WebP，原图最多 12 MB、4000 万像素，压缩到最长边 1600px、JPEG 不超过 1 MB，并通过 Canvas 重编码移除原始 EXIF 元数据。HEIC 需要先转格式。
+- 后端独立校验大小、文件签名、类型、字数、公开意愿和署名、Turnstile hostname/action、同源请求与每 IP 每小时 10 次提交尝试。文字按纯文本展示。
+- 免登录只能限制每条，不能严格保证一人一次。确认失败时同一个请求标识可重试，避免网络超时导致重复投稿。
+- 本轮上限为 1000 条投稿（含无照片和被拒绝的投稿），数据库触发器负责并发保护。满额会明确提示，之后需要主管理员决定下一轮规则。
+- 待审核 → 已通过 / 已拒绝；已通过 → 已下架；已拒绝 / 已下架 → 待审核。恢复展示须重新审核。
+- 图片桶保持私有；公开图片每次检查当前审核状态与投稿者的公开意愿并使用 `no-store`，待审核/拒绝/下架返回 404。不要给 `/api/*` 添加 CDN 强缓存规则。已被访客下载或截图的内容无法追回。
+- 主管理员可以管理审核员、导出数据；审核员可以看全部状态、审核、下架、查看操作记录，无永久删除或导出权限。
+- 没有自动删除拒绝投稿，避免误删。上线后根据实际需求决定留存时间和清理策略。存储故障可能留下无数据库归属的 R2 对象；定期对照导出进行孤立对象巡检，不能仅靠公开状态判断删除。
+
+## 发布文件边界
+
+必须使用 `.site` 输出，不能发布仓库根目录。准备脚本只复制明确的网页文件、寄语封面/爱心图标和 Git 已跟踪图片；本地 SQLite、照片、脚本、迁移、Git 信息与密钥不会进入输出。
+
+`_routes.json` 只把 `/api/*` 送给 Functions，原网站资源继续走静态 Pages。`_headers` 的静态规则不会代替 API 的鉴权与缓存响应头。
+
+## 验证与备份
+
+```sh
+node --test tests/letters.test.mjs
+node scripts/prepare-site.mjs
+git diff --check
+```
+
+上线验收：真实邮箱登录、未授权邮箱拒绝、朋友审核员角色、撤销后失效、真实手机照片压缩/上传、Turnstile 验证、审核前文字和照片均不可公开访问、审核后展示、下架后图片 404、两名管理员同时操作冲突、失败重试不重复保存。浏览器中的访问体验不能仅凭接口测试认定通过。
+
+建议定期导出 D1，并单独备份 R2 图片。后台 JSON 导出不含照片二进制，也不等同于完整数据库备份；完整备份需要 D1 导出与 R2 同步下载。当前版本未创建自动备份任务。
+
+官方资料：
+- https://developers.cloudflare.com/pages/functions/bindings/
+- https://developers.cloudflare.com/pages/functions/get-started/
+- https://developers.cloudflare.com/d1/worker-api/d1-database/
+- https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/
+- https://developers.cloudflare.com/turnstile/get-started/server-side-validation/
+
+信笺 JPG 在浏览器中生成，包含本次提交的署名、章节、正文及可用附图；不额外上传图片副本。提交成功不代表已公开；弹窗保留审核与公开状态说明。
+
+内测参考：[D1 控制台建表](https://developers.cloudflare.com/d1/get-started/)、[Pages Git 集成](https://developers.cloudflare.com/pages/configuration/git-integration/)、[保护固定 pages.dev 域名](https://developers.cloudflare.com/pages/platform/known-issues/#enable-access-on-your-pagesdev-domain)。

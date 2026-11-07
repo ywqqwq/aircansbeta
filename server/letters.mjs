@@ -1,0 +1,197 @@
+import { verifyAccess } from './auth.mjs';
+
+const CATEGORIES = ['music', 'moments', 'wishes', 'free', 'tour'];
+const STATUSES = ['pending', 'approved', 'rejected', 'hidden'];
+const MAX_IMAGE = 1024 * 1024;
+const MAX_BODY = MAX_IMAGE + 16000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const encode = new TextEncoder();
+export const error = (status, message) => Object.assign(new Error(message), { status });
+export function json(data, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+}
+async function digest(value) {
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', typeof value === 'string' ? encode.encode(value) : value)), b => b.toString(16).padStart(2, '0')).join('');
+}
+export async function boundedBody(request, max = MAX_BODY) {
+  if (Number(request.headers.get('content-length')) > max) throw error(413, '上传内容过大，请压缩照片后重试。');
+  const reader = request.body?.getReader();
+  if (!reader) throw error(400, '提交内容为空。');
+  let size = 0; const chunks = [];
+  while (true) {
+    const { done, value } = await reader.read(); if (done) break;
+    size += value.byteLength;
+    if (size > max) { await reader.cancel(); throw error(413, '上传内容过大，请压缩照片后重试。'); }
+    chunks.push(value);
+  }
+  const result = new Uint8Array(size); let pos = 0;
+  for (const chunk of chunks) { result.set(chunk, pos); pos += chunk.byteLength; }
+  return result;
+}
+async function readJSON(request) {
+  if (!request.headers.get('content-type')?.startsWith('application/json')) throw error(415, '请求格式不正确。');
+  try { return JSON.parse(new TextDecoder().decode(await boundedBody(request, 8000))); }
+  catch (e) { if (e.status) throw e; throw error(400, '请求内容无效。'); }
+}
+function sameOrigin(request) {
+  if (request.headers.get('Origin') !== new URL(request.url).origin) throw error(403, '请从本站提交。');
+}
+export function imageType(bytes) {
+  if (bytes.length < 12) return null;
+  if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return 'image/jpeg';
+  if ([137,80,78,71,13,10,26,10].every((n, i) => bytes[i] === n)) return 'image/png';
+  if (new TextDecoder().decode(bytes.slice(0, 4)) === 'RIFF' && new TextDecoder().decode(bytes.slice(8, 12)) === 'WEBP') return 'image/webp';
+  return null;
+}
+async function admin(request, env, local) {
+  // Local identity is injected by the loopback-only dev server; never read from env or headers.
+  const email = local?.email || await verifyAccess(request, env);
+  if (email === env.OWNER_EMAIL?.toLowerCase().trim()) return { email, role: 'owner' };
+  const row = await env.DB.prepare('SELECT active FROM reviewers WHERE email = ?').bind(email).first();
+  if (!row?.active) throw error(403, '此邮箱没有管理权限，或权限已被撤销。');
+  return { email, role: 'reviewer' };
+}
+async function limit(request, env) {
+  if (!env.RATE_LIMIT_SALT) throw error(503, '投稿服务尚未配置完成。');
+  const hour = Math.floor(Date.now() / 3600000);
+  const ip = request.headers.get('CF-Connecting-IP') || 'local';
+  const secret = await crypto.subtle.importKey('raw', encode.encode(env.RATE_LIMIT_SALT), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const hash = Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', secret, encode.encode(`${ip}:${hour}`))), b => b.toString(16).padStart(2,'0')).join('');
+  const row = await env.DB.prepare('INSERT INTO rate_limits(key,count,expires_at) VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET count = count + 1 RETURNING count').bind(hash, (hour + 2) * 3600).first();
+  if (row.count > 10) throw error(429, '提交太频繁，请稍后再试。');
+  await env.DB.prepare('DELETE FROM rate_limits WHERE expires_at < ?').bind(Math.floor(Date.now() / 1000)).run();
+}
+async function submit(request, env, local) {
+  sameOrigin(request);
+  if (!local && (!env.TURNSTILE_SECRET_KEY || !env.TURNSTILE_SITE_KEY)) throw error(503, '投稿服务尚未开放，请稍后再来。');
+  await limit(request, env);
+  const contentType = request.headers.get('content-type') || '';
+  if (!contentType.startsWith('multipart/form-data')) throw error(415, '请使用投稿表单提交。');
+  let form;
+  try { form = await new Response(await boundedBody(request), { headers: { 'Content-Type': contentType } }).formData(); }
+  catch(e) { if(e.status) throw e; throw error(400, '无法读取表单。'); }
+  const str = name => typeof form.get(name) === 'string' ? form.get(name).trim() : '';
+  const message = str('message'), category = str('category'), requestKey = str('requestKey');
+  const visibility = str('visibility'), nameMode = str('nameMode');
+  if (!['public','private'].includes(visibility)) throw error(400, '请选择是否公开展示寄语。');
+  if (!['nickname','anonymous'].includes(nameMode)) throw error(400, '请选择昵称或匿名署名。');
+  const descriptor = '';
+  // Anonymous submissions never store a supplied nickname or description.
+  const nickname = nameMode === 'anonymous' ? '热气球' : str('nickname');
+  if (nameMode === 'nickname' && (!nickname || Array.from(nickname).length > 30)) throw error(400, '昵称请填写 1～30 字。');
+  if (!message || Array.from(message).length > 300) throw error(400, '寄语请填写 1～300 字。');
+  if (!CATEGORIES.includes(category)) throw error(400, '请选择寄语章节。');
+  if (!UUID.test(requestKey)) throw error(400, '投稿标识无效，请刷新页面后重试。');
+  if (str('website')) throw error(400, '提交未通过验证。');
+  const images = form.getAll('image');
+  if (images.length > 1) throw error(400, '每条寄语只能添加一张照片。');
+  let bytes = null, type = null;
+  if (images.length) {
+    const file = images[0];
+    if (typeof file === 'string' || !file.size || file.size > MAX_IMAGE) throw error(400, '照片须为 1 MB 以内的 JPG、PNG 或 WebP。');
+    bytes = new Uint8Array(await file.arrayBuffer()); type = imageType(bytes);
+    if (!type || file.type !== type) throw error(400, '照片格式无效，请使用 JPG、PNG 或 WebP。');
+  }
+  const fingerprint = await digest(JSON.stringify([nickname, message, category, visibility, nameMode, descriptor, bytes ? await digest(bytes) : null]));
+  const previous = await env.DB.prepare('SELECT id,fingerprint FROM letters WHERE request_key = ?').bind(requestKey).first();
+  if (previous) {
+    if (previous.fingerprint !== fingerprint) throw error(409, '投稿内容已变化，请刷新页面后重新提交。');
+    return json({ id: previous.id, received: true });
+  }
+  if (!local) {
+    const token = str('turnstile');
+    if (!token || token.length > 2048) throw error(400, '请先完成人机验证。');
+    const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: new URLSearchParams({ secret: env.TURNSTILE_SECRET_KEY, response: token, remoteip: request.headers.get('CF-Connecting-IP') || '' }), signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw error(503, '验证服务暂时不可用，请稍后重试。');
+    const result = await response.json();
+    if (!result.success || result.hostname !== new URL(request.url).hostname || result.action !== 'letter') throw error(400, '验证已过期，请重新验证后提交。');
+  }
+  const id = crypto.randomUUID(), key = bytes ? `letters/${id}` : null;
+  if (bytes) await env.PHOTOS.put(key, bytes, { httpMetadata: { contentType: type } });
+  try {
+    await env.DB.prepare('INSERT INTO letters(id,request_key,fingerprint,nickname,message,category,image_key,image_type,created_at,visibility,name_mode,anonymous_descriptor,consent_version) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,requestKey,fingerprint,nickname,message,category,key,type,new Date().toISOString(),visibility,nameMode,descriptor,'2026-11-07-submit-v3').run();
+  } catch(e) {
+    // A DB acknowledgement can be lost after commit. Do not remove an image that has an owning row.
+    const existing = await env.DB.prepare('SELECT id,fingerprint FROM letters WHERE request_key = ?').bind(requestKey).first();
+    if (key && existing?.id !== id) await env.PHOTOS.delete(key);
+    if (existing?.fingerprint === fingerprint) return json({ id: existing.id, received: true });
+    if (String(e).includes('LETTER_CAPACITY')) throw error(409, '本轮寄语已收满，暂时停止接收。');
+    throw e;
+  }
+  return json({ id, received: true }, 201);
+}
+async function list(url, env, isAdmin) {
+  const status = isAdmin ? url.searchParams.get('status') || 'pending' : 'approved';
+  if (!STATUSES.includes(status)) throw error(400, '状态无效。');
+  const category = url.searchParams.get('category');
+  if (category && !CATEGORIES.includes(category)) throw error(400, '章节无效。');
+  const offset = Number(url.searchParams.get('offset') || 0);
+  if (!Number.isInteger(offset) || offset < 0 || offset > 1000) throw error(400, '页码无效。');
+  const where = `status = ?${isAdmin ? '' : " AND visibility = 'public'"}${category ? ' AND category = ?' : ''}`;
+  const args = category ? [status, category] : [status];
+  const fields = "id,CASE WHEN name_mode = 'anonymous' THEN '热气球' ELSE nickname END AS nickname,message,category,created_at,image_key" + (isAdmin ? ',status,reviewed_at,reviewed_by,reason,version,visibility,name_mode,anonymous_descriptor' : '');
+  const { results } = await env.DB.prepare(`SELECT ${fields} FROM letters WHERE ${where} ORDER BY created_at DESC,id DESC LIMIT 12 OFFSET ?`).bind(...args, offset).all();
+  const { total } = await env.DB.prepare(`SELECT count(*) AS total FROM letters WHERE ${where}`).bind(...args).first();
+  return json({ letters: results.map(({ image_key, ...row }) => ({ ...row, imageUrl: image_key ? `/api/${isAdmin ? 'admin/' : ''}images/${row.id}` : null })), total, nextOffset: offset + results.length < total ? offset + results.length : null });
+}
+export async function handleRequest(request, env, local = null) {
+  try {
+    const url = new URL(request.url), path = url.pathname, method = request.method;
+    if (!env.DB || !env.PHOTOS) throw error(503, '寄语服务暂未配置，请稍后再来。');
+    if (path === '/api/config' && method === 'GET') return json({ local: !!local, siteKey: env.TURNSTILE_SITE_KEY || null, available: !!local || !!(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY && env.RATE_LIMIT_SALT), maxLetters: 1000 });
+    if (path === '/api/letters' && method === 'GET') return await list(url, env, false);
+    if (path === '/api/letters' && method === 'POST') return await submit(request, env, local);
+    const isAdmin = path.startsWith('/api/admin/');
+    const actor = isAdmin ? await admin(request, env, local) : null;
+    if (isAdmin && !['GET','HEAD'].includes(method)) {
+      sameOrigin(request);
+      if (request.headers.get('X-Air-Admin') !== '1') throw error(403, '管理请求无效。');
+    }
+    if (path === '/api/admin/session' && method === 'GET') return json({ ...actor, local: !!local });
+    if (path === '/api/admin/letters' && method === 'GET') return await list(url, env, true);
+    const image = path.match(/^\/api\/(?:admin\/)?images\/([a-f0-9-]+)$/);
+    if (image && ['GET','HEAD'].includes(method)) {
+      const row = await env.DB.prepare('SELECT image_key,image_type,status,visibility FROM letters WHERE id = ?').bind(image[1]).first();
+      if (!row?.image_key || (!isAdmin && (row.status !== 'approved' || row.visibility !== 'public'))) throw error(404, '图片不存在。');
+      const object = await env.PHOTOS.get(row.image_key);
+      if (!object) throw error(404, '图片不存在。');
+      return new Response(method === 'HEAD' ? null : object.body, { headers: { 'Content-Type': row.image_type, 'Cache-Control': 'no-store, max-age=0', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" } });
+    }
+    const moderation = path.match(/^\/api\/admin\/letters\/([a-f0-9-]+)$/);
+    if (moderation && method === 'PATCH') {
+      const data = await readJSON(request);
+      const row = await env.DB.prepare('SELECT status,version FROM letters WHERE id = ?').bind(moderation[1]).first();
+      if (!row) throw error(404, '寄语不存在。');
+      if (row.version !== data.version) throw error(409, '这条寄语已被其他管理员处理，请刷新列表。');
+      const transitions = { pending: ['approved','rejected'], approved: ['hidden'], rejected: ['pending'], hidden: ['pending'] };
+      if (!transitions[row.status].includes(data.status)) throw error(400, '不支持此审核操作。');
+      const reason = typeof data.reason === 'string' ? data.reason.trim() : '';
+      if (Array.from(reason).length > 200) throw error(400, '处理原因最多 200 字。');
+      const result = await env.DB.prepare('UPDATE letters SET status=?,reviewed_at=?,reviewed_by=?,reason=?,version=version+1 WHERE id=? AND version=?').bind(data.status,new Date().toISOString(),actor.email,reason,moderation[1],data.version).run();
+      if (!result.meta.changes) throw error(409, '这条寄语已被其他管理员处理，请刷新列表。');
+      return json({ ok: true });
+    }
+    const audit = path.match(/^\/api\/admin\/letters\/([a-f0-9-]+)\/history$/);
+    if (audit && method === 'GET') return json(await env.DB.prepare('SELECT actor,from_status,to_status,reason,created_at FROM audit_log WHERE letter_id=? ORDER BY id DESC LIMIT 100').bind(audit[1]).all());
+    if (path === '/api/admin/reviewers') {
+      if (actor.role !== 'owner') throw error(403, '仅主管理员可以管理审核员。');
+      if (method === 'GET') return json(await env.DB.prepare('SELECT email,active,updated_at FROM reviewers ORDER BY email').all());
+      if (method === 'POST') {
+        const data = await readJSON(request), email = typeof data.email === 'string' ? data.email.trim().toLowerCase() : '';
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || ![0,1].includes(data.active)) throw error(400, '邮箱或状态无效。');
+        if (email === env.OWNER_EMAIL.toLowerCase().trim()) throw error(400, '主管理员无需添加，也不能在此撤销。');
+        await env.DB.prepare('INSERT INTO reviewers(email,active,updated_by,updated_at) VALUES (?,?,?,?) ON CONFLICT(email) DO UPDATE SET active=excluded.active,updated_by=excluded.updated_by,updated_at=excluded.updated_at').bind(email,data.active,actor.email,new Date().toISOString()).run();
+        return json({ ok: true });
+      }
+    }
+    if (path === '/api/admin/export' && method === 'GET') {
+      if (actor.role !== 'owner') throw error(403, '仅主管理员可以导出数据。');
+      const rows = await env.DB.prepare('SELECT id,nickname,message,category,status,created_at,reviewed_at,reviewed_by,reason,image_key,visibility,name_mode,anonymous_descriptor FROM letters ORDER BY created_at').all();
+      return json({ exportedAt: new Date().toISOString(), letters: rows.results });
+    }
+    throw error(404, '接口不存在。');
+  } catch(e) {
+    if (!e.status) console.error('Letters API failure:', e.name);
+    return json({ error: e.status ? e.message : '服务暂时不可用，请稍后重试。' }, e.status || 500);
+  }
+}

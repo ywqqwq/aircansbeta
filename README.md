@@ -1,0 +1,71 @@
+# 艾热 Air 粉丝网站
+
+一个可以直接托管的静态网站，包含「来时的路」「散落的歌」「TMI 时刻」「舞台」、「VLOG」和「访谈」。使用 HTML、CSS 和 JavaScript，无需安装前端依赖或执行构建。
+
+新增「粉丝寄语」模块（内测版）：前台 `#messages`、后台 `/admin/`。原内容页仍是静态页面；寄语使用 Pages Functions＋D1＋私有 R2。完整本地运行、管理员登录和 Cloudflare 配置见 [LETTERS-SETUP.md](LETTERS-SETUP.md)。包含寄语功能的版本必须使用 `node scripts/prepare-site.mjs` 生成 `.site` 作为 Pages 输出，不能直接发布仓库根目录。下面旧的静态上传说明仅适用于原静态版本。
+
+## 内测部署到 Cloudflare Pages
+
+本内测仓库为 `ywqqwq/aircansbeta`，默认分支为 `main`。先在 GitHub 的 Cloudflare Workers and Pages 应用设置中授权此仓库，再从 Cloudflare 创建 Pages 项目并连接此仓库。
+
+| 设置 | 值 |
+| --- | --- |
+| Framework preset | None |
+| Production branch | main |
+| Build command | `node scripts/prepare-site.mjs` |
+| Build output directory | `.site` |
+| Root directory | 仓库根目录（留空） |
+
+寄语模块上线前还需创建 D1 和私有 R2，分别绑定为 `DB`、`PHOTOS`，配置 Turnstile 和 Access。新建空数据库可在 Console 执行 [setup/cloudflare-new-database.sql](setup/cloudflare-new-database.sql) 一次。完整操作见 [LETTERS-SETUP.md](LETTERS-SETUP.md)。本地运行寄语服务使用 `node scripts/serve-letters.mjs`；下方 Python 静态预览不提供投稿和审核接口。
+
+## 本地预览
+
+在这个目录运行：
+
+```sh
+python3 -m http.server 4175
+```
+
+然后打开 http://127.0.0.1:4175/ 。请通过本地服务预览，避免直接双击 HTML 文件。
+
+## 内容在哪里修改
+
+| 文件 | 内容 |
+| --- | --- |
+| `journey-editorial.js` | 时间线的文字、日期和厂牌归属补充；同一条记录中，这里的字段优先于 `data.js` |
+| `data.js` | 原始经历、专辑、歌曲和舞台记录 |
+| `supplement-data.js` | 四类必听单曲、VLOG 与电台记录 |
+| `interview-data.js` | 访谈标题、相关作品、日期、平台、形式、发布人及封面；表格原文与行号保留在记录中 |
+| `tmi-additions.js` | TMI 原文和已有来源 |
+| `stage-covers.js`、`single-covers.js` | 视频和单曲封面与本地图片的对应关系 |
+| `assets/` | 网页实际使用的图片和封面 |
+| `index.html` | 导航、页面结构、投稿表单入口 |
+| `cover-loading.js` | 歌曲与舞台首屏封面提前加载、分类及导航预取；节目节点 ID 配置也集中于此，新增歌曲无需额外预加载清单 |
+| `app.js` | 时间线分组、筛选、跳转、预览和收藏交互 |
+| `style.css`、`aurora.css` | 网页样式；后加载的 `aurora.css` 负责当前配色和后续布局调整 |
+
+修改数据时保留已有记录的 `id`。文字使用引号包围，条目之间保留逗号；不要在文字中直接加入未转义的英文双引号。提交前预览受影响的页面。
+
+## 两个人一起维护
+
+1. 仓库所有者在 GitHub 仓库设置里邀请另一位编辑者。
+2. 每次修改前先同步最新版本。建议在自己的分支中修改，通过 Pull Request 汇总和检查后合并。
+3. 维护者确认内容、日期、来源及页面效果后，再发布网站。
+
+把 Excel 或金山表格内容改掉，不会自动修改这里的网站数据；需要把确认后的内容同步到上述数据文件。
+
+## 发布
+
+将仓库根目录的网页文件和 `assets/` 一起上传到静态托管服务，首页为 `index.html`。`_headers` 是 Cloudflare Pages 的缓存配置。
+
+本仓库上传不等于线上网站自动更新。当前线上项目如果仍采用 ZIP 上传，应另行创建部署；以后可以再配置 Git 自动部署。
+
+旧页面截图、未使用的图片原稿和上传 ZIP 不纳入版本管理。封面更新脚本为可选工具，运行时需要 Python 和 Pillow。
+
+视频列表优先使用 `cardCover` 指定的小图，弹窗保留原封面。可运行 `python3 prepare-video-covers.py` 批量生成小图（需要 Pillow）；新条目未生成小图时会自动使用原封面。
+
+同一个舞台可在 `data.js` 的条目中添加 `alternateLinks`（含 `platform`、`label`、`url`），作为主链接之外的备用入口；舞台列表、时间线和详情会自动显示。
+
+水母彩蛋直接显示 `data.js` 中歌曲的 `notes` 原文，不另写标题或简写。专辑与年份来自现有时间线归属，合作艺人只读取歌曲 `description` 中明确列出的艺人；缺失字段不显示。
+
+年度总结维护在 `journey-editorial.js` 的 `additional` 中，以 `coveredYear` 标记回顾年份；`timelineRoot: true` 会将其注册为独立时间线节点，`sortOrder` 决定同年内的顺序。电台维护在 `supplement-data.js` 的 `radios` 中，`chapter` 指定其在阶段末尾作为时间线节点展示的位置，`paragraphs` 保存介绍原文。

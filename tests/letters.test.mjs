@@ -1,0 +1,235 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createD1 } from '../scripts/local-storage.mjs';
+import { handleRequest } from '../server/letters.mjs';
+import { verifyAccess } from '../server/auth.mjs';
+import { isPublicPath } from '../scripts/public-files.mjs';
+
+const schema = await readFile(new URL('../migrations/0001_letters.sql',import.meta.url),'utf8');
+const categoryMigration = await readFile(new URL('../migrations/0002_letter_categories.sql',import.meta.url),'utf8');
+const privacyMigration = await readFile(new URL('../migrations/0003_letter_privacy.sql',import.meta.url),'utf8');
+const origin = 'https://aircans.test';
+const png = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64'));
+function fixture(t) {
+  const db = createD1(':memory:',schema,[{name:'0002_letter_categories',sql:categoryMigration},{name:'0003_letter_privacy',sql:privacyMigration}]), images = new Map();
+  t.after(() => db.close());
+  return { images, env:{ DB:db, OWNER_EMAIL:'owner@example.com', RATE_LIMIT_SALT:'test-salt', PHOTOS:{ async put(key,value) {images.set(key,value);},async get(key) {return images.has(key) ? {body:images.get(key)} : null;},async delete(key) {images.delete(key);} } } };
+}
+function post(overrides = {}, image = png, key = crypto.randomUUID()) {
+  const form = new FormData();
+  for (const [name,value] of Object.entries({visibility:'public',nameMode:'nickname',nickname:'测试昵称',message:'这是一条仅用于测试的寄语。',category:'music',requestKey:key,...overrides})) form.append(name,value);
+  if (image) form.append('image',new Blob([image],{type:'image/png'}),'photo.png');
+  return new Request(`${origin}/api/letters`,{method:'POST',headers:{Origin:origin},body:form});
+}
+const get = (path,headers={}) => new Request(`${origin}${path}`,{headers});
+const mutation = (path,body,method='PATCH',headers={}) => new Request(`${origin}${path}`,{method,headers:{Origin:origin,'Content-Type':'application/json','X-Air-Admin':'1',...headers},body:JSON.stringify(body)});
+const owner = {email:'owner@example.com'};
+async function body(response, expected=200) { const data = await response.json(); assert.equal(response.status,expected,JSON.stringify(data)); return data; }
+
+test('pending text/photo remain private; approval publishes; hiding removes both; history is atomic',async t => {
+  const {env,images} = fixture(t);
+  const receipt = await body(await handleRequest(post(),env,owner),201);
+  assert.equal(images.size,1);
+  assert.equal((await body(await handleRequest(get('/api/letters'),env))).total,0);
+  assert.equal((await handleRequest(get(`/api/images/${receipt.id}`),env)).status,404);
+  assert.equal((await handleRequest(get(`/api/admin/images/${receipt.id}`),env,owner)).status,200);
+  const pending = await body(await handleRequest(get('/api/admin/letters'),env,owner));
+  assert.equal(pending.letters[0].status,'pending');
+  await body(await handleRequest(mutation(`/api/admin/letters/${receipt.id}`,{status:'approved',version:1}),env,owner));
+  const publicList = await body(await handleRequest(get('/api/letters?status=pending'),env));
+  assert.equal(publicList.total,1);
+  for (const key of ['reviewed_by','reason','request_key','image_key','fingerprint','version']) assert.equal(key in publicList.letters[0],false);
+  const photo = await handleRequest(get(`/api/images/${receipt.id}`),env);
+  assert.equal(photo.status,200); assert.match(photo.headers.get('Cache-Control'),/no-store/); assert.deepEqual(new Uint8Array(await photo.arrayBuffer()),png);
+  await body(await handleRequest(mutation(`/api/admin/letters/${receipt.id}`,{status:'hidden',version:2,reason:'测试下架'}),env,owner));
+  assert.equal((await handleRequest(get(`/api/images/${receipt.id}`),env)).status,404);
+  assert.equal((await body(await handleRequest(get('/api/letters'),env))).total,0);
+  const history = await body(await handleRequest(get(`/api/admin/letters/${receipt.id}/history`),env,owner));
+  assert.equal(history.results.length,2); assert.equal(history.results[0].actor,owner.email); assert.equal(history.results[0].to_status,'hidden');
+});
+test('repeat request is idempotent and changed payload cannot overwrite a received letter',async t => {
+  const {env,images} = fixture(t), key=crypto.randomUUID();
+  const a = await body(await handleRequest(post({},png,key),env,owner),201);
+  const b = await body(await handleRequest(post({},png,key),env,owner));
+  assert.equal(a.id,b.id); assert.equal(images.size,1);
+  await body(await handleRequest(post({message:'不同内容'},png,key),env,owner),409);
+  assert.equal((await env.DB.prepare('SELECT count(*) n FROM letters').first()).n,1);
+});
+test('concurrent identical submissions produce one row and one owned photo',async t => {
+  const {env,images}=fixture(t),key=crypto.randomUUID();
+  const responses=await Promise.all([handleRequest(post({},png,key),env,owner),handleRequest(post({},png,key),env,owner)]);
+  const values=await Promise.all(responses.map(r=>r.json()));
+  assert.equal(values[0].id,values[1].id); assert.equal(images.size,1);
+  const row=await env.DB.prepare('SELECT image_key FROM letters').first(); assert.ok(images.has(row.image_key));
+});
+test('server independently enforces Unicode length, request identity, one photo, image type and size',async t => {
+  const {env}=fixture(t);
+  await body(await handleRequest(post({message:'字'.repeat(301)},null),env,owner),400);
+  await body(await handleRequest(post({nickname:'名'.repeat(31)},null),env,owner),400);
+  await body(await handleRequest(post({requestKey:'invalid'},null),env,owner),400);
+  await body(await handleRequest(post({},new TextEncoder().encode('<svg>not a photo</svg>')),env,owner),400);
+  await body(await handleRequest(post({},new Uint8Array(1024*1024+1)),env,owner),400);
+  const form=new FormData(); for(const [k,v] of Object.entries({visibility:'public',nameMode:'nickname',nickname:'测试',message:'测试',category:'music',requestKey:crypto.randomUUID()})) form.append(k,v);
+  form.append('image',new Blob([png],{type:'image/png'}),'a.png'); form.append('image',new Blob([png],{type:'image/png'}),'b.png');
+  await body(await handleRequest(new Request(`${origin}/api/letters`,{method:'POST',headers:{Origin:origin},body:form}),env,owner),400);
+  await body(await handleRequest(post({message:'😀'.repeat(300)},null),env,owner),201);
+});
+test('cross-site submission and moderation fail; missing production configuration fails closed',async t => {
+  const {env}=fixture(t);
+  const request=post(); request.headers.set('Origin','https://evil.test');
+  await body(await handleRequest(request,env,owner),403);
+  await body(await handleRequest(post(),env),503);
+  const cfg=await body(await handleRequest(get('/api/config'),env)); assert.equal(cfg.available,false);
+  await body(await handleRequest(get('/api/admin/letters'),env),503);
+  await body(await handleRequest(mutation('/api/admin/letters/123',{status:'approved',version:1},'PATCH',{Origin:'https://evil.test'}),env,owner),403);
+  await body(await handleRequest(mutation('/api/admin/letters/123',{},'PATCH',{'X-Air-Admin':'0'}),env,owner),403);
+});
+test('two moderators cannot overwrite one another and rejected/hidden rows require re-review',async t => {
+  const {env}=fixture(t); const {id}=await body(await handleRequest(post({},null),env,owner),201);
+  const results=await Promise.all([
+    handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',version:1}),env,owner),
+    handleRequest(mutation(`/api/admin/letters/${id}`,{status:'rejected',version:1}),env,owner)
+  ]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+  assert.equal((await env.DB.prepare('SELECT count(*) n FROM audit_log').first()).n,1);
+  await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'rejected',version:2}),env,owner),400);
+});
+test('owner grants/revokes reviewer; reviewers cannot manage membership or export',async t => {
+  const {env}=fixture(t),friend={email:'friend@example.com'};
+  await body(await handleRequest(get('/api/admin/session'),env,friend),403);
+  await body(await handleRequest(mutation('/api/admin/reviewers',{email:friend.email,active:1},'POST'),env,owner));
+  assert.equal((await body(await handleRequest(get('/api/admin/session'),env,friend))).role,'reviewer');
+  await body(await handleRequest(get('/api/admin/export'),env,friend),403);
+  await body(await handleRequest(mutation('/api/admin/reviewers',{email:'other@example.com',active:1},'POST'),env,friend),403);
+  const {id}=await body(await handleRequest(post({},null),env,owner),201);
+  await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'rejected',version:1}),env,friend));
+  await body(await handleRequest(mutation('/api/admin/reviewers',{email:friend.email,active:0},'POST'),env,owner));
+  await body(await handleRequest(get('/api/admin/letters'),env,friend),403);
+  assert.equal((await env.DB.prepare('SELECT count(*) n FROM reviewer_audit').first()).n,2);
+});
+test('database caps all submissions at 1000 and cleans the rejected upload',async t => {
+  const {env,images}=fixture(t);
+  for(let i=0;i<1000;i++) await env.DB.prepare('INSERT INTO letters(id,request_key,fingerprint,nickname,message,category,created_at) VALUES (?,?,?,?,?,?,?)').bind(String(i),String(i),'f','测试','测试','music','2026-11-07').run();
+  await body(await handleRequest(post(),env,owner),409); assert.equal(images.size,0);
+});
+test('rate limits use an expiring anonymous key and fail beyond ten attempts',async t => {
+  const {env}=fixture(t);
+  for(let i=0;i<10;i++) await body(await handleRequest(post({message:''},null),env,owner),400);
+  await body(await handleRequest(post({},null),env,owner),429);
+  const row=await env.DB.prepare('SELECT * FROM rate_limits').first(); assert.match(row.key,/^[a-f0-9]{64}$/); assert.ok(row.expires_at>Date.now()/1000);
+});
+test('public pagination/category filtering and literal unsafe-looking text do not expose moderation fields',async t => {
+  const {env}=fixture(t);
+  for(let i=0;i<15;i++) await env.DB.prepare('INSERT INTO letters(id,request_key,fingerprint,nickname,message,category,status,created_at) VALUES (?,?,?,?,?,?,?,?)').bind(String(i),String(i),'f','<script>','<img onerror=alert(1)>','music','approved',new Date(10000+i).toISOString()).run();
+  const first=await body(await handleRequest(get('/api/letters?category=music'),env));
+  assert.equal(first.letters.length,12); assert.equal(first.nextOffset,12); assert.equal(first.total,15);
+  const second=await body(await handleRequest(get('/api/letters?category=music&offset=12'),env)); assert.equal(second.letters.length,3); assert.equal(second.nextOffset,null);
+  assert.equal(new Set([...first.letters,...second.letters].map(r=>r.id)).size,15);
+  await body(await handleRequest(get('/api/letters?offset=-1'),env),400);
+});
+test('Access JWT requires trusted issuer, audience, signature and expiry; forged email headers do not work',async t => {
+  const oldFetch=globalThis.fetch; t.after(()=>globalThis.fetch=oldFetch);
+  const pair=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
+  const jwk=await crypto.subtle.exportKey('jwk',pair.publicKey); jwk.kid='letters-test';
+  globalThis.fetch=async url=>{ assert.equal(url,'https://aircans-test.cloudflareaccess.com/cdn-cgi/access/certs'); return Response.json({keys:[jwk]}); };
+  const env={ACCESS_TEAM_DOMAIN:'aircans-test.cloudflareaccess.com',ACCESS_AUD:'test-aud',OWNER_EMAIL:owner.email};
+  const base={email:owner.email,iss:'https://aircans-test.cloudflareaccess.com',aud:['test-aud'],iat:Math.floor(Date.now()/1000),exp:Math.floor(Date.now()/1000)+300};
+  async function jwt(payload) { const head=Buffer.from(JSON.stringify({alg:'RS256',kid:jwk.kid})).toString('base64url'),body=Buffer.from(JSON.stringify(payload)).toString('base64url'); const signature=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',pair.privateKey,new TextEncoder().encode(`${head}.${body}`)); return `${head}.${body}.${Buffer.from(signature).toString('base64url')}`; }
+  const token=await jwt(base); assert.equal(await verifyAccess(get('/api/admin/session',{'Cf-Access-Jwt-Assertion':token}),env),owner.email);
+  for(const change of [{exp:1},{aud:['wrong']},{iss:'https://evil.test'},{iat:Date.now()/1000+600}]) await assert.rejects(verifyAccess(get('/api/admin/session',{'Cf-Access-Jwt-Assertion':await jwt({...base,...change})}),env),e=>e.status===401);
+  const parts=token.split('.'); parts[1]=Buffer.from(JSON.stringify({...base,email:'fake@example.com'})).toString('base64url');
+  await assert.rejects(verifyAccess(get('/api/admin/session',{'Cf-Access-Jwt-Assertion':parts.join('.')}),env),e=>e.status===401);
+  await assert.rejects(verifyAccess(get('/api/admin/session',{'Cf-Access-Authenticated-User-Email':owner.email}),env),e=>e.status===401);
+});
+test('production Turnstile is verified server-side against hostname and action',async t => {
+  const {env}=fixture(t); env.TURNSTILE_SITE_KEY='site'; env.TURNSTILE_SECRET_KEY='secret';
+  const oldFetch=globalThis.fetch; t.after(()=>globalThis.fetch=oldFetch);
+  let value={success:true,hostname:'evil.test',action:'letter'},calls=0;
+  globalThis.fetch=async(url,options)=>{calls++;assert.equal(url,'https://challenges.cloudflare.com/turnstile/v0/siteverify');assert.equal(options.body.get('secret'),'secret');return Response.json(value);};
+  await body(await handleRequest(post({turnstile:'token'},null),env),400);
+  value={success:true,hostname:'aircans.test',action:'wrong'}; await body(await handleRequest(post({turnstile:'token'},null),env),400);
+  value={success:true,hostname:'aircans.test',action:'letter'}; await body(await handleRequest(post({turnstile:'token'},null),env),201); assert.equal(calls,3);
+});
+test('static server whitelist excludes database, secret files, server source and traversal',()=>{
+  for(const path of ['.letters-local/letters.sqlite','.dev.vars','server/letters.mjs','migrations/0001_letters.sql','assets/../../.env','scripts/serve-letters.mjs']) assert.equal(isPublicPath(path),false,path);
+  assert.equal(isPublicPath('index.html'),true); assert.equal(isPublicPath('admin/index.html'),true); assert.equal(isPublicPath('assets/air-banner.webp'),true);
+});
+test('new free/tour chapters support submission, moderation and public filtering',async t => {
+  const {env}=fixture(t);
+  for (const category of ['free','tour']) {
+    const {id}=await body(await handleRequest(post({category},null),env,owner),201);
+    assert.equal((await body(await handleRequest(get(`/api/letters?category=${category}`),env))).total,0);
+    await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',version:1}),env,owner));
+    const result=await body(await handleRequest(get(`/api/letters?category=${category}`),env));
+    assert.equal(result.total,1); assert.equal(result.letters[0].category,category);
+  }
+});
+test('category migration preserves previous letters, photos, audit history and triggers',async t => {
+  const db=createD1(':memory:',schema); t.after(()=>db.close());
+  await db.prepare('INSERT INTO letters(id,request_key,fingerprint,nickname,message,category,image_key,created_at) VALUES (?,?,?,?,?,?,?,?)').bind('old','old-key','fingerprint','保留昵称','保留寄语','music','letters/old-photo','2026-11-07').run();
+  await db.prepare("UPDATE letters SET status='approved',reviewed_by='owner@example.com',reviewed_at='2026-11-07',version=2 WHERE id='old'").run();
+  db.exec('BEGIN'); db.exec(categoryMigration); db.exec('COMMIT');
+  const row=await db.prepare("SELECT * FROM letters WHERE id='old'").first();
+  assert.equal(row.message,'保留寄语'); assert.equal(row.status,'approved'); assert.equal(row.image_key,'letters/old-photo'); assert.equal(row.version,2);
+  assert.equal((await db.prepare("SELECT count(*) n FROM audit_log WHERE letter_id='old'").first()).n,1);
+  await db.prepare("UPDATE letters SET status='hidden',reviewed_by='friend@example.com',reviewed_at='2026-11-08',version=3 WHERE id='old'").run();
+  assert.equal((await db.prepare("SELECT count(*) n FROM audit_log WHERE letter_id='old'").first()).n,2);
+  assert.deepEqual((await db.prepare('PRAGMA foreign_key_check').all()).results,[]);
+});
+test('private text and image stay private after approval, including spoofed public filters and admin payload',async t => {
+  const {env}=fixture(t);
+  const {id}=await body(await handleRequest(post({visibility:'private'}),env,owner),201);
+  await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',version:1,visibility:'public'}),env,owner));
+  const list=await body(await handleRequest(get('/api/letters?visibility=private&status=approved'),env));
+  assert.equal(list.total,0); assert.equal(list.nextOffset,null); assert.deepEqual(list.letters,[]);
+  for(const method of ['GET','HEAD']) assert.equal((await handleRequest(new Request(`${origin}/api/images/${id}`,{method}),env)).status,404);
+  assert.equal((await handleRequest(get(`/api/admin/images/${id}`),env,owner)).status,200);
+  const approved=await body(await handleRequest(get('/api/admin/letters?status=approved'),env,owner));
+  assert.equal(approved.letters[0].visibility,'private');
+});
+test('anonymous names are derived by server without storing a supplied real nickname',async t => {
+  const {env}=fixture(t);
+  const {id}=await body(await handleRequest(post({nameMode:'anonymous',anonymousDescriptor:'来自远方',nickname:'不得存储的昵称'},null),env,owner),201);
+  const stored=await env.DB.prepare('SELECT * FROM letters WHERE id=?').bind(id).first();
+  assert.equal(stored.nickname,'热气球'); assert.equal(stored.name_mode,'anonymous'); assert.equal(stored.anonymous_descriptor,''); assert.equal(stored.consent_version,'2026-11-07-submit-v3');
+  assert.equal(JSON.stringify(stored).includes('不得存储的昵称'),false);
+  await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',version:1}),env,owner));
+  const publicList=await body(await handleRequest(get('/api/letters'),env));
+  assert.equal(publicList.letters[0].nickname,'热气球'); assert.equal(JSON.stringify(publicList).includes('不得存储的昵称'),false);
+  const blank=await body(await handleRequest(post({nameMode:'anonymous',nickname:'',anonymousDescriptor:''},null),env,owner),201);
+  assert.equal((await env.DB.prepare('SELECT nickname FROM letters WHERE id=?').bind(blank.id).first()).nickname,'热气球');
+});
+test('privacy/name preferences must be explicit and cannot silently change through idempotent retry',async t => {
+  const {env}=fixture(t), key=crypto.randomUUID();
+  for(const settings of [{visibility:''},{visibility:'everyone'},{nameMode:''},{nameMode:'real-name'}]) await body(await handleRequest(post(settings,null),env,owner),400);
+  await body(await handleRequest(post({visibility:'private'},null,key),env,owner),201);
+  await body(await handleRequest(post({visibility:'public'},null,key),env,owner),409);
+  assert.equal((await env.DB.prepare('SELECT visibility FROM letters WHERE request_key=?').bind(key).first()).visibility,'private');
+});
+test('privacy migration preserves previously consented public letters and moderation history',async t => {
+  const db=createD1(':memory:',schema,[{name:'0002',sql:categoryMigration}]);t.after(()=>db.close());
+  await db.prepare('INSERT INTO letters(id,request_key,fingerprint,nickname,message,category,created_at) VALUES (?,?,?,?,?,?,?)').bind('legacy','legacy','f','旧昵称','旧留言','free','2026-11-07').run();
+  await db.prepare("UPDATE letters SET status='approved',reviewed_by='owner@example.com',reviewed_at='2026-11-07' WHERE id='legacy'").run();
+  db.exec('BEGIN');db.exec(privacyMigration);db.exec('COMMIT');
+  const old=await db.prepare("SELECT * FROM letters WHERE id='legacy'").first();
+  assert.equal(old.nickname,'旧昵称');assert.equal(old.visibility,'public');assert.equal(old.name_mode,'nickname');
+  assert.equal((await db.prepare('SELECT count(*) n FROM audit_log').first()).n,1);
+});
+
+test('dashboard bootstrap matches migrated columns and supports private anonymous submission with audit',async t => {
+  const sql=await readFile(new URL('../setup/cloudflare-new-database.sql',import.meta.url),'utf8');
+  const fresh=createD1(':memory:',sql);t.after(()=>fresh.close());
+  const {env}=fixture(t);
+  for(const table of ['letters','audit_log','reviewers','reviewer_audit','rate_limits']) {
+    const shape=async db => (await db.prepare(`PRAGMA table_info(${table})`).all()).results.map(({name,type,notnull,dflt_value,pk})=>({name,type,notnull,dflt_value,pk}));
+    assert.deepEqual(await shape(fresh),await shape(env.DB));
+  }
+  assert.deepEqual((await fresh.prepare('SELECT name FROM d1_migrations ORDER BY id').all()).results.map(r=>r.name),['0001_letters.sql','0002_letter_categories.sql','0003_letter_privacy.sql']);
+  env.DB=fresh;
+  const {id}=await body(await handleRequest(post({visibility:'private',nameMode:'anonymous',category:'tour',nickname:'忽略此昵称'},null),env,owner),201);
+  await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',version:1}),env,owner));
+  assert.equal((await body(await handleRequest(get('/api/letters'),env))).total,0);
+  assert.equal((await fresh.prepare('SELECT nickname FROM letters WHERE id=?').bind(id).first()).nickname,'热气球');
+  assert.equal((await fresh.prepare('SELECT count(*) n FROM audit_log WHERE letter_id=?').bind(id).first()).n,1);
+});

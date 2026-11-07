@@ -1,0 +1,262 @@
+(() => {
+  'use strict';
+  const root = document.getElementById('messages');
+  if (!root) return;
+  const categories = [
+    { id: 'music', title: '同频共振的音乐', description: '聊聊喜欢的作品、歌声，以及与音乐共鸣的故事' },
+    { id: 'moments', title: '值得纪念的时刻', description: '从初次相遇到难忘舞台，写下你想珍藏的瞬间' },
+    { id: 'wishes', title: '关于你', description: '想对你说的心里话与温柔祝福' },
+    { id: 'tour', title: '巡演过程中想说的话', description: '聊聊巡演现场的感受，或想在旅途中对他说的话' },
+    { id: 'free', title: '自由发言', description: '不限定话题，写下此刻想说的话' }
+  ];
+  const $ = selector => root.querySelector(selector);
+  const escape = value => String(value).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const title = id => categories.find(c => c.id === id)?.title || '';
+  let step = 'welcome', category = '', config = null, photo = null, photoURL = '', imageBusy = false, submitting = false, imageGeneration = 0;
+  let receiptDownloadURL = '';
+  let requestKey = crypto.randomUUID(), nextOffset = null, wallGeneration = 0, initialized = false, widget = null, token = '';
+  const prompts = {
+    music: ['最喜欢 AIR 的哪首歌 / 哪几首歌？哪段旋律或歌词让你产生共鸣？', '他的音乐曾陪你度过怎样的时光，带给你哪些感受？', '希望他尝试哪些风格的音乐？'],
+    moments: ['第一次看见或听见 AIR，是在什么时候？', '哪一次舞台、哪一个瞬间，让你至今难忘？', '有没有一段与他有关的经历，是你想记录和珍藏的？'],
+    wishes: ['对 AIR 的初印象和现印象？', '如果用一种颜色 / 一种动物 / 一个词来形容 AIR，会是什么？为什么？', '有什么祝福，想亲口对他说？'],
+    free: ['不必围绕特定话题，也不用想好一个开头。', '可以分享近况、感受，或一直想对他说的一句话。'],
+    tour: ['想记录的是哪一座城市、哪一场演出？', '现场的哪首歌、哪段互动，让你最难忘？', '散场之后，最想对 AIR 说些什么？']
+  };
+  root.innerHTML = `
+    <div class="letters-shell">
+    <div data-letter-step="welcome">
+      <div class="letter-hero">
+        <div class="letter-welcome-copy"><span class="letter-kicker letter-identity"><img src="assets/letters/logo-heart.svg" alt="">A LETTER TO AIR</span><h1>陪你千里又万里</h1><p>我们想把每一份真心的寄语与祝愿收集起来，送到艾热手中。愿他知道，在音乐与人生的路上，有许多人真心爱他、支持他。谢谢你愿意把这份心意交给我们。</p><div class="letter-actions"><button class="letter-primary" id="letterStart">我要写寄语</button><button class="letter-link" id="letterBrowse">大家的寄语 ↓</button></div></div>
+        <div class="letter-cover"><p class="letter-cover-label">粉丝寄语合集 · 封面</p><div class="letter-cover-stage"><img src="assets/letters/cover.png" width="1275" height="1800" alt="陪你千里又万里：一些想对你说的话，艾热的歌迷留言集封面" fetchpriority="high"></div></div>
+      </div>
+      <section class="letter-wall" id="letterWall"><div class="letter-wall-heading"><div><span class="letter-kicker">LETTERS TOGETHER</span><h2>大家的寄语</h2><p>这里收录愿意公开、并已审核通过的寄语。</p></div><button class="letter-link" id="letterRefresh">刷新 ↻</button></div><div class="letter-grid" id="letterGrid"></div><p class="letter-empty" id="letterEmpty" role="status"></p><p class="letter-error" id="letterWallError" role="alert"></p><button class="letter-secondary" id="letterMore" hidden>再读一些 ↓</button></section>
+    </div>
+    <div class="letter-flow-card" data-letter-step="category" hidden><div class="letter-step-heading"><span class="letter-kicker">第一步 · 选择章节</span><h2 tabindex="-1">想把心意写在哪个章节？</h2><p>每次选择一个章节并提交一封寄语。提交成功后，可以返回这里继续选择其他章节。</p></div><div class="letter-category-list">${categories.map((c,i) => `<button class="letter-category" data-category="${c.id}" aria-pressed="false"><span class="number">0${i+1}</span><span><strong>${c.title}</strong><small>${c.description}</small></span><span class="check">选择此章节</span></button>`).join('')}</div><div class="letter-step-actions"><button class="letter-link" data-step="welcome">← 返回封面</button><button class="letter-primary" id="letterContinue" disabled>继续填写　 ↗</button></div></div>
+    <div class="letter-flow-card" data-letter-step="write" hidden><div class="letter-step-heading"><span class="letter-kicker">第二步 · 写下寄语</span><h2 tabindex="-1">把心里的话告诉他</h2><p id="letterCategoryLabel"></p></div><form class="letter-form" id="letterForm"><fieldset id="letterFields">
+      <div class="letter-field"><label for="letterMessage">粉丝寄语 <b>*</b></label><div class="letter-prompts"><strong>还不知道从何说起？</strong><p>这些提示词也许能给你一些灵感，挑喜欢的话题写就好。</p><ul id="letterPrompts"></ul></div><textarea id="letterMessage" required placeholder="把想对他说的话写在这里……" aria-describedby="letterCount"></textarea><span class="letter-count" id="letterCount" aria-live="polite">0/300 字</span></div>
+      <div class="letter-field"><label for="letterPhoto">照片 / 手写签名 <span class="letter-help">可选 · 1 张</span></label><div class="letter-upload"><div class="letter-upload-row"><span class="letter-upload-icon" aria-hidden="true">↥</span><div class="letter-upload-copy"><strong>添加照片或签名图片</strong><small>支持 JPG / PNG / WebP，自动压缩至 1 MB 以内</small></div><button class="letter-pick" id="letterPickPhoto" type="button">选择图片</button><input id="letterPhoto" type="file" accept="image/jpeg,image/png,image/webp" hidden></div><img id="letterPhotoPreview" alt="已选择的图片" hidden><button class="letter-link" id="letterRemovePhoto" type="button" hidden>移除图片</button><p id="letterPhotoStatus" role="status"></p></div></div>
+      <div class="letter-sharing" aria-label="公开与署名设置"><label class="letter-toggle"><input id="letterPublic" type="checkbox" aria-describedby="letterVisibilityHelp"><span>将留言公开到平台</span></label><p class="letter-help" id="letterVisibilityHelp">不勾选则仅管理员可见，审核通过后也不公开。</p><div id="letterAnonymousChoice" hidden><label class="letter-toggle"><input id="letterUseAnonymous" type="checkbox"><span>匿名展示</span></label></div>
+      <div class="letter-field" id="letterNicknameField"><label for="letterNickname">昵称 <b>*</b></label><input id="letterNickname" type="text" autocomplete="nickname" required maxlength="60" placeholder="希望在寄语中使用的名字"><div class="letter-help">最多 30 字，可以使用网名。</div></div>
+      <p class="letter-help" id="letterAnonymousHint" hidden>公开时署名为「热气球」。</p>
+      </div>
+      <div class="letter-honeypot" aria-hidden="true"><label>Website<input id="letterWebsite" type="text" tabindex="-1" autocomplete="off"></label></div>
+      </fieldset><div id="letterChallenge"></div><p class="letter-error" id="letterSubmitError" role="alert"></p><button class="letter-link" id="letterRetryChallenge" type="button" hidden>重新加载验证 ↻</button><button type="submit" class="letter-primary" id="letterSubmit" disabled>提交寄语　 ↗</button><p class="letter-help">提交后由管理员审核，并遵循你选择的公开方式。请在提交前确认内容。</p></form><div class="letter-step-actions"><button class="letter-link" id="letterBackCategory" data-step="category">← 重新选择章节</button></div></div>
+    <div data-letter-step="success" hidden><div class="letter-success"><h2 tabindex="-1">寄语提交成功</h2><p>你的心意已收下，正在等待管理员审核。</p><button class="letter-primary" id="letterOpenReceipt">查看我的信笺</button><button class="letter-link" data-step="welcome">返回寄语墙</button></div></div>
+    <div class="letter-note" id="letterLocal" hidden>本地预览 · 投稿和审核仅保存在这台电脑，尚未发布到线上。</div>
+    </div><dialog class="letter-lightbox" id="letterLightbox" aria-label="寄语照片"><button aria-label="关闭照片">×</button><img alt="寄语附图"></dialog>
+    <dialog class="letter-receipt-dialog" id="letterSuccessDialog" aria-labelledby="letterSuccessTitle" aria-describedby="letterSuccessText"><button class="letter-dialog-close" id="letterCloseReceipt" aria-label="关闭成功提示">×</button><span class="letter-receipt-check" aria-hidden="true">✓</span><h2 id="letterSuccessTitle" tabindex="-1" autofocus>寄语提交成功</h2><p class="letter-receipt-intro">感谢你对艾热的爱。可右键或长按下方图片保存这封信笺。</p><img id="letterReceiptImage" alt="本次提交的寄语信笺"><p id="letterReceiptError" class="letter-error" role="status" hidden>寄语已提交成功，但信笺图片生成失败。你可以保存下面的文字，无需再次提交。</p><p id="letterReceiptFallback" hidden></p><a class="letter-secondary letter-download" id="letterDownload" download>下载信笺 JPG</a><p class="letter-help" id="letterSuccessText"></p><p class="letter-help" id="letterReceipt"></p><div class="letter-receipt-actions"><button class="letter-secondary" id="letterWriteAgain">继续选择章节</button><button class="letter-primary" id="letterDone">查看大家的寄语</button></div></dialog>`;
+
+  async function api(url, options) {
+    const response = await fetch(url, { cache: 'no-store', ...options });
+    if (!response.headers.get('content-type')?.includes('application/json')) throw Error('寄语服务暂未连接，请稍后再试。');
+    const data = await response.json(); if (!response.ok) throw Error(data.error || '请求失败，请稍后重试。'); return data;
+  }
+  async function init() {
+    if (initialized) return; initialized = true;
+    try { config = await api('/api/config'); $('#letterLocal').hidden = !config.local; }
+    catch { config = { available: false }; }
+    await loadWall(true);
+  }
+  function setStep(value) {
+    step = value;
+    root.querySelectorAll('[data-letter-step]').forEach(el => el.hidden = el.dataset.letterStep !== value);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    $(`[data-letter-step="${value}"] h2`)?.focus({ preventScroll: true });
+    if (value === 'welcome') loadWall(true);
+    if (value === 'write') {
+      $('#letterCategoryLabel').textContent = `收录章节：${title(category)}`;
+      $('#letterPrompts').innerHTML = prompts[category].map(text => `<li>${escape(text)}</li>`).join('');
+      updateCount(); setupChallenge();
+    }
+  }
+  function updateCount() {
+    const count = Array.from($('#letterMessage').value.trim()).length;
+    $('#letterCount').textContent = `${count}/300 字`;
+    $('#letterCount').classList.toggle('over-limit', count > 300);
+  }
+  function changed() { requestKey = crypto.randomUUID(); updateCount(); }
+  function refreshSubmit() { $('#letterSubmit').disabled = imageBusy || submitting || !config?.available || (!config.local && !token); }
+  const nameMode = () => $('#letterPublic').checked && $('#letterUseAnonymous').checked ? 'anonymous' : 'nickname';
+  const visibility = () => $('#letterPublic').checked ? 'public' : 'private';
+  function updatePreferences() {
+    const isPrivate = visibility() === 'private';
+    if (isPrivate) $('#letterUseAnonymous').checked = false;
+    $('#letterAnonymousChoice').hidden = isPrivate;
+    $('#letterUseAnonymous').disabled = isPrivate;
+    const anonymous = nameMode() === 'anonymous';
+    $('#letterNicknameField').hidden = anonymous; $('#letterNickname').required = !anonymous; $('#letterNickname').disabled = anonymous;
+    $('#letterAnonymousHint').hidden = !anonymous;
+    $('#letterVisibilityHelp').textContent = isPrivate ? '不勾选则仅管理员可见，审核通过后也不公开。' : '审核通过后，留言和图片会展示在平台上。你也可以选择匿名。';
+  }
+  function validate() {
+    const count = Array.from($('#letterMessage').value.trim()).length, name = Array.from($('#letterNickname').value.trim()).length;
+    if (nameMode() === 'nickname' && (!name || name > 30)) throw Error('昵称请填写 1～30 字。');
+    if (!count || count > 300) throw Error('寄语请填写 1～300 字。');
+    if (!category) throw Error('请先选择章节。');
+    if (imageBusy) throw Error('照片正在处理，请稍等。');
+  }
+  $('#letterWriteAgain').onclick = () => { $('#letterSuccessDialog').close(); setStep('category'); };
+  $('#letterPickPhoto').onclick = () => $('#letterPhoto').click();
+  $('#letterRetryChallenge').onclick = () => setupChallenge();
+  $('#letterStart').onclick = () => setStep('category');
+  $('#letterBrowse').onclick = () => $('#letterWall').scrollIntoView({ behavior: 'smooth' });
+  root.querySelectorAll('[data-step]').forEach(button => button.onclick = () => { if (!submitting) setStep(button.dataset.step); });
+  root.querySelectorAll('.letter-category').forEach(button => button.onclick = () => {
+    category = button.dataset.category; changed();
+    root.querySelectorAll('.letter-category').forEach(b => { const selected = b === button; b.setAttribute('aria-pressed', String(selected)); b.querySelector('.check').textContent = selected ? '✓ 已选择' : '选择此章节'; });
+    $('#letterContinue').disabled = false;
+  });
+  $('#letterContinue').onclick = () => setStep('write');
+  root.querySelectorAll('#letterPublic,#letterUseAnonymous').forEach(input => input.onchange = () => { updatePreferences(); changed(); });
+  updatePreferences();
+  $('#letterNickname').oninput = changed; $('#letterMessage').oninput = changed;
+  function clearPhoto() {
+    if (photoURL) URL.revokeObjectURL(photoURL); photo = null; photoURL = '';
+    $('#letterPhotoPreview').hidden = true; $('#letterPhotoPreview').removeAttribute('src');
+    $('#letterRemovePhoto').hidden = true; $('#letterPhotoStatus').textContent = ''; changed();
+  }
+  $('#letterRemovePhoto').onclick = () => { imageGeneration++; clearPhoto(); $('#letterPhoto').value = ''; };
+  $('#letterPhoto').onchange = async () => {
+    const file = $('#letterPhoto').files[0], generation = ++imageGeneration;
+    clearPhoto(); imageBusy = false; refreshSubmit(); if (!file) return;
+    imageBusy = true; refreshSubmit(); $('#letterPhotoStatus').textContent = '正在压缩照片…';
+    let image, inputURL;
+    try {
+      if (!['image/jpeg','image/png','image/webp'].includes(file.type)) throw Error('请使用 JPG、PNG 或 WebP 图片。');
+      if (file.size > 12 * 1024 * 1024) throw Error('原始照片不能超过 12 MB，请先缩小后再选择。');
+      inputURL = URL.createObjectURL(file); image = new Image(); image.src = inputURL; await image.decode();
+      if (image.naturalWidth * image.naturalHeight > 40000000) throw Error('照片尺寸过大，请先缩小后再选择。');
+      const ratio = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight));
+      const canvas = document.createElement('canvas'); canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio)); canvas.height = Math.max(1, Math.round(image.naturalHeight * ratio));
+      const ctx = canvas.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,canvas.width,canvas.height); ctx.drawImage(image,0,0,canvas.width,canvas.height);
+      let blob;
+      for (const quality of [.84,.72,.6,.45]) { blob = await new Promise(resolve => canvas.toBlob(resolve,'image/jpeg',quality)); if (blob && blob.size <= 1024 * 1024) break; }
+      if (!blob || blob.size > 1024 * 1024) throw Error('照片压缩后仍超过 1 MB，请换一张较小的图片。');
+      if (generation !== imageGeneration) return;
+      photo = blob; photoURL = URL.createObjectURL(blob);
+      $('#letterPhotoPreview').src = photoURL; $('#letterPhotoPreview').hidden = false; $('#letterRemovePhoto').hidden = false;
+      $('#letterPhotoStatus').textContent = `已准备好 · ${Math.ceil(blob.size / 1024)} KB`; changed();
+    } catch(e) { if (generation === imageGeneration) { $('#letterPhotoStatus').textContent = e.message || '无法读取照片，请换一张重试。'; $('#letterPhoto').value = ''; } }
+    finally { if (inputURL) URL.revokeObjectURL(inputURL); if (generation === imageGeneration) { imageBusy = false; refreshSubmit(); } }
+  };
+  let challengePromise;
+  async function setupChallenge() {
+    $('#letterSubmitError').textContent = ''; $('#letterRetryChallenge').hidden = true;
+    $('#letterSubmit').disabled = true;
+    try {
+      if (!config?.available) config = await api('/api/config');
+      if (!config.available) throw Error('投稿服务暂未开放，请稍后再来。');
+      if (config.local) { refreshSubmit(); return; }
+      if (!challengePromise) challengePromise = new Promise((resolve,reject) => {
+        if (window.turnstile) return resolve();
+        window.airLettersTurnstileReady = resolve;
+        const script = document.createElement('script'); script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?onload=airLettersTurnstileReady&render=explicit'; script.async = true; script.onerror = () => { challengePromise = null; reject(Error('验证组件加载失败，请检查网络后重试。')); }; document.head.append(script);
+      });
+      await challengePromise;
+      if (widget !== null) window.turnstile.remove(widget);
+      token = '';
+      widget = window.turnstile.render($('#letterChallenge'), { sitekey: config.siteKey, action: 'letter', callback: value => { token = value; refreshSubmit(); }, 'expired-callback': () => { token = ''; $('#letterSubmit').disabled = true; }, 'error-callback': () => { token = ''; $('#letterSubmit').disabled = true; $('#letterSubmitError').textContent = '验证失败，请点击下方重新加载验证。'; $('#letterRetryChallenge').hidden = false; } });
+    } catch(e) { $('#letterSubmitError').textContent = e.message; $('#letterRetryChallenge').hidden = false; }
+  }
+  $('#letterForm').onsubmit = async event => {
+    event.preventDefault();
+    if (submitting) return;
+    $('#letterSubmitError').textContent = '';
+    try {
+      validate();
+      if (!config?.available || (!config.local && !token)) throw Error('请先完成人机验证。');
+      submitting = true; refreshSubmit(); $('#letterFields').disabled = true; $('#letterBackCategory').disabled = true; $('#letterSubmit').textContent = '正在寄出…';
+      const body = new FormData();
+      for (const [key,value] of Object.entries({ nickname: nameMode() === 'nickname' ? $('#letterNickname').value.trim() : '', nameMode: nameMode(), visibility: visibility(), message: $('#letterMessage').value.trim(), category, requestKey, turnstile:token, website:$('#letterWebsite').value })) body.append(key,value);
+      if (photo) body.append('image',photo,'photo.jpg');
+      const result = await api('/api/letters', { method:'POST',body,signal:AbortSignal.timeout(45000) });
+      $('#letterReceipt').textContent = `投稿编号：${result.id}`;
+      $('#letterSuccessText').textContent = visibility() === 'private' ? '你的寄语已收下，仅管理员可以查看。即使审核通过，也不会出现在公开寄语墙。' : '你的寄语已提交，正在等待管理员审核。审核通过后，会按你选择的署名出现在“大家的寄语”中。';
+      createReceipt({ id: result.id, nickname: nameMode() === 'anonymous' ? '热气球' : $('#letterNickname').value.trim(), message: $('#letterMessage').value.trim(), category: title(category) });
+      setStep('success');
+      if (location.hash.split('/')[0] === '#messages') openReceipt();
+      $('#letterForm').reset(); updatePreferences(); clearPhoto(); requestKey = crypto.randomUUID();
+    } catch(e) { $('#letterSubmitError').textContent = e.name === 'TimeoutError' ? '网络超时，可再次点击提交；相同内容不会重复保存。' : e.message; if (widget !== null) { token = ''; window.turnstile.reset(widget); } }
+    finally { submitting = false; refreshSubmit(); $('#letterFields').disabled = false; $('#letterBackCategory').disabled = false; $('#letterSubmit').textContent = '提交寄语　 ↗'; }
+  };
+  $('#letterDone').onclick = () => { $('#letterSuccessDialog').close(); setStep('welcome'); $('#letterWall').scrollIntoView({ behavior: 'smooth' }); };
+  function openReceipt() { $('#letterSuccessDialog').showModal(); $('#letterSuccessDialog').scrollTop = 0; $('#letterSuccessTitle').focus({ preventScroll: true }); }
+  $('#letterOpenReceipt').onclick = openReceipt;
+  $('#letterCloseReceipt').onclick = () => $('#letterSuccessDialog').close();
+  function createReceipt(data) {
+    const picture = $('#letterReceiptImage'), download = $('#letterDownload');
+    if (receiptDownloadURL) URL.revokeObjectURL(receiptDownloadURL); receiptDownloadURL = '';
+    picture.hidden = true; picture.removeAttribute('src'); download.hidden = true; download.removeAttribute('href');
+    $('#letterReceiptError').hidden = true; $('#letterReceiptFallback').hidden = true;
+    $('#letterReceiptFallback').textContent = `${data.category}\n${data.nickname}\n\n${data.message}`;
+    try {
+      const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+      if (!ctx) throw Error('Canvas unavailable');
+      const font = '"PingFang SC", "Microsoft YaHei", sans-serif';
+      function lines(text, size) {
+        ctx.font = `${size}px ${font}`;
+        const result = [];
+        for (const paragraph of text.split(/\r?\n/)) {
+          let line = '';
+          for (const char of Array.from(paragraph)) {
+            if (line && ctx.measureText(line + char).width > 780) { result.push(line); line = ''; }
+            line += char;
+          }
+          result.push(line);
+        }
+        return result;
+      }
+      const nameLines = lines(data.nickname, 34), messageLines = lines(data.message, 28);
+      const attachment = $('#letterPhotoPreview');
+      const hasPhoto = !!photo && attachment.complete && attachment.naturalWidth > 0;
+      const ratio = hasPhoto ? Math.min(780 / attachment.naturalWidth, 360 / attachment.naturalHeight, 1) : 0;
+      const photoHeight = hasPhoto ? attachment.naturalHeight * ratio : 0;
+      const dividerY = 310 + nameLines.length * 46;
+      const messageY = dividerY + 65;
+      const photoY = messageY + messageLines.length * 46 + 25;
+      canvas.width = 1000; canvas.height = Math.max(700, photoY + (hasPhoto ? photoHeight + 40 : 0) + 110);
+      ctx.fillStyle = '#faf8f1'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = '#e5ddcf'; ctx.lineWidth = 2; ctx.strokeRect(1, 1, 998, canvas.height - 2); ctx.strokeRect(35, 35, 930, canvas.height - 70);
+      ctx.textBaseline = 'top'; ctx.textAlign = 'center'; ctx.fillStyle = '#9d7868'; ctx.font = '16px Georgia, serif'; ctx.fillText('A LETTER TO AIR', 500, 105);
+      ctx.fillStyle = '#36352f'; ctx.font = `40px ${font}`; ctx.fillText('陪你千里又万里', 500, 155);
+      ctx.strokeStyle = '#c4a595'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(420, 225); ctx.lineTo(580, 225); ctx.stroke();
+      ctx.textAlign = 'left'; ctx.fillStyle = '#a7806f'; ctx.font = `18px ${font}`; ctx.fillText(data.category, 110, 285);
+      ctx.fillStyle = '#36352f'; ctx.font = `34px ${font}`; nameLines.forEach((line, i) => ctx.fillText(line, 110, 325 + i * 46));
+      ctx.beginPath(); ctx.moveTo(110, dividerY + 20); ctx.lineTo(890, dividerY + 20); ctx.stroke();
+      ctx.font = `28px ${font}`; messageLines.forEach((line, i) => ctx.fillText(line, 110, messageY + i * 46));
+      if (hasPhoto) ctx.drawImage(attachment, (1000 - attachment.naturalWidth * ratio) / 2, photoY, attachment.naturalWidth * ratio, photoHeight);
+      ctx.textAlign = 'center'; ctx.fillStyle = '#9b9588'; ctx.font = `17px ${font}`; ctx.fillText('感谢你把这份心意交给我们', 500, canvas.height - 85);
+      const url = canvas.toDataURL('image/jpeg', .93);
+      picture.src = url; picture.alt = `${data.nickname}的信笺：${data.message}`; picture.hidden = false;
+      const bytes = Uint8Array.from(atob(url.split(',')[1]), char => char.charCodeAt(0));
+      receiptDownloadURL = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+      download.href = receiptDownloadURL; download.download = `寄语信笺-${data.id.slice(0, 8)}.jpg`; download.hidden = false;
+    } catch {
+      $('#letterReceiptError').hidden = false; $('#letterReceiptFallback').hidden = false;
+    }
+  }
+  async function loadWall(reset) {
+    const generation = ++wallGeneration, offset = reset ? 0 : nextOffset;
+    if (offset === null) return;
+    if (reset) $('#letterGrid').replaceChildren();
+    $('#letterEmpty').textContent = '正在读取寄语…'; $('#letterWallError').textContent = ''; $('#letterMore').disabled = true;
+    try {
+      const data = await api(`/api/letters?offset=${offset}`);
+      if (generation !== wallGeneration) return;
+      for (const row of data.letters) {
+        const article = document.createElement('article'); article.className = 'letter-card';
+        article.innerHTML = `<p>${escape(row.message)}</p>${row.imageUrl ? `<button class="letter-photo-button" data-photo="${escape(row.imageUrl)}" aria-label="放大 ${escape(row.nickname)} 的照片"><img src="${escape(row.imageUrl)}" alt="${escape(row.nickname)} 的照片" loading="lazy"></button>` : ''}<footer><span>From. ${escape(row.nickname)}</span><time>${new Date(row.created_at).toLocaleDateString('zh-CN')}</time></footer>`;
+        $('#letterGrid').append(article);
+      }
+      $('#letterEmpty').textContent = data.total ? '' : '还没有公开寄语。你可以先写下自己的心意。';
+      nextOffset = data.nextOffset; $('#letterMore').hidden = nextOffset === null;
+    } catch(e) { if (generation === wallGeneration) { $('#letterEmpty').textContent = ''; $('#letterWallError').textContent = e.message; $('#letterMore').hidden = true; } }
+    finally { if (generation === wallGeneration) $('#letterMore').disabled = false; }
+  }
+  $('#letterRefresh').onclick = () => loadWall(true); $('#letterMore').onclick = () => loadWall(false);
+  $('#letterGrid').onclick = event => { const button = event.target.closest('[data-photo]'); if (!button) return; $('#letterLightbox img').src = button.dataset.photo; $('#letterLightbox').showModal(); };
+  $('#letterLightbox button').onclick = () => $('#letterLightbox').close();
+  $('#letterLightbox').onclick = event => { if (event.target === $('#letterLightbox')) $('#letterLightbox').close(); };
+  const onRoute = () => { if (location.hash.split('/')[0] === '#messages') init(); else { if ($('#letterLightbox').open) $('#letterLightbox').close(); if ($('#letterSuccessDialog').open) $('#letterSuccessDialog').close(); } };
+  window.addEventListener('hashchange', onRoute); onRoute();
+})();
