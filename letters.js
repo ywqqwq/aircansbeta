@@ -33,14 +33,14 @@
     </div>
     <div class="letter-flow-card" data-letter-step="category" hidden><div class="letter-step-heading"><span class="letter-kicker">第一步 · 选择章节</span><h2 tabindex="-1">想把心意写在哪个章节？</h2><p>每次选择一个章节并提交一封寄语。提交成功后，可以返回这里继续选择其他章节。</p></div><div class="letter-category-list">${categories.map((c,i) => `<button class="letter-category" data-category="${c.id}" aria-pressed="false"><span class="number">0${i+1}</span><span><strong>${c.title}</strong><small>${c.description}</small></span><span class="check">选择此章节</span></button>`).join('')}</div><div class="letter-step-actions"><button class="letter-link" data-step="welcome">← 返回封面</button><button class="letter-primary" id="letterContinue" disabled>继续填写　 ↗</button></div></div>
     <div class="letter-flow-card" data-letter-step="write" hidden><div class="letter-step-heading"><span class="letter-kicker">第二步 · 写下寄语</span><h2 tabindex="-1">把心里的话告诉他</h2><p id="letterCategoryLabel"></p></div><form class="letter-form" id="letterForm"><fieldset id="letterFields">
+      <div class="letter-field" id="letterNicknameField"><label for="letterNickname">昵称 <b>*</b></label><input id="letterNickname" type="text" autocomplete="nickname" required maxlength="60" placeholder="填写你的昵称" aria-describedby="letterNicknameHelp"><div class="letter-help" id="letterNicknameHelp">最多 30 字，可以使用网名。选择匿名展示时，昵称仅管理员可见。</div></div>
       <div class="letter-field"><label for="letterMessage">粉丝寄语 <b>*</b></label><div class="letter-prompts"><strong>还不知道从何说起？</strong><p>这些提示词也许能给你一些灵感，挑喜欢的话题写就好。</p><ul id="letterPrompts"></ul></div><textarea id="letterMessage" required placeholder="把想对他说的话写在这里……" aria-describedby="letterCount"></textarea><span class="letter-count" id="letterCount" aria-live="polite">0/300 字</span></div>
       <div class="letter-field"><label for="letterPhoto">照片 / 手写签名 <span class="letter-help">可选 · 1 张</span></label><div class="letter-upload"><div class="letter-upload-row"><span class="letter-upload-icon" aria-hidden="true">↥</span><div class="letter-upload-copy"><strong>添加照片或签名图片</strong><small>支持 JPG / PNG / WebP，自动压缩至 1 MB 以内</small></div><button class="letter-pick" id="letterPickPhoto" type="button">选择图片</button><input id="letterPhoto" type="file" accept="image/jpeg,image/png,image/webp" hidden></div><img id="letterPhotoPreview" alt="已选择的图片" hidden><button class="letter-link" id="letterRemovePhoto" type="button" hidden>移除图片</button><p id="letterPhotoStatus" role="status"></p></div></div>
-      <div class="letter-sharing" aria-label="公开与署名设置"><label class="letter-toggle"><input id="letterPublic" type="checkbox" aria-describedby="letterVisibilityHelp"><span>将留言公开到平台</span></label><p class="letter-help" id="letterVisibilityHelp">不勾选则仅管理员可见，审核通过后也不公开。</p><div id="letterAnonymousChoice" hidden><label class="letter-toggle"><input id="letterUseAnonymous" type="checkbox"><span>匿名展示</span></label></div>
-      <div class="letter-field" id="letterNicknameField"><label for="letterNickname">昵称 <b>*</b></label><input id="letterNickname" type="text" autocomplete="nickname" required maxlength="60" placeholder="希望在寄语中使用的名字"><div class="letter-help">最多 30 字，可以使用网名。</div></div>
-      <p class="letter-help" id="letterAnonymousHint" hidden>公开时署名为「热气球」。</p>
+      <div class="letter-sharing" aria-label="公开与署名设置"><label class="letter-toggle"><input id="letterPublic" type="checkbox" aria-describedby="letterVisibilityHelp"><span>将留言公开到平台</span></label><p class="letter-help" id="letterVisibilityHelp">不勾选则仅管理员可见，审核通过后也不公开。</p><div id="letterAnonymousChoice" hidden><label class="letter-toggle"><input id="letterUseAnonymous" type="checkbox"><span>匿名展示为「热气球」</span></label></div>
+      <p class="letter-help" id="letterAnonymousHint" hidden>公开时署名为「热气球」，填写的昵称仅管理员可见。</p>
       </div>
       <div class="letter-honeypot" aria-hidden="true"><label>Website<input id="letterWebsite" type="text" tabindex="-1" autocomplete="off"></label></div>
-      </fieldset><div id="letterChallenge"></div><p class="letter-error" id="letterSubmitError" role="alert"></p><button class="letter-link" id="letterRetryChallenge" type="button" hidden>重新加载验证 ↻</button><button type="submit" class="letter-primary" id="letterSubmit" disabled>提交寄语　 ↗</button><p class="letter-help">提交后由管理员审核，并遵循你选择的公开方式。请在提交前确认内容。</p></form><div class="letter-step-actions"><button class="letter-link" id="letterBackCategory" data-step="category">← 重新选择章节</button></div></div>
+      </fieldset><div id="letterChallenge"></div><p class="letter-error" id="letterSubmitError" role="alert"></p><button class="letter-link" id="letterRetryChallenge" type="button" hidden>重新加载投稿服务 ↻</button><button type="submit" class="letter-primary" id="letterSubmit" disabled>提交寄语　 ↗</button><p class="letter-help">提交后由管理员审核，并遵循你选择的公开方式。请在提交前确认内容。</p></form><div class="letter-step-actions"><button class="letter-link" id="letterBackCategory" data-step="category">← 重新选择章节</button></div></div>
     <div data-letter-step="success" hidden><div class="letter-success"><h2 tabindex="-1">寄语提交成功</h2><p>你的心意已收下，正在等待管理员审核。</p><button class="letter-primary" id="letterOpenReceipt">查看我的信笺</button><button class="letter-link" data-step="welcome">返回寄语墙</button></div></div>
     <div class="letter-note" id="letterLocal" hidden>本地预览 · 投稿和审核仅保存在这台电脑，尚未发布到线上。</div>
     </div><dialog class="letter-lightbox" id="letterLightbox" aria-label="寄语照片"><button aria-label="关闭照片">×</button><img alt="寄语附图"></dialog>
@@ -51,14 +51,28 @@
     if (!response.headers.get('content-type')?.includes('application/json')) throw Error('寄语服务暂未连接，请稍后再试。');
     const data = await response.json(); if (!response.ok) throw Error(data.error || '请求失败，请稍后重试。'); return data;
   }
+  let configPromise = null, challengeBusy = false, challengeGeneration = 0;
+  function normalizeConfig(data) {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error('投稿配置读取失败，请重试。');
+    const required = data.turnstileRequired ?? (!data.local && !!data.siteKey);
+    const siteKey = typeof data.siteKey === 'string' ? data.siteKey.trim() : '';
+    if (typeof required !== 'boolean' || (required && !siteKey)) throw Error('投稿验证配置无效，请联系管理员检查 Turnstile 公钥。');
+    return { ...data, available: data.available === true, turnstileRequired: required, siteKey: required ? siteKey : null };
+  }
+  function loadConfig() {
+    if (!configPromise) configPromise = api('/api/config', { signal: AbortSignal.timeout(15000) })
+      .then(normalizeConfig).then(value => (config = value)).finally(() => { configPromise = null; });
+    return configPromise;
+  }
   async function init() {
     if (initialized) return; initialized = true;
-    try { config = await api('/api/config'); $('#letterLocal').hidden = !config.local; }
+    try { await loadConfig(); $('#letterLocal').hidden = !config.local; }
     catch { config = { available: false }; }
     await loadWall(true);
   }
   function setStep(value) {
     step = value;
+    if (value !== 'write') { challengeGeneration++; challengeBusy = false; }
     root.querySelectorAll('[data-letter-step]').forEach(el => el.hidden = el.dataset.letterStep !== value);
     window.scrollTo({ top: 0, behavior: 'instant' });
     $(`[data-letter-step="${value}"] h2`)?.focus({ preventScroll: true });
@@ -75,8 +89,8 @@
     $('#letterCount').classList.toggle('over-limit', count > 300);
   }
   function changed() { requestKey = crypto.randomUUID(); updateCount(); }
-  function needsChallenge() { return config?.turnstileRequired ?? (!!config?.siteKey && !config?.local); }
-  function refreshSubmit() { $('#letterSubmit').disabled = imageBusy || submitting || !config?.available || (needsChallenge() && !token); }
+  function needsChallenge() { return config?.turnstileRequired === true; }
+  function refreshSubmit() { $('#letterSubmit').disabled = imageBusy || submitting || challengeBusy || !config?.available || (needsChallenge() && !token); }
   const nameMode = () => $('#letterPublic').checked && $('#letterUseAnonymous').checked ? 'anonymous' : 'nickname';
   const visibility = () => $('#letterPublic').checked ? 'public' : 'private';
   function updatePreferences() {
@@ -85,13 +99,12 @@
     $('#letterAnonymousChoice').hidden = isPrivate;
     $('#letterUseAnonymous').disabled = isPrivate;
     const anonymous = nameMode() === 'anonymous';
-    $('#letterNicknameField').hidden = anonymous; $('#letterNickname').required = !anonymous; $('#letterNickname').disabled = anonymous;
     $('#letterAnonymousHint').hidden = !anonymous;
     $('#letterVisibilityHelp').textContent = isPrivate ? '不勾选则仅管理员可见，审核通过后也不公开。' : '审核通过后，留言和图片会展示在平台上。你也可以选择匿名。';
   }
   function validate() {
     const count = Array.from($('#letterMessage').value.trim()).length, name = Array.from($('#letterNickname').value.trim()).length;
-    if (nameMode() === 'nickname' && (!name || name > 30)) throw Error('昵称请填写 1～30 字。');
+    if (!name || name > 30) throw Error('昵称请填写 1～30 字。');
     if (!count || count > 300) throw Error('寄语请填写 1～300 字。');
     if (!category) throw Error('请先选择章节。');
     if (imageBusy) throw Error('照片正在处理，请稍等。');
@@ -141,26 +154,55 @@
     finally { if (inputURL) URL.revokeObjectURL(inputURL); if (generation === imageGeneration) { imageBusy = false; refreshSubmit(); } }
   };
   let challengePromise;
+  function loadTurnstile() {
+    if (window.turnstile?.render) return Promise.resolve();
+    if (!challengePromise) {
+      challengePromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        const fail = () => { clearTimeout(timer); script.remove(); reject(Error('验证组件加载失败，请检查网络后重试。')); };
+        const timer = setTimeout(fail, 15000);
+        window.airLettersTurnstileReady = () => { clearTimeout(timer); resolve(); };
+        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?onload=airLettersTurnstileReady&render=explicit';
+        script.async = true; script.onerror = fail; document.head.append(script);
+      }).catch(error => { challengePromise = null; throw error; });
+    }
+    return challengePromise;
+  }
   async function setupChallenge() {
+    const generation = ++challengeGeneration;
+    const current = () => generation === challengeGeneration && step === 'write';
+    challengeBusy = true; token = ''; refreshSubmit();
     $('#letterSubmitError').textContent = ''; $('#letterRetryChallenge').hidden = true;
-    $('#letterSubmit').disabled = true;
+    if (widget !== null) { window.turnstile?.remove(widget); widget = null; }
     try {
-      if (!config?.available) config = await api('/api/config');
-      if (!config.available) throw Error('投稿服务暂未开放，请稍后再来。');
-      if (!needsChallenge()) {
-        if (widget !== null) { window.turnstile.remove(widget); widget = null; }
-        token = ''; refreshSubmit(); return;
-      }
-      if (!challengePromise) challengePromise = new Promise((resolve,reject) => {
-        if (window.turnstile) return resolve();
-        window.airLettersTurnstileReady = resolve;
-        const script = document.createElement('script'); script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?onload=airLettersTurnstileReady&render=explicit'; script.async = true; script.onerror = () => { challengePromise = null; reject(Error('验证组件加载失败，请检查网络后重试。')); }; document.head.append(script);
+      // Refresh when entering the form so changes to optional verification take effect.
+      const settings = await loadConfig();
+      if (!current()) return;
+      if (!settings.available) throw Error('投稿服务暂未开放，请稍后再来。');
+      // Never load or render Turnstile with a null/object sitekey when verification is off.
+      if (!settings.turnstileRequired) return;
+      await loadTurnstile();
+      if (!current()) return;
+      widget = window.turnstile.render($('#letterChallenge'), {
+        sitekey: settings.siteKey, action: 'letter',
+        callback: value => { if (current()) { token = value; refreshSubmit(); } },
+        'expired-callback': () => { if (current()) { token = ''; refreshSubmit(); } },
+        'error-callback': () => {
+          if (!current()) return;
+          token = ''; refreshSubmit();
+          $('#letterSubmitError').textContent = '验证失败，请点击下方重新加载验证。';
+          $('#letterRetryChallenge').hidden = false;
+        }
       });
-      await challengePromise;
-      if (widget !== null) window.turnstile.remove(widget);
-      token = '';
-      widget = window.turnstile.render($('#letterChallenge'), { sitekey: config.siteKey, action: 'letter', callback: value => { token = value; refreshSubmit(); }, 'expired-callback': () => { token = ''; $('#letterSubmit').disabled = true; }, 'error-callback': () => { token = ''; $('#letterSubmit').disabled = true; $('#letterSubmitError').textContent = '验证失败，请点击下方重新加载验证。'; $('#letterRetryChallenge').hidden = false; } });
-    } catch(e) { $('#letterSubmitError').textContent = e.message; $('#letterRetryChallenge').hidden = false; }
+    } catch(e) {
+      if (current()) {
+        config = null;
+        $('#letterSubmitError').textContent = e.name === 'TimeoutError' ? '投稿配置加载超时，请重试。' : e.message;
+        $('#letterRetryChallenge').hidden = false;
+      }
+    } finally {
+      if (current()) { challengeBusy = false; refreshSubmit(); }
+    }
   }
   $('#letterForm').onsubmit = async event => {
     event.preventDefault();
@@ -168,11 +210,12 @@
     $('#letterSubmitError').textContent = '';
     try {
       validate();
+      if (challengeBusy) throw Error('投稿配置正在加载，请稍等。');
       if (!config?.available) throw Error('投稿服务暂未开放，请稍后再来。');
       if (needsChallenge() && !token) throw Error('请先完成人机验证。');
       submitting = true; refreshSubmit(); $('#letterFields').disabled = true; $('#letterBackCategory').disabled = true; $('#letterSubmit').textContent = '正在寄出…';
       const body = new FormData();
-      for (const [key,value] of Object.entries({ nickname: nameMode() === 'nickname' ? $('#letterNickname').value.trim() : '', nameMode: nameMode(), visibility: visibility(), message: $('#letterMessage').value.trim(), category, requestKey, turnstile:token, website:$('#letterWebsite').value })) body.append(key,value);
+      for (const [key,value] of Object.entries({ nickname: $('#letterNickname').value.trim(), nameMode: nameMode(), visibility: visibility(), message: $('#letterMessage').value.trim(), category, requestKey, turnstile:token, website:$('#letterWebsite').value })) body.append(key,value);
       if (photo) body.append('image',photo,'photo.jpg');
       const result = await api('/api/letters', { method:'POST',body,signal:AbortSignal.timeout(45000) });
       $('#letterReceipt').textContent = `投稿编号：${result.id}`;

@@ -215,17 +215,25 @@ test('private text and image stay private after approval, including spoofed publ
   const approved=await body(await handleRequest(get('/api/admin/letters?status=approved'),env,owner));
   assert.equal(approved.letters[0].visibility,'private');
 });
-test('anonymous names are derived by server without storing a supplied real nickname',async t => {
+test('nicknames are required and visible to moderators, but anonymous public output is masked',async t => {
   const {env}=fixture(t);
-  const {id}=await body(await handleRequest(post({nameMode:'anonymous',anonymousDescriptor:'来自远方',nickname:'不得存储的昵称'},null),env,owner),201);
+  for (const nickname of ['', '   ', '名'.repeat(31)]) {
+    await body(await handleRequest(post({nameMode:'anonymous',nickname},null),env,owner),400);
+  }
+  const key=crypto.randomUUID();
+  const {id}=await body(await handleRequest(post({nameMode:'anonymous',nickname:'仅管理员看到的名字',anonymousDescriptor:'忽略描述'},null,key),env,owner),201);
   const stored=await env.DB.prepare('SELECT * FROM letters WHERE id=?').bind(id).first();
-  assert.equal(stored.nickname,'热气球'); assert.equal(stored.name_mode,'anonymous'); assert.equal(stored.anonymous_descriptor,''); assert.equal(stored.consent_version,'2026-11-07-submit-v3');
-  assert.equal(JSON.stringify(stored).includes('不得存储的昵称'),false);
+  assert.equal(stored.nickname,'仅管理员看到的名字'); assert.equal(stored.name_mode,'anonymous');
+  assert.equal(stored.anonymous_descriptor,''); assert.equal(stored.consent_version,'2026-11-07-submit-v4');
+  const pending=await body(await handleRequest(get('/api/admin/letters'),env,owner));
+  assert.equal(pending.letters[0].nickname,'仅管理员看到的名字');
+  await body(await handleRequest(post({nameMode:'anonymous',nickname:'不同昵称'},null,key),env,owner),409);
   await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',version:1}),env,owner));
   const publicList=await body(await handleRequest(get('/api/letters'),env));
-  assert.equal(publicList.letters[0].nickname,'热气球'); assert.equal(JSON.stringify(publicList).includes('不得存储的昵称'),false);
-  const blank=await body(await handleRequest(post({nameMode:'anonymous',nickname:'',anonymousDescriptor:''},null),env,owner),201);
-  assert.equal((await env.DB.prepare('SELECT nickname FROM letters WHERE id=?').bind(blank.id).first()).nickname,'热气球');
+  assert.equal(publicList.letters[0].nickname,'热气球');
+  assert.equal(JSON.stringify(publicList).includes('仅管理员看到的名字'),false);
+  await env.DB.prepare("UPDATE letters SET nickname='热气球' WHERE id=?").bind(id).run();
+  assert.equal((await body(await handleRequest(get('/api/letters'),env))).letters[0].nickname,'热气球');
 });
 test('privacy/name preferences must be explicit and cannot silently change through idempotent retry',async t => {
   const {env}=fixture(t), key=crypto.randomUUID();
@@ -254,9 +262,18 @@ test('dashboard bootstrap matches migrated columns and supports private anonymou
   }
   assert.deepEqual((await fresh.prepare('SELECT name FROM d1_migrations ORDER BY id').all()).results.map(r=>r.name),['0001_letters.sql','0002_letter_categories.sql','0003_letter_privacy.sql']);
   env.DB=fresh;
-  const {id}=await body(await handleRequest(post({visibility:'private',nameMode:'anonymous',category:'tour',nickname:'忽略此昵称'},null),env,owner),201);
+  const {id}=await body(await handleRequest(post({visibility:'private',nameMode:'anonymous',category:'tour',nickname:'私有昵称'},null),env,owner),201);
   await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',version:1}),env,owner));
   assert.equal((await body(await handleRequest(get('/api/letters'),env))).total,0);
-  assert.equal((await fresh.prepare('SELECT nickname FROM letters WHERE id=?').bind(id).first()).nickname,'热气球');
+  assert.equal((await fresh.prepare('SELECT nickname FROM letters WHERE id=?').bind(id).first()).nickname,'私有昵称');
   assert.equal((await fresh.prepare('SELECT count(*) n FROM audit_log WHERE letter_id=?').bind(id).first()).n,1);
+});
+
+test('malformed Turnstile bindings return a useful configuration error without accepting submissions',async t => {
+  const {env}=fixture(t);
+  for (const setting of [{TURNSTILE_SITE_KEY:{},TURNSTILE_SECRET_KEY:'secret'}, {TURNSTILE_SITE_KEY:'site',TURNSTILE_SECRET_KEY:{}}]) {
+    const result=await body(await handleRequest(get('/api/config'),{...env,...setting}),503);
+    assert.match(result.error,/配置格式无效/);
+    await body(await handleRequest(post({},null),{...env,...setting}),503);
+  }
 });

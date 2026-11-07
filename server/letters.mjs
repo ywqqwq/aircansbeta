@@ -63,6 +63,9 @@ async function limit(request, env) {
 }
 function turnstileConfig(env, local) {
   if (local) return { required: false, siteKey: null };
+  for (const key of ['TURNSTILE_SITE_KEY','TURNSTILE_SECRET_KEY']) {
+    if (env[key] != null && typeof env[key] !== 'string') throw error(503, '投稿验证配置格式无效，请填写文本密钥或同时移除两项 Turnstile 配置。');
+  }
   const siteKey = env.TURNSTILE_SITE_KEY?.trim() || null;
   const secretKey = env.TURNSTILE_SECRET_KEY?.trim() || null;
   if (!!siteKey !== !!secretKey) throw error(503, '投稿验证配置不完整，请同时配置或移除两项 Turnstile 密钥。');
@@ -83,9 +86,9 @@ async function submit(request, env, local) {
   if (!['public','private'].includes(visibility)) throw error(400, '请选择是否公开展示寄语。');
   if (!['nickname','anonymous'].includes(nameMode)) throw error(400, '请选择昵称或匿名署名。');
   const descriptor = '';
-  // Anonymous submissions never store a supplied nickname or description.
-  const nickname = nameMode === 'anonymous' ? '热气球' : str('nickname');
-  if (nameMode === 'nickname' && (!nickname || Array.from(nickname).length > 30)) throw error(400, '昵称请填写 1～30 字。');
+  // Keep the submitted nickname for moderators; mask it only in public responses.
+  const nickname = str('nickname');
+  if (!nickname || Array.from(nickname).length > 30) throw error(400, '昵称请填写 1～30 字。');
   if (!message || Array.from(message).length > 300) throw error(400, '寄语请填写 1～300 字。');
   if (!CATEGORIES.includes(category)) throw error(400, '请选择寄语章节。');
   if (!UUID.test(requestKey)) throw error(400, '投稿标识无效，请刷新页面后重试。');
@@ -116,7 +119,7 @@ async function submit(request, env, local) {
   const id = crypto.randomUUID(), key = bytes ? `letters/${id}` : null;
   if (bytes) await env.PHOTOS.put(key, bytes, { httpMetadata: { contentType: type } });
   try {
-    await env.DB.prepare('INSERT INTO letters(id,request_key,fingerprint,nickname,message,category,image_key,image_type,created_at,visibility,name_mode,anonymous_descriptor,consent_version) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,requestKey,fingerprint,nickname,message,category,key,type,new Date().toISOString(),visibility,nameMode,descriptor,'2026-11-07-submit-v3').run();
+    await env.DB.prepare('INSERT INTO letters(id,request_key,fingerprint,nickname,message,category,image_key,image_type,created_at,visibility,name_mode,anonymous_descriptor,consent_version) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,requestKey,fingerprint,nickname,message,category,key,type,new Date().toISOString(),visibility,nameMode,descriptor,'2026-11-07-submit-v4').run();
   } catch(e) {
     // A DB acknowledgement can be lost after commit. Do not remove an image that has an owning row.
     const existing = await env.DB.prepare('SELECT id,fingerprint FROM letters WHERE request_key = ?').bind(requestKey).first();
@@ -136,7 +139,7 @@ async function list(url, env, isAdmin) {
   if (!Number.isInteger(offset) || offset < 0 || offset > 1000) throw error(400, '页码无效。');
   const where = `status = ?${isAdmin ? '' : " AND visibility = 'public'"}${category ? ' AND category = ?' : ''}`;
   const args = category ? [status, category] : [status];
-  const fields = "id,CASE WHEN name_mode = 'anonymous' THEN '热气球' ELSE nickname END AS nickname,message,category,created_at,image_key" + (isAdmin ? ',status,reviewed_at,reviewed_by,reason,version,visibility,name_mode,anonymous_descriptor' : '');
+  const fields = 'id,' + (isAdmin ? 'nickname' : "CASE WHEN name_mode = 'anonymous' THEN '热气球' ELSE nickname END AS nickname") + ',message,category,created_at,image_key' + (isAdmin ? ',status,reviewed_at,reviewed_by,reason,version,visibility,name_mode,anonymous_descriptor' : '');
   const { results } = await env.DB.prepare(`SELECT ${fields} FROM letters WHERE ${where} ORDER BY created_at DESC,id DESC LIMIT 12 OFFSET ?`).bind(...args, offset).all();
   const { total } = await env.DB.prepare(`SELECT count(*) AS total FROM letters WHERE ${where}`).bind(...args).first();
   return json({ letters: results.map(({ image_key, ...row }) => ({ ...row, imageUrl: image_key ? `/api/${isAdmin ? 'admin/' : ''}images/${row.id}` : null })), total, nextOffset: offset + results.length < total ? offset + results.length : null });

@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
+
+const source = await readFile(new URL('../letters.js', import.meta.url), 'utf8');
+const optional = {local:false,available:true,siteKey:null,turnstileRequired:false};
+const enabled = {...optional,siteKey:'test-site-key',turnstileRequired:true};
+const flush = async () => { for(let i=0;i<4;i++) await new Promise(resolve=>setImmediate(resolve)); };
+// A small DOM double runs the actual client event handlers without a browser or network.
+function client(t, settings=optional) {
+  const nodes=new Map(), scripts=[], rendered=[], submissions=[], timers=new Set();
+  const node = selector => {
+    if (!nodes.has(selector)) nodes.set(selector, {
+      value:'', checked:false, hidden:false, disabled:false, textContent:'', dataset:{},
+      classList:{toggle(){}}, focus(){}, scrollIntoView(){}, replaceChildren(){},
+      setAttribute(){},removeAttribute(){},append(){},remove(){},showModal(){},close(){},
+      querySelector:node, reset(){}, getContext(){return null;}
+    });
+    return nodes.get(selector);
+  };
+  const category=node('music');category.dataset.category='music';
+  const root=node('root'); root.querySelector=node;
+  root.querySelectorAll=selector => {
+    if(selector==='.letter-category') return [category];
+    if(selector==='#letterPublic,#letterUseAnonymous') return [node('#letterPublic'),node('#letterUseAnonymous')];
+    return [];
+  };
+  let currentSettings=settings, failSubmission=false;
+  const window={addEventListener(){},scrollTo(){}};
+  const turnstile={render(container,options){
+    assert.equal(typeof options.sitekey,'string'); assert.ok(options.sitekey.length);
+    rendered.push(options);return `widget-${rendered.length}`;
+  },remove(){},reset(){}};
+  const context={window,location:{hash:'#messages'},crypto,FormData,Blob,URL,AbortSignal,atob,
+    setTimeout(fn,ms){const id=setTimeout(fn,ms);timers.add(id);return id;}, clearTimeout,
+    document:{getElementById(){return root;},createElement:tag=>({...node(`new-${tag}`)}),head:{append(script){scripts.push(script);}}},
+    fetch:async(path,options={})=>{
+      if(path==='/api/config') return Response.json(currentSettings);
+      if(options.method==='POST') {
+        submissions.push(Object.fromEntries(options.body));
+        return failSubmission ? Response.json({error:'模拟可重试错误'},{status:503}) : Response.json({id:crypto.randomUUID(),received:true},{status:201});
+      }
+      return Response.json({letters:[],total:0,nextOffset:null});
+    }
+  };
+  runInNewContext(source,context);
+  t.after(()=>{for(const id of timers) clearTimeout(id);});
+  return {node,window,scripts,rendered,submissions,
+    async enter(){category.onclick();node('#letterContinue').onclick();await flush();},
+    async retry(){node('#letterRetryChallenge').onclick();await flush();},
+    setConfig(value){currentSettings=value;},
+    loadScript(){window.turnstile=turnstile;window.airLettersTurnstileReady();},
+    failSubmissions(value){failSubmission=value;}
+  };
+}
+
+test('production without Turnstile does not load/render a widget and accepts required nickname',async t=>{
+  const c=client(t);await c.enter();
+  assert.equal(c.scripts.length,0);assert.equal(c.node('#letterSubmit').disabled,false);
+  c.node('#letterPublic').checked=true;c.node('#letterUseAnonymous').checked=true;c.node('#letterUseAnonymous').onchange();
+  assert.equal(c.node('#letterNicknameField').hidden,false);assert.equal(c.node('#letterNickname').disabled,false);
+  c.node('#letterMessage').value='匿名投稿测试';
+  await c.node('#letterForm').onsubmit({preventDefault(){}});
+  assert.equal(c.submissions.length,0);assert.match(c.node('#letterSubmitError').textContent,/昵称/);
+  c.node('#letterNickname').value='后台可见昵称';
+  await c.node('#letterForm').onsubmit({preventDefault(){}});
+  assert.equal(c.submissions.length,1);assert.equal(c.submissions[0].nickname,'后台可见昵称');
+  assert.equal(c.submissions[0].nameMode,'anonymous');assert.equal(c.submissions[0].turnstile,'');
+});
+
+test('invalid sitekey fails with a useful message before calling Turnstile and can recover',async t=>{
+  for(const siteKey of [null,{},'',42]) {
+    const c=client(t,{...enabled,siteKey});await c.enter();
+    assert.equal(c.scripts.length,0);assert.equal(c.node('#letterSubmit').disabled,true);
+    assert.match(c.node('#letterSubmitError').textContent,/配置无效/);
+    c.setConfig(optional);await c.retry();
+    assert.equal(c.node('#letterSubmit').disabled,false);assert.equal(c.node('#letterSubmitError').textContent,'');
+  }
+});
+
+test('enabled verification waits for a token and restores validation after expiry or submission failure',async t=>{
+  const c=client(t,enabled);await c.enter();
+  assert.equal(c.node('#letterSubmit').disabled,true);assert.equal(c.scripts.length,1);
+  c.loadScript();await flush();assert.equal(c.rendered.length,1);assert.equal(c.node('#letterSubmit').disabled,true);
+  c.rendered[0].callback('token');assert.equal(c.node('#letterSubmit').disabled,false);
+  c.rendered[0]['expired-callback']();assert.equal(c.node('#letterSubmit').disabled,true);
+  c.rendered[0].callback('new-token');c.node('#letterNickname').value='测试昵称';c.node('#letterMessage').value='测试';
+  c.failSubmissions(true);await c.node('#letterForm').onsubmit({preventDefault(){}});
+  assert.equal(c.submissions[0].turnstile,'new-token');assert.equal(c.node('#letterSubmit').disabled,true);
+});
+
+test('an old script load cannot render a null key after verification is disabled',async t=>{
+  const c=client(t,enabled);await c.enter();
+  c.setConfig(optional);await c.enter();assert.equal(c.node('#letterSubmit').disabled,false);
+  c.loadScript();await flush();
+  assert.equal(c.rendered.length,0);assert.equal(c.node('#letterSubmit').disabled,false);
+});
+
+test('a failed Turnstile script can be retried and repeated entries render only the latest widget',async t=>{
+  const c=client(t,enabled);await c.enter();
+  c.scripts[0].onerror();await flush();
+  assert.equal(c.node('#letterSubmit').disabled,true);assert.equal(c.node('#letterRetryChallenge').hidden,false);
+  await c.retry();assert.equal(c.scripts.length,2);
+  await c.enter();c.loadScript();await flush();assert.equal(c.rendered.length,1);
+  c.rendered[0].callback('token');assert.equal(c.node('#letterSubmit').disabled,false);
+});

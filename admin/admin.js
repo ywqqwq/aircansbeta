@@ -37,7 +37,7 @@
         records.set(row.id, row);
         const article = document.createElement('article'); article.className = 'admin-card'; article.dataset.id = row.id;
         const buttons = row.status === 'pending' ? [['approved',row.visibility === 'private' ? '通过并收录' : '通过并公开'],['rejected','拒绝']] : row.status === 'approved' ? [['hidden','下架']] : [['pending','重新审核']];
-        article.innerHTML = `<div class="admin-card-head"><h3>${escape(row.nickname)}</h3><small>${categories[row.category]} · ${formatDate(row.created_at)}</small></div><p class="admin-privacy">${row.visibility === 'private' ? '仅管理员可见 · 审核通过也不公开' : '允许审核后公开'} · ${row.name_mode === 'anonymous' ? '匿名署名' : '昵称署名'}</p><p class="admin-message">${escape(row.message)}</p>${row.imageUrl ? `<button class="letter-photo-button" data-photo="${escape(row.imageUrl)}" aria-label="查看 ${escape(row.nickname)} 的照片"><img src="${escape(row.imageUrl)}" alt="投稿照片" loading="lazy"></button>` : ''}${row.reviewed_by ? `<p class="admin-reason">${escape(row.reviewed_by)} · ${formatDate(row.reviewed_at)}${row.reason ? `<br>${escape(row.reason)}` : ''}</p>` : ''}<div class="letter-actions">${buttons.map(([action,label], i) => `<button class="${i === 0 ? 'letter-primary' : 'letter-secondary'}" data-action="${action}">${label}</button>`).join('')}<button class="letter-link" data-history>操作记录</button></div><div class="admin-history" hidden></div>`;
+        article.innerHTML = `<div class="admin-card-head"><h3>${escape(row.nickname)}</h3><small>${categories[row.category]} · ${formatDate(row.created_at)}</small></div><p class="admin-privacy">${row.visibility === 'private' ? '仅管理员可见 · 审核通过也不公开' : '允许审核后公开'} · ${row.name_mode === 'anonymous' ? '公开署名：热气球（上方昵称仅管理员可见）' : '公开署名：填写的昵称'}</p><p class="admin-message">${escape(row.message)}</p>${row.imageUrl ? `<button class="letter-photo-button" data-photo="${escape(row.imageUrl)}" aria-label="查看 ${escape(row.nickname)} 的照片"><img src="${escape(row.imageUrl)}" alt="投稿照片" loading="lazy"></button>` : ''}${row.reviewed_by ? `<p class="admin-reason">${escape(row.reviewed_by)} · ${formatDate(row.reviewed_at)}${row.reason ? `<br>${escape(row.reason)}` : ''}</p>` : ''}<div class="letter-actions">${buttons.map(([action,label], i) => `<button class="${i === 0 ? 'letter-primary' : 'letter-secondary'}" data-action="${action}">${label}</button>`).join('')}<button class="letter-link" data-history>操作记录</button></div><div class="admin-history" hidden></div>`;
         $('#adminList').append(article);
       }
       nextOffset = data.nextOffset; $('#adminMore').hidden = nextOffset === null;
@@ -59,7 +59,7 @@
     if (button.dataset.action) {
       currentAction = { row, status:button.dataset.action };
       $('#adminActionTitle').textContent = button.textContent;
-      $('#adminActionDescription').textContent = button.dataset.action === 'approved' ? (row.visibility === 'private' ? `确认收录「${row.nickname}」的寄语？投稿者选择了不公开，文字和照片仍仅管理员可见。` : `确认以「${row.nickname}」署名公开文字和照片？`) : `将「${row.nickname}」的寄语设为${labels[button.dataset.action]}。`;
+      $('#adminActionDescription').textContent = button.dataset.action === 'approved' ? (row.visibility === 'private' ? `确认收录「${row.nickname}」的寄语？投稿者选择了不公开，文字和照片仍仅管理员可见。` : `确认以「${row.name_mode === 'anonymous' ? '热气球' : row.nickname}」署名公开文字和照片？`) : `将「${row.nickname}」的寄语设为${labels[button.dataset.action]}。`;
       $('#adminReason').value = ''; $('#adminActionError').textContent = ''; $('#adminActionDialog').showModal();
     }
   };
