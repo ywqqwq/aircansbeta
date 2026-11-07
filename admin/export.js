@@ -4,6 +4,7 @@ const start=$('#adminExportZip'), cancel=$('#adminExportCancel'), status=$('#adm
 let snapshot=null, controller=null;
 function busy(value) {
   start.disabled=value;cancel.hidden=!value;
+  document.querySelector('#adminExportPdf').disabled=value;document.querySelector('#adminPdfScope').disabled=value;
   for (const button of parts.querySelectorAll('button')) button.disabled=value;
 }
 async function response(url,signal) {

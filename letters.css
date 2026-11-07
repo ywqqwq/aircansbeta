@@ -255,3 +255,5 @@ body:has(#letterSuccessDialog[open]){overflow:hidden}
 .admin-export-actions,.admin-export-parts{display:flex;flex-wrap:wrap;gap:12px}
 .admin-export-parts:empty{display:none}
 @media(max-width:600px){.letters-page .letter-success h2{font-size:23px}.letter-success-actions{gap:10px}.letters-page .letter-success-actions button{padding:12px 18px}.letter-receipt-dialog #letterReceiptImage{max-width:340px}}
+
+.admin-pdf-panel{border-bottom:1px solid #dedfd7;margin-bottom:24px;padding-bottom:24px}.admin-pdf-panel h2{font-size:21px;font-weight:600;margin:0 0 12px;color:#46513f}.admin-pdf-panel .admin-export-actions{align-items:center}.admin-pdf-panel label{font-size:14px;color:#697361}.admin-pdf-panel select{max-width:100%;padding:12px;border:1px solid #d7dcd0;border-radius:10px;background:#fff;font:inherit;font-size:14px;color:#46513f}.admin-pdf-panel a{text-decoration:none;display:inline-block}.admin-pdf-panel [hidden]{display:none!important}
