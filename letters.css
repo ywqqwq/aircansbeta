@@ -294,3 +294,5 @@ body:has(#letterSuccessDialog[open]){overflow:hidden}
 .admin-reason{background:#f3f7f9;border-radius:6px}.admin-history{border-radius:8px;margin-top:14px}.admin-panel{border-radius:14px}.admin-pdf-panel h2{color:var(--letter-ink)}.admin-pdf-panel label{color:var(--letter-muted)}
 .letters-admin select{font:inherit;font-size:14px;padding:10px;border:1px solid var(--letter-line);border-radius:8px;color:var(--letter-ink);background:white;max-width:100%}.admin-export-actions{align-items:center}
 @media(max-width:600px){.admin-stages{gap:8px;flex-wrap:wrap}.admin-stages button{padding:14px 10px}.admin-stages strong{font-size:25px}.admin-stages small{font-size:11px;line-height:1.6}.admin-stages span{font-size:13px}.admin-card{padding:20px 16px}.admin-toolbar h2{font-size:18px}.admin-toolbar{gap:16px}.admin-publication-filters{gap:0}.admin-publication-filters button{padding:8px 10px}.admin-dialog{box-sizing:border-box}}
+
+.admin-toolbar-compact{justify-content:flex-end;margin:16px 0}

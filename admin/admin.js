@@ -26,8 +26,6 @@
     } catch(e) { $('#adminIdentity').textContent = '尚未登录或无管理权限'; $('#adminContent').hidden = true; $('#adminError').textContent = e.message; $('#adminRetry').hidden = false; }
   }
   function updateStage() {
-    const copy={pending:['先决定，要不要收录这份心意','收录后进入素材库，公开展示在下一步单独决定。'],approved:['已收录的心意，公开由你确认','这里的投稿均可导出。只有投稿人允许公开的内容，才能展示到寄语墙；下架后仍保留收录。'],rejected:['暂不收录的投稿','内容和图片继续保留，需要时可移回待审核。'],hidden:['旧版下架记录','这些旧记录尚未进入新的收录流程，可移回待审核重新处理。']};
-    $('#adminStageTitle').textContent=copy[status][0];$('#adminStageHelp').textContent=copy[status][1];
     $('#adminPublicationFilters').hidden=status!=='approved';
     $('#adminPublicationFilters').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.publication===publication)));
   }

@@ -137,7 +137,7 @@
     input.placeholder=overseas?'选择或搜索国家，如英国 / GB':'选择或输入省份 / 地区';
     const available=group?regionOptions.filter(row=>row.group===(overseas?'海外国家 / 地区':'国内省级地区')):[];
     const matching=available.filter(row=>query?row.label.toLocaleLowerCase().includes(query)||row.value.toLocaleLowerCase().includes(query):!overseas||commonCountries.includes(row.value));
-    $('#letterRegionOptions').innerHTML=matching.slice(0,34).map(row=>`<option value="${escape(row.label)}">${escape(row.value)}</option>`).join('');
+    $('#letterRegionOptions').innerHTML=matching.slice(0,34).map(row=>`<option value="${escape(row.label)}">${overseas?escape(row.value):''}</option>`).join('');
     const exact=available.find(row=>row.label.toLocaleLowerCase()===query||row.value.toLocaleLowerCase()===query);
     $('#letterRegion').value=exact?.value||'';
     $('#letterRegionResults').textContent=query&&!exact&&!matching.length?'没有匹配地区，请重新选择或留空。':'';
