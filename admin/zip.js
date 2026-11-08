@@ -49,9 +49,9 @@ export async function buildArchive(snapshot, part, {fetchImage, signal, onProgre
       entries.push({name:photoFile,data:photo.bytes});
     }
     const displayName=row.name_mode==='anonymous' ? '热气球' : row.nickname;
-    const info=`昵称：${row.nickname}\n展示署名：${displayName}\n是否公开：${row.visibility==='public'?'公开（需审核通过）':'不公开'}\n状态：${statuses[row.status] || row.status}\n章节：${row.category}\n提交时间：${row.created_at}\n图片：${photoFile || '无'}\n\n${row.message}\n`;
+    const info=`昵称：${row.nickname}\n展示署名：${displayName}\n是否公开：${row.visibility==='public'?'公开（需审核通过）':'不公开'}\n状态：${statuses[row.status] || row.status}\n章节：${row.category}\n提交时间：${row.created_at}\n所在地（自选）：${row.region_label || "未填写"}\n图片：${photoFile || '无'}\n\n${row.message}\n`;
     entries.push({name:`${folder}/letter.txt`,data:info});records.push({...row,photoFile,textFile:`${folder}/letter.txt`});
-    cards.push(`<article><h2>${escapeHTML(row.nickname)}</h2><p class="meta">${escapeHTML(statuses[row.status] || row.status)} · ${row.visibility==='public'?'申请公开':'不公开'} · 展示署名：${escapeHTML(displayName)}</p><p class="meta">${escapeHTML(row.category)} · ${escapeHTML(row.created_at)}</p><p class="message">${escapeHTML(row.message)}</p>${photoFile?`<img src="${escapeHTML(photoFile)}" alt="对应投稿图片" loading="lazy">`:''}</article>`);
+    cards.push(`<article><h2>${escapeHTML(row.nickname)}</h2><p class="meta">${escapeHTML(statuses[row.status] || row.status)} · ${row.visibility==='public'?'申请公开':'不公开'} · 展示署名：${escapeHTML(displayName)}</p><p class="meta">${escapeHTML(row.category)} · ${escapeHTML(row.created_at)}${row.region_label?` · 所在地：${escapeHTML(row.region_label)}（自选）`:""}</p><p class="message">${escapeHTML(row.message)}</p>${photoFile?`<img src="${escapeHTML(photoFile)}" alt="对应投稿图片" loading="lazy">`:''}</article>`);
     onProgress(index+1,rows.length);
     await new Promise(resolve=>setTimeout(resolve,0));
   }

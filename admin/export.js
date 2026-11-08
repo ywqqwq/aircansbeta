@@ -1,4 +1,4 @@
-import {BATCH_SIZE,buildArchive} from './zip.js?v=20261107-9';
+import {BATCH_SIZE,buildArchive} from './zip.js?v=20261108-1';
 const $=selector=>document.querySelector(selector);
 const start=$('#adminExportZip'), cancel=$('#adminExportCancel'), status=$('#adminExportStatus'), error=$('#adminExportError'), parts=$('#adminExportParts');
 let snapshot=null, controller=null;

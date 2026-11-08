@@ -1,5 +1,5 @@
 // A4 pages rendered by the browser preserve Chinese and emoji without remote fonts.
-export const PAGE_WIDTH=1440, PAGE_HEIGHT=2037, MARGIN=130, TEXT_TOP=410, LINE_HEIGHT=54, CONTENT_BOTTOM=1850;
+export const PAGE_WIDTH=1440, PAGE_HEIGHT=2037, MARGIN=130, TEXT_TOP=460, LINE_HEIGHT=54, CONTENT_BOTTOM=1850;
 export const PDF_SCOPES={all:'全部投稿（含非公开和未通过）',public:'已通过且允许公开的寄语'};
 export function selectPdfLetters(snapshot,scope) {
   if (!Object.hasOwn(PDF_SCOPES,scope) || !Array.isArray(snapshot.letters)) throw new Error('导出范围或寄语数据无效。');

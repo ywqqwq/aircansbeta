@@ -60,6 +60,7 @@ CREATE TABLE rate_limits (
   key TEXT PRIMARY KEY, count INTEGER NOT NULL, expires_at INTEGER NOT NULL
 );
 
+ALTER TABLE letters ADD COLUMN region TEXT NOT NULL DEFAULT '';
 CREATE INDEX letters_public_date ON letters(status,visibility,created_at DESC,id DESC);
 CREATE TABLE d1_migrations (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

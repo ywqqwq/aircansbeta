@@ -11,6 +11,8 @@
   ];
   const $ = selector => root.querySelector(selector);
   const escape = value => String(value).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const formatDate = value => value ? new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
+  const wallRecords = new Map();
   const title = id => categories.find(c => c.id === id)?.title || '';
   let step = 'welcome', category = '', config = null, photo = null, photoURL = '', imageBusy = false, submitting = false, imageGeneration = 0;
   let receiptDownloadURL = '';
@@ -34,7 +36,8 @@
     <div class="letter-flow-card" data-letter-step="category" hidden><div class="letter-step-heading"><span class="letter-kicker">第一步 · 选择章节</span><h2 tabindex="-1">想把心意写在哪个章节？</h2><p>每次选择一个章节并提交一封寄语。提交成功后，可以返回这里继续选择其他章节。</p></div><div class="letter-category-list">${categories.map((c,i) => `<button class="letter-category" data-category="${c.id}" aria-pressed="false"><span class="number">0${i+1}</span><span><strong>${c.title}</strong><small>${c.description}</small></span><span class="check">选择此章节</span></button>`).join('')}</div><div class="letter-step-actions"><button class="letter-link" data-step="welcome">← 返回封面</button><button class="letter-primary" id="letterContinue" disabled>继续填写　 ↗</button></div></div>
     <div class="letter-flow-card" data-letter-step="write" hidden><div class="letter-step-heading"><span class="letter-kicker">第二步 · 写下寄语</span><h2 tabindex="-1">把心里的话告诉他</h2><p id="letterCategoryLabel"></p></div><form class="letter-form" id="letterForm"><fieldset id="letterFields">
       <div class="letter-field" id="letterNicknameField"><label for="letterNickname">昵称 <b>*</b></label><input id="letterNickname" type="text" autocomplete="nickname" required maxlength="60" placeholder="填写你的昵称" aria-describedby="letterNicknameHelp"><div class="letter-help" id="letterNicknameHelp">最多 30 字，可以使用网名。选择匿名展示时，昵称仅管理员可见。</div></div>
-      <div class="letter-field"><label for="letterMessage">粉丝寄语 <b>*</b></label><div class="letter-prompts"><strong>还不知道从何说起？</strong><p>这些提示词也许能给你一些灵感，挑喜欢的话题写就好。</p><ul id="letterPrompts"></ul></div><textarea id="letterMessage" required placeholder="把想对他说的话写在这里……" aria-describedby="letterCount"></textarea><span class="letter-count" id="letterCount" aria-live="polite">0/300 字</span></div>
+      <div class="letter-field"><label for="letterRegion">所在地 <span class="letter-help">选填</span></label><select id="letterRegion" aria-describedby="letterRegionHelp"><option value="">不填写所在地</option></select><p class="letter-help" id="letterRegionHelp">由你自行选择，不是 IP 定位；寄语公开时会一起展示。投稿时间由系统自动记录。</p></div>
+      <div class="letter-field"><label for="letterMessage">粉丝寄语 <b>*</b></label><div class="letter-prompts"><strong>还不知道从何说起？</strong><p>这些提示词也许能给你一些灵感，挑喜欢的话题写就好。</p><ul id="letterPrompts"></ul></div><textarea id="letterMessage" required placeholder="把想对他说的话写在这里……" aria-describedby="letterCount"></textarea><span class="letter-count" id="letterCount" aria-live="polite">0/1000 字</span></div>
       <div class="letter-field"><label for="letterPhoto">照片 / 手写签名 <span class="letter-help">可选 · 1 张</span></label><div class="letter-upload"><div class="letter-upload-row"><span class="letter-upload-icon" aria-hidden="true">↥</span><div class="letter-upload-copy"><strong>添加照片或签名图片</strong><small>支持 JPG / PNG / WebP，自动压缩至 1 MB 以内</small></div><button class="letter-pick" id="letterPickPhoto" type="button">选择图片</button><input id="letterPhoto" type="file" accept="image/jpeg,image/png,image/webp" hidden></div><img id="letterPhotoPreview" alt="已选择的图片" hidden><button class="letter-link" id="letterRemovePhoto" type="button" hidden>移除图片</button><p id="letterPhotoStatus" role="status"></p></div></div>
       <div class="letter-sharing" aria-label="公开与署名设置"><label class="letter-toggle"><input id="letterPublic" type="checkbox" aria-describedby="letterVisibilityHelp"><span>将留言公开到平台</span></label><p class="letter-help" id="letterVisibilityHelp">不勾选则仅管理员可见，审核通过后也不公开。</p><div id="letterAnonymousChoice" hidden><label class="letter-toggle"><input id="letterUseAnonymous" type="checkbox"><span>匿名展示为「热气球」</span></label></div>
       <p class="letter-help" id="letterAnonymousHint" hidden>公开时署名为「热气球」，填写的昵称仅管理员可见。</p>
@@ -44,6 +47,7 @@
     <div data-letter-step="success" hidden><div class="letter-success"><h2 tabindex="-1">寄语提交成功</h2><p>你的心意已收下，正在等待管理员审核。</p><div class="letter-success-actions"><button class="letter-primary" id="letterOpenReceipt">查看我的信笺</button><button class="letter-secondary" id="letterReturnWall">返回寄语墙</button></div></div></div>
     <div class="letter-note" id="letterLocal" hidden>本地预览 · 投稿和审核仅保存在这台电脑，尚未发布到线上。</div>
     </div><dialog class="letter-lightbox" id="letterLightbox" aria-label="寄语照片"><button aria-label="关闭照片">×</button><img alt="寄语附图"></dialog>
+    <dialog class="letter-detail" id="letterDetail" aria-labelledby="letterDetailTitle"><button class="letter-dialog-close" id="letterDetailClose" aria-label="关闭寄语详情">×</button><h2 id="letterDetailTitle"></h2><div id="letterDetailMeta" class="letter-meta"></div><p id="letterDetailMessage"></p><img id="letterDetailPhoto" alt="这封寄语的照片" hidden></dialog>
     <dialog class="letter-receipt-dialog" id="letterSuccessDialog" aria-labelledby="letterSuccessTitle" aria-describedby="letterSuccessText"><button class="letter-dialog-close" id="letterCloseReceipt" aria-label="关闭成功提示">×</button><span class="letter-receipt-check" aria-hidden="true">✓</span><h2 id="letterSuccessTitle" tabindex="-1" autofocus>寄语提交成功</h2><p class="letter-receipt-intro">感谢你对艾热的爱。可右键或长按下方图片保存这封信笺。</p><img id="letterReceiptImage" alt="本次提交的寄语信笺"><p id="letterReceiptError" class="letter-error" role="status" hidden>寄语已提交成功，但信笺图片生成失败。你可以保存下面的文字，无需再次提交。</p><p id="letterReceiptFallback" hidden></p><a class="letter-secondary letter-download" id="letterDownload" download>下载信笺 JPG</a><p class="letter-help" id="letterSuccessText"></p><div class="letter-receipt-actions"><button class="letter-secondary" id="letterWriteAgain">继续选择章节</button><button class="letter-primary" id="letterDone">返回寄语墙</button></div></dialog>`;
 
   async function api(url, options) {
@@ -85,8 +89,8 @@
   }
   function updateCount() {
     const count = Array.from($('#letterMessage').value.trim()).length;
-    $('#letterCount').textContent = `${count}/300 字`;
-    $('#letterCount').classList.toggle('over-limit', count > 300);
+    $('#letterCount').textContent = `${count}/1000 字`;
+    $('#letterCount').classList.toggle('over-limit', count > 1000);
   }
   function changed() { requestKey = crypto.randomUUID(); updateCount(); }
   function needsChallenge() { return config?.turnstileRequired === true; }
@@ -102,10 +106,20 @@
     $('#letterAnonymousHint').hidden = !anonymous;
     $('#letterVisibilityHelp').textContent = isPrivate ? '不勾选则仅管理员可见，审核通过后也不公开。' : '审核通过后，留言和图片会展示在平台上。你也可以选择匿名。';
   }
+  function updateRegions(settings) {
+    const select=$('#letterRegion'), selected=select.value;
+    select.innerHTML='<option value="">不填写所在地</option>';
+    for(const group of ['国内省级地区','海外国家 / 地区']) {
+      const options=(settings.regions || []).filter(row=>row.group===group);
+      if(options.length)select.innerHTML+=`<optgroup label="${group}">${options.map(row=>`<option value="${escape(row.value)}">${escape(row.label)}</option>`).join('')}</optgroup>`;
+    }
+    select.value=(settings.regions || []).some(row=>row.value===selected)?selected:'';
+  }
+  $('#letterRegion').onchange=changed;
   function validate() {
     const count = Array.from($('#letterMessage').value.trim()).length, name = Array.from($('#letterNickname').value.trim()).length;
     if (!name || name > 30) throw Error('昵称请填写 1～30 字。');
-    if (!count || count > 300) throw Error('寄语请填写 1～300 字。');
+    if (!count || count > 1000) throw Error('寄语请填写 1～1000 字。');
     if (!category) throw Error('请先选择章节。');
     if (imageBusy) throw Error('照片正在处理，请稍等。');
   }
@@ -178,6 +192,7 @@
       // Refresh when entering the form so changes to optional verification take effect.
       const settings = await loadConfig();
       if (!current()) return;
+      updateRegions(settings);
       if (!settings.available) throw Error('投稿服务暂未开放，请稍后再来。');
       // Never load or render Turnstile with a null/object sitekey when verification is off.
       if (!settings.turnstileRequired) return;
@@ -215,11 +230,11 @@
       if (needsChallenge() && !token) throw Error('请先完成人机验证。');
       submitting = true; refreshSubmit(); $('#letterFields').disabled = true; $('#letterBackCategory').disabled = true; $('#letterSubmit').textContent = '正在寄出…';
       const body = new FormData();
-      for (const [key,value] of Object.entries({ nickname: $('#letterNickname').value.trim(), nameMode: nameMode(), visibility: visibility(), message: $('#letterMessage').value.trim(), category, requestKey, turnstile:token, website:$('#letterWebsite').value })) body.append(key,value);
+      for (const [key,value] of Object.entries({ nickname: $('#letterNickname').value.trim(), nameMode: nameMode(), region: $('#letterRegion').value, visibility: visibility(), message: $('#letterMessage').value.trim(), category, requestKey, turnstile:token, website:$('#letterWebsite').value })) body.append(key,value);
       if (photo) body.append('image',photo,'photo.jpg');
       const result = await api('/api/letters', { method:'POST',body,signal:AbortSignal.timeout(45000) });
       $('#letterSuccessText').textContent = visibility() === 'private' ? '你的寄语已收下，仅管理员可以查看。即使审核通过，也不会出现在公开寄语墙。' : '你的寄语已提交，正在等待管理员审核。审核通过后，会按你选择的署名出现在“大家的寄语”中。';
-      createReceipt({ id: result.id, nickname: nameMode() === 'anonymous' ? '热气球' : $('#letterNickname').value.trim(), message: $('#letterMessage').value.trim(), category: title(category) });
+      createReceipt({ id: result.id, nickname: nameMode() === 'anonymous' ? '热气球' : $('#letterNickname').value.trim(), message: $('#letterMessage').value.trim(), category: title(category), created_at: result.created_at, region: (config.regions || []).find(row=>row.value===$('#letterRegion').value)?.label || '' });
       setStep('success');
       if (location.hash.split('/')[0] === '#messages') openReceipt();
       $('#letterForm').reset(); updatePreferences(); clearPhoto(); requestKey = crypto.randomUUID();
@@ -264,21 +279,22 @@
       const hasPhoto = !!photo && attachment.complete && attachment.naturalWidth > 0;
       const ratio = hasPhoto ? Math.min(780 / attachment.naturalWidth, 360 / attachment.naturalHeight, 1) : 0;
       const photoHeight = hasPhoto ? attachment.naturalHeight * ratio : 0;
-      const dividerY = 310 + nameLines.length * 46;
+      const dividerY = 350 + nameLines.length * 46;
       const messageY = dividerY + 65;
       const photoY = messageY + messageLines.length * 46 + 25;
       canvas.width = 1000; canvas.height = Math.max(700, photoY + (hasPhoto ? photoHeight + 40 : 0) + 110);
-      ctx.fillStyle = '#faf8f1'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.strokeStyle = '#e5ddcf'; ctx.lineWidth = 2; ctx.strokeRect(1, 1, 998, canvas.height - 2); ctx.strokeRect(35, 35, 930, canvas.height - 70);
-      ctx.textBaseline = 'top'; ctx.textAlign = 'center'; ctx.fillStyle = '#9d7868'; ctx.font = '16px Georgia, serif'; ctx.fillText('A LETTER TO AIR', 500, 105);
-      ctx.fillStyle = '#36352f'; ctx.font = `40px ${font}`; ctx.fillText('陪你千里又万里', 500, 155);
-      ctx.strokeStyle = '#c4a595'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(420, 225); ctx.lineTo(580, 225); ctx.stroke();
-      ctx.textAlign = 'left'; ctx.fillStyle = '#a7806f'; ctx.font = `18px ${font}`; ctx.fillText(data.category, 110, 285);
-      ctx.fillStyle = '#36352f'; ctx.font = `34px ${font}`; nameLines.forEach((line, i) => ctx.fillText(line, 110, 325 + i * 46));
+      ctx.fillStyle = '#eef8fc'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = '#c1dce9'; ctx.lineWidth = 2; ctx.strokeRect(1, 1, 998, canvas.height - 2); ctx.strokeRect(35, 35, 930, canvas.height - 70);
+      ctx.textBaseline = 'top'; ctx.textAlign = 'center'; ctx.fillStyle = '#477f9a'; ctx.font = '16px Georgia, serif'; ctx.fillText('A LETTER TO AIR', 500, 105);
+      ctx.fillStyle = '#294f62'; ctx.font = `40px ${font}`; ctx.fillText('陪你千里又万里', 500, 155);
+      ctx.strokeStyle = '#8eb9d4'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(420, 225); ctx.lineTo(580, 225); ctx.stroke();
+      ctx.textAlign = 'left'; ctx.fillStyle = '#477f9a'; ctx.font = `18px ${font}`; ctx.fillText(data.category, 110, 285);
+      ctx.fillStyle='#587887';ctx.font=`17px ${font}`;ctx.fillText([formatDate(data.created_at),data.region?`所在地：${data.region}`:''].filter(Boolean).join(' · '),110,320);
+      ctx.fillStyle = '#294f62'; ctx.font = `34px ${font}`; nameLines.forEach((line, i) => ctx.fillText(line, 110, 365 + i * 46));
       ctx.beginPath(); ctx.moveTo(110, dividerY + 20); ctx.lineTo(890, dividerY + 20); ctx.stroke();
       ctx.font = `28px ${font}`; messageLines.forEach((line, i) => ctx.fillText(line, 110, messageY + i * 46));
       if (hasPhoto) ctx.drawImage(attachment, (1000 - attachment.naturalWidth * ratio) / 2, photoY, attachment.naturalWidth * ratio, photoHeight);
-      ctx.textAlign = 'center'; ctx.fillStyle = '#9b9588'; ctx.font = `17px ${font}`; ctx.fillText('感谢你把这份心意交给我们', 500, canvas.height - 85);
+      ctx.textAlign = 'center'; ctx.fillStyle = '#587887'; ctx.font = `17px ${font}`; ctx.fillText('感谢你把这份心意交给我们', 500, canvas.height - 85);
       const url = canvas.toDataURL('image/jpeg', .93);
       picture.src = url; picture.alt = `${data.nickname}的信笺：${data.message}`; picture.hidden = false;
       const bytes = Uint8Array.from(atob(url.split(',')[1]), char => char.charCodeAt(0));
@@ -291,14 +307,15 @@
   async function loadWall(reset) {
     const generation = ++wallGeneration, offset = reset ? 0 : nextOffset;
     if (offset === null) return;
-    if (reset) $('#letterGrid').replaceChildren();
+    if (reset) {$('#letterGrid').replaceChildren();wallRecords.clear();}
     $('#letterEmpty').textContent = '正在读取寄语…'; $('#letterWallError').textContent = ''; $('#letterMore').disabled = true;
     try {
       const data = await api(`/api/letters?offset=${offset}`);
       if (generation !== wallGeneration) return;
       for (const row of data.letters) {
         const article = document.createElement('article'); article.className = 'letter-card';
-        article.innerHTML = `<p>${escape(row.message)}</p>${row.imageUrl ? `<button class="letter-photo-button" data-photo="${escape(row.imageUrl)}" aria-label="放大 ${escape(row.nickname)} 的照片"><img src="${escape(row.imageUrl)}" alt="${escape(row.nickname)} 的照片" loading="lazy"></button>` : ''}<footer><span>From. ${escape(row.nickname)}</span><time>${new Date(row.created_at).toLocaleDateString('zh-CN')}</time></footer>`;
+        wallRecords.set(row.id,row);
+        article.innerHTML = `<p class="letter-excerpt">${escape(row.message)}</p>${row.imageUrl ? `<button class="letter-photo-button" data-photo="${escape(row.imageUrl)}" aria-label="放大 ${escape(row.nickname)} 的照片"><img src="${escape(row.imageUrl)}" alt="${escape(row.nickname)} 的照片" loading="lazy"></button>` : ''}<footer><span>From. ${escape(row.nickname)}</span><span class="letter-meta"><time datetime="${escape(row.created_at)}">${formatDate(row.created_at)}（北京时间）</time>${row.region_label?`<span>所在地：${escape(row.region_label)} · 自选</span>`:''}</span></footer><button class="letter-link letter-read" data-letter="${escape(row.id)}">阅读完整寄语 ↗</button>`;
         $('#letterGrid').append(article);
       }
       $('#letterEmpty').textContent = data.total ? '' : '还没有公开寄语。你可以先写下自己的心意。';
@@ -307,9 +324,13 @@
     finally { if (generation === wallGeneration) $('#letterMore').disabled = false; }
   }
   $('#letterRefresh').onclick = () => loadWall(true); $('#letterMore').onclick = () => loadWall(false);
-  $('#letterGrid').onclick = event => { const button = event.target.closest('[data-photo]'); if (!button) return; $('#letterLightbox img').src = button.dataset.photo; $('#letterLightbox').showModal(); };
+  $('#letterDetailClose').onclick=()=>$('#letterDetail').close();
+  $('#letterGrid').onclick = event => {
+    const detail=event.target.closest('[data-letter]');
+    if(detail){const row=wallRecords.get(detail.dataset.letter);if(!row)return;$('#letterDetailTitle').textContent=`来自 ${row.nickname} 的寄语`;$('#letterDetailMeta').textContent=`${formatDate(row.created_at)}（北京时间）${row.region_label?' · 所在地：'+row.region_label+'（自选）':''}`;$('#letterDetailMessage').textContent=row.message;const img=$('#letterDetailPhoto');img.hidden=!row.imageUrl;if(row.imageUrl)img.src=row.imageUrl;else img.removeAttribute('src');$('#letterDetail').showModal();return;}
+    const button = event.target.closest('[data-photo]'); if (!button) return; $('#letterLightbox img').src = button.dataset.photo; $('#letterLightbox').showModal(); };
   $('#letterLightbox button').onclick = () => $('#letterLightbox').close();
   $('#letterLightbox').onclick = event => { if (event.target === $('#letterLightbox')) $('#letterLightbox').close(); };
-  const onRoute = () => { if (location.hash.split('/')[0] === '#messages') init(); else { if ($('#letterLightbox').open) $('#letterLightbox').close(); if ($('#letterSuccessDialog').open) $('#letterSuccessDialog').close(); } };
+  const onRoute = () => { if (location.hash.split('/')[0] === '#messages') init(); else { if ($('#letterDetail').open) $('#letterDetail').close(); if ($('#letterLightbox').open) $('#letterLightbox').close(); if ($('#letterSuccessDialog').open) $('#letterSuccessDialog').close(); } };
   window.addEventListener('hashchange', onRoute); onRoute();
 })();

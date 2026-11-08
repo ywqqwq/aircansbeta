@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createD1 } from '../scripts/local-storage.mjs';
 import { handleRequest } from '../server/letters.mjs';
+import { ensureRegionColumn } from '../server/schema.mjs';
 import { verifyAccess } from '../server/auth.mjs';
 import { isPublicPath } from '../scripts/public-files.mjs';
 
@@ -65,7 +66,7 @@ test('concurrent identical submissions produce one row and one owned photo',asyn
 });
 test('server independently enforces Unicode length, request identity, one photo, image type and size',async t => {
   const {env}=fixture(t);
-  await body(await handleRequest(post({message:'字'.repeat(301)},null),env,owner),400);
+  await body(await handleRequest(post({message:'字'.repeat(1001)},null),env,owner),400);
   await body(await handleRequest(post({nickname:'名'.repeat(31)},null),env,owner),400);
   await body(await handleRequest(post({requestKey:'invalid'},null),env,owner),400);
   await body(await handleRequest(post({},new TextEncoder().encode('<svg>not a photo</svg>')),env,owner),400);
@@ -73,7 +74,7 @@ test('server independently enforces Unicode length, request identity, one photo,
   const form=new FormData(); for(const [k,v] of Object.entries({visibility:'public',nameMode:'nickname',nickname:'测试',message:'测试',category:'music',requestKey:crypto.randomUUID()})) form.append(k,v);
   form.append('image',new Blob([png],{type:'image/png'}),'a.png'); form.append('image',new Blob([png],{type:'image/png'}),'b.png');
   await body(await handleRequest(new Request(`${origin}/api/letters`,{method:'POST',headers:{Origin:origin},body:form}),env,owner),400);
-  await body(await handleRequest(post({message:'😀'.repeat(300)},null),env,owner),201);
+  await body(await handleRequest(post({message:'😀'.repeat(1000)},null),env,owner),201);
 });
 test('cross-site submission and moderation fail; missing production configuration fails closed',async t => {
   const {env}=fixture(t);
@@ -224,7 +225,7 @@ test('nicknames are required and visible to moderators, but anonymous public out
   const {id}=await body(await handleRequest(post({nameMode:'anonymous',nickname:'仅管理员看到的名字',anonymousDescriptor:'忽略描述'},null,key),env,owner),201);
   const stored=await env.DB.prepare('SELECT * FROM letters WHERE id=?').bind(id).first();
   assert.equal(stored.nickname,'仅管理员看到的名字'); assert.equal(stored.name_mode,'anonymous');
-  assert.equal(stored.anonymous_descriptor,''); assert.equal(stored.consent_version,'2026-11-07-submit-v4');
+  assert.equal(stored.anonymous_descriptor,''); assert.equal(stored.consent_version,'2026-11-08-submit-v5');
   const pending=await body(await handleRequest(get('/api/admin/letters'),env,owner));
   assert.equal(pending.letters[0].nickname,'仅管理员看到的名字');
   await body(await handleRequest(post({nameMode:'anonymous',nickname:'不同昵称'},null,key),env,owner),409);
@@ -256,6 +257,7 @@ test('dashboard bootstrap matches migrated columns and supports private anonymou
   const sql=await readFile(new URL('../setup/cloudflare-new-database.sql',import.meta.url),'utf8');
   const fresh=createD1(':memory:',sql);t.after(()=>fresh.close());
   const {env}=fixture(t);
+  await ensureRegionColumn(env.DB);
   for(const table of ['letters','audit_log','reviewers','reviewer_audit','rate_limits']) {
     const shape=async db => (await db.prepare(`PRAGMA table_info(${table})`).all()).results.map(({name,type,notnull,dflt_value,pk})=>({name,type,notnull,dflt_value,pk}));
     assert.deepEqual(await shape(fresh),await shape(env.DB));
@@ -276,4 +278,39 @@ test('malformed Turnstile bindings return a useful configuration error without a
     assert.match(result.error,/配置格式无效/);
     await body(await handleRequest(post({},null),{...env,...setting}),503);
   }
+});
+
+
+test('1000-character multiline submission keeps optional region, stable server timestamp, and publication privacy',async t=>{
+  const {env}=fixture(t),key=crypto.randomUUID();
+  const message='字\n'.repeat(499)+'音乐';
+  assert.equal(Array.from(message).length,1000);
+  const receipt=await body(await handleRequest(post({message,region:'CN-SH',created_at:'1900-01-01'},null,key),env,owner),201);
+  assert.ok(Date.now()-Date.parse(receipt.created_at)<5000);
+  const retry=await body(await handleRequest(post({message,region:'CN-SH'},null,key),env,owner));
+  assert.equal(retry.id,receipt.id);assert.equal(retry.created_at,receipt.created_at);
+  await body(await handleRequest(post({message,region:'JP'},null,key),env,owner),409);
+  const pending=(await body(await handleRequest(get('/api/admin/letters'),env,owner))).letters[0];
+  assert.equal(pending.message,message);assert.equal(pending.region,'CN-SH');assert.equal(pending.region_label,'上海');
+  assert.equal((await body(await handleRequest(get('/api/letters'),env))).total,0);
+  await body(await handleRequest(mutation(`/api/admin/letters/${receipt.id}`,{status:'approved',version:1}),env,owner));
+  const published=(await body(await handleRequest(get('/api/letters'),env))).letters[0];
+  assert.equal(published.region_label,'上海');assert.equal(published.created_at,receipt.created_at);
+  const exported=(await body(await handleRequest(get('/api/admin/export'),env,owner))).letters[0];assert.equal(exported.region_label,'上海');
+  await body(await handleRequest(post({region:'<script>invalid</script>'},null),env,owner),400);
+  await body(await handleRequest(post({region:'US',visibility:'private'},null),env,owner),201);
+  assert.equal((await body(await handleRequest(get('/api/letters'),env))).total,1);
+});
+
+test('additive region upgrade retains legacy data and handles concurrent initialization',async t=>{
+  const {env}=fixture(t);
+  await env.DB.prepare('INSERT INTO letters(id,request_key,fingerprint,nickname,message,category,image_key,created_at) VALUES (?,?,?,?,?,?,?,?)').bind('legacy-region','legacy-region','f','旧昵称','旧寄语','music','letters/old-photo','2026-11-07T00:00:00Z').run();
+  const secondBinding={prepare:(...args)=>env.DB.prepare(...args)};
+  await Promise.all([ensureRegionColumn(env.DB),ensureRegionColumn(env.DB),ensureRegionColumn(secondBinding)]);
+  await ensureRegionColumn(env.DB);
+  const row=await env.DB.prepare("SELECT * FROM letters WHERE id='legacy-region'").first();
+  assert.equal(row.message,'旧寄语');assert.equal(row.image_key,'letters/old-photo');assert.equal(row.region,'');assert.equal(row.created_at,'2026-11-07T00:00:00Z');
+  const config=await body(await handleRequest(get('/api/config'),env,owner));
+  assert.equal(config.maxMessageLength,1000);assert.ok(config.regions.some(r=>r.value==='CN-BJ'));assert.ok(config.regions.some(r=>r.value==='JP'));
+  assert.equal(new Set(config.regions.map(r=>r.value)).size,config.regions.length);
 });

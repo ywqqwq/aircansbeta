@@ -15,7 +15,7 @@ test('PDF wrapping preserves full text, explicit line breaks and emoji graphemes
   assert.deepEqual(wrapText('你好\n\n世界\r\n再见',measure,20),['你好','','世界','再见']);
 });
 test('long and newline-heavy letters paginate without losing text or clipping the photo',()=>{
-  for(const count of [1,9,20,26,27,300]) {
+  for(const count of [1,9,20,26,27,300,1000]) {
     const lines=Array.from({length:count},(_,i)=>`第${i}行`),pages=layoutLetter(lines,true);
     assert.deepEqual(pages.flatMap(p=>p.lines),lines);assert.equal(pages.filter(p=>p.photo).length,1);
     for(const page of pages) {

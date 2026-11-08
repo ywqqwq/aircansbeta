@@ -105,3 +105,15 @@ test('a failed Turnstile script can be retried and repeated entries render only 
   await c.enter();c.loadScript();await flush();assert.equal(c.rendered.length,1);
   c.rendered[0].callback('token');assert.equal(c.node('#letterSubmit').disabled,false);
 });
+
+
+test('client accepts 1000 characters and chosen region, rejects 1001 characters',async t=>{
+  const c=client(t,{...optional,regions:[{value:'CN-SH',label:'上海',group:'国内省级地区'}]});await c.enter();
+  c.node('#letterNickname').value='边界测试';c.node('#letterRegion').value='CN-SH';
+  c.node('#letterMessage').value='字'.repeat(1001);await c.node('#letterForm').onsubmit({preventDefault(){}});
+  assert.equal(c.submissions.length,0);assert.match(c.node('#letterSubmitError').textContent,/1000/);
+  c.node('#letterMessage').value='🎈'.repeat(1000);c.node('#letterMessage').oninput();
+  assert.equal(c.node('#letterCount').textContent,'1000/1000 字');
+  await c.node('#letterForm').onsubmit({preventDefault(){}});
+  assert.equal(c.submissions.length,1);assert.equal(c.submissions[0].region,'CN-SH');
+});

@@ -1,4 +1,4 @@
-import {PAGE_WIDTH as W,PAGE_HEIGHT as H,MARGIN as M,TEXT_TOP,LINE_HEIGHT,CONTENT_BOTTOM,PDF_SCOPES,selectPdfLetters,wrapText,layoutLetter,ImagePdf} from './pdf-core.js?v=20261107-10';
+import {PAGE_WIDTH as W,PAGE_HEIGHT as H,MARGIN as M,TEXT_TOP,LINE_HEIGHT,CONTENT_BOTTOM,PDF_SCOPES,selectPdfLetters,wrapText,layoutLetter,ImagePdf} from './pdf-core.js?v=20261108-1';
 const categories={music:'同频共振的音乐',moments:'值得纪念的时刻',wishes:'关于你',tour:'巡演过程中想说的话',free:'自由发言'};
 const statuses={pending:'待审核',approved:'已通过',rejected:'已拒绝',hidden:'已下架'};
 const font='"PingFang SC","Microsoft YaHei",system-ui,sans-serif';
@@ -16,11 +16,11 @@ export async function buildLetterPdf(snapshot,scope,{fetchPhoto,signal,onProgres
   const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;
   const ctx=canvas.getContext('2d');if(!ctx)throw new Error('当前浏览器无法生成 PDF，请换用电脑浏览器重试。');
   const pdf=new ImagePdf();let pageNo=0;
-  function text(value,x,y,size=30,color='#41493f',weight=400) {ctx.fillStyle=color;ctx.font=`${weight} ${size}px ${font}`;ctx.fillText(value,x,y);}
+  function text(value,x,y,size=30,color='#294f62',weight=400) {ctx.fillStyle=color;ctx.font=`${weight} ${size}px ${font}`;ctx.fillText(value,x,y);}
   function base() {
-    ctx.fillStyle='#faf9f4';ctx.fillRect(0,0,W,H);ctx.strokeStyle='#d8dccf';ctx.lineWidth=2;ctx.strokeRect(66,66,W-132,H-132);
-    text('A LETTER TO AIR',M,137,22,'#8c9584');ctx.strokeStyle='#d8dccf';ctx.beginPath();ctx.moveTo(M,H-155);ctx.lineTo(W-M,H-155);ctx.stroke();
-    text('陪你千里又万里',M,H-105,22,'#85907e');ctx.textAlign='right';text(String(++pageNo).padStart(3,'0'),W-M,H-105,22,'#85907e');ctx.textAlign='left';
+    ctx.fillStyle='#f3faff';ctx.fillRect(0,0,W,H);ctx.strokeStyle='#c4dfea';ctx.lineWidth=2;ctx.strokeRect(66,66,W-132,H-132);
+    text('A LETTER TO AIR',M,137,22,'#6a91a5');ctx.strokeStyle='#c4dfea';ctx.beginPath();ctx.moveTo(M,H-155);ctx.lineTo(W-M,H-155);ctx.stroke();
+    text('陪你千里又万里',M,H-105,22,'#587887');ctx.textAlign='right';text(String(++pageNo).padStart(3,'0'),W-M,H-105,22,'#587887');ctx.textAlign='left';
   }
   async function savePage() {
     signal?.throwIfAborted();
@@ -30,13 +30,13 @@ export async function buildLetterPdf(snapshot,scope,{fetchPhoto,signal,onProgres
     await new Promise(resolve=>setTimeout(resolve,0));
   }
   try {
-    base();text('陪你千里又万里',M,620,76,'#3e4d40',600);text('艾热的歌迷寄语集',M,720,36,'#78856f');
-    ctx.strokeStyle='#a6b29a';ctx.beginPath();ctx.moveTo(M,795);ctx.lineTo(M+160,795);ctx.stroke();
+    base();text('陪你千里又万里',M,620,76,'#294f62',600);text('艾热的歌迷寄语集',M,720,36,'#58819a');
+    ctx.strokeStyle='#8eb9d4';ctx.beginPath();ctx.moveTo(M,795);ctx.lineTo(M+160,795);ctx.stroke();
     text(`${rows.length} 封寄语 · 文字与图片合集`,M,890,30);
-    text(PDF_SCOPES[scope],M,950,28,'#7a8374');
-    text(`整理于 ${snapshot.exportedAt.slice(0,10)}`,M,1030,26,'#7a8374');
-    if(scope==='all') {text('管理员留存版',M,1600,28,'#937d67');text('含非公开及未通过审核的内容，请妥善保存。',M,1660,27,'#937d67');}
-    else text('每一份心意，都值得被认真收藏。',M,1660,28,'#7a8374');
+    text(PDF_SCOPES[scope],M,950,28,'#587887');
+    text(`整理于 ${snapshot.exportedAt.slice(0,10)}`,M,1030,26,'#587887');
+    if(scope==='all') {text('管理员留存版',M,1600,28,'#477f9a');text('含非公开及未通过审核的内容，请妥善保存。',M,1660,27,'#477f9a');}
+    else text('每一份心意，都值得被认真收藏。',M,1660,28,'#587887');
     await savePage();
     for(const [index,row] of rows.entries()) {
       signal?.throwIfAborted();onProgress(index,rows.length,pageNo);
@@ -49,11 +49,12 @@ export async function buildLetterPdf(snapshot,scope,{fetchPhoto,signal,onProgres
       const lines=wrapText(row.message,value=>ctx.measureText(value).width,W-2*M), pages=layoutLetter(lines,!!photo);
       const name=row.name_mode==='anonymous'?'热气球':row.nickname;
       for(const [continuation,page] of pages.entries()) {
-        base();text(`${String(index+1).padStart(3,'0')} / ${categories[row.category]||'粉丝寄语'}${continuation?' · 续页':''}`,M,220,26,'#8b956f');
+        base();text(`${String(index+1).padStart(3,'0')} / ${categories[row.category]||'粉丝寄语'}${continuation?' · 续页':''}`,M,220,26,'#477f9a');
         let nameSize=44;ctx.font=`600 ${nameSize}px ${font}`;
         while(ctx.measureText(name).width>W-2*M&&nameSize>24) {nameSize--;ctx.font=`600 ${nameSize}px ${font}`;}
-        text(name,M,302,nameSize,'#41493f',600);
-        text(scope==='all'?`${statuses[row.status]||row.status} · ${row.visibility==='public'?'允许审核后公开':'非公开'} · ${row.created_at.slice(0,10)}`:row.created_at.slice(0,10),M,355,24,'#8a9083');
+        text(name,M,302,nameSize,'#294f62',600);
+        text(scope==='all'?`${statuses[row.status]||row.status} · ${row.visibility==='public'?'允许审核后公开':'非公开'} · ${new Date(row.created_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})}`:new Date(row.created_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}),M,355,24,'#587887');
+        text(`北京时间${row.region_label?' · 所在地：'+row.region_label+'（自选）':''}`,M,397,24,'#587887');
         page.lines.forEach((line,i)=>text(line,M,TEXT_TOP+i*LINE_HEIGHT,34));
         if(page.photo) {
           const top=TEXT_TOP+page.lines.length*LINE_HEIGHT+60, available=CONTENT_BOTTOM-top;
