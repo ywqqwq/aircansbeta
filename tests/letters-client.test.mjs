@@ -20,9 +20,10 @@ function client(t, settings=optional) {
     return nodes.get(selector);
   };
   const category=node('music');category.dataset.category='music';
+  const artwork=node('artwork');artwork.dataset.category='artwork';
   const root=node('root'); root.querySelector=node;
   root.querySelectorAll=selector => {
-    if(selector==='.letter-category') return [category];
+    if(selector==='.letter-category') return [category,artwork];
     if(selector==='#letterPublic,#letterUseAnonymous') return [node('#letterPublic'),node('#letterUseAnonymous')];
     return [];
   };
@@ -47,7 +48,7 @@ function client(t, settings=optional) {
   runInNewContext(source,context);
   t.after(()=>{for(const id of timers) clearTimeout(id);});
   return {node,window,scripts,rendered,submissions,
-    async enter(){category.onclick();node('#letterContinue').onclick();await flush();},
+    async enter(kind='music'){(kind==='artwork'?artwork:category).onclick();node('#letterContinue').onclick();await flush();},
     async retry(){node('#letterRetryChallenge').onclick();await flush();},
     setConfig(value){currentSettings=value;},
     loadScript(){window.turnstile=turnstile;window.airLettersTurnstileReady();},
@@ -116,4 +117,17 @@ test('client accepts 1000 characters and chosen region, rejects 1001 characters'
   assert.equal(c.node('#letterCount').textContent,'1000/1000 字');
   await c.node('#letterForm').onsubmit({preventDefault(){}});
   assert.equal(c.submissions.length,1);assert.equal(c.submissions[0].region,'CN-SH');
+});
+
+
+test('artwork form makes caption optional, hides region and requires an image; text form restores requirements',async t=>{
+  const c=client(t);await c.enter('artwork');
+  assert.equal(c.node('#letterMessage').required,false);assert.equal(c.node('#letterRegionField').hidden,true);assert.equal(c.node('#letterPromptBox').hidden,true);
+  assert.match(c.node('#letterNicknameLabel').innerHTML,/ID/);
+  c.node('#letterNickname').value='artist_id';c.node('#letterMessage').value='';
+  await c.node('#letterForm').onsubmit({preventDefault(){}});
+  assert.equal(c.submissions.length,0);assert.match(c.node('#letterSubmitError').textContent,/上传.*图片/);
+  await c.enter('music');assert.equal(c.node('#letterMessage').required,true);assert.equal(c.node('#letterRegionField').hidden,false);assert.equal(c.node('#letterPromptBox').hidden,false);
+  await c.node('#letterForm').onsubmit({preventDefault(){}});
+  assert.match(c.node('#letterSubmitError').textContent,/寄语请填写/);
 });

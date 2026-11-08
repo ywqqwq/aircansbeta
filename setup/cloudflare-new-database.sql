@@ -61,6 +61,7 @@ CREATE TABLE rate_limits (
 );
 
 ALTER TABLE letters ADD COLUMN region TEXT NOT NULL DEFAULT '';
+ALTER TABLE letters ADD COLUMN submission_type TEXT NOT NULL DEFAULT 'letter' CHECK(submission_type IN ('letter','artwork'));
 CREATE INDEX letters_public_date ON letters(status,visibility,created_at DESC,id DESC);
 CREATE TABLE d1_migrations (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

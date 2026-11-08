@@ -4,10 +4,10 @@
   if (!root) return;
   const categories = [
     { id: 'music', title: '同频共振的音乐', description: '聊聊喜欢的作品、歌声，以及与音乐共鸣的故事' },
-    { id: 'moments', title: '值得纪念的时刻', description: '从初次相遇到难忘舞台，写下你想珍藏的瞬间' },
+    { id: 'moments', title: '满怀期待的相遇', description: '从初次相遇到巡演现场，收藏每次见面，也期待下一次相逢' },
     { id: 'wishes', title: '关于你', description: '想对你说的心里话与温柔祝福' },
-    { id: 'tour', title: '巡演过程中想说的话', description: '聊聊巡演现场的感受，或想在旅途中对他说的话' },
-    { id: 'free', title: '自由发言', description: '不限定话题，写下此刻想说的话' }
+    { id: 'free', title: '系一只心愿气球', description: '把愿望、近况和此刻想说的话，轻轻系在一只气球上' },
+    { id: 'artwork', title: '手写信与手绘', description: '上传一封亲笔写下的信，或一幅为他画的画', artwork: true }
   ];
   const $ = selector => root.querySelector(selector);
   const escape = value => String(value).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -19,10 +19,10 @@
   let requestKey = crypto.randomUUID(), nextOffset = null, wallGeneration = 0, initialized = false, widget = null, token = '';
   const prompts = {
     music: ['最喜欢 AIR 的哪首歌 / 哪几首歌？哪段旋律或歌词让你产生共鸣？', '他的音乐曾陪你度过怎样的时光，带给你哪些感受？', '希望他尝试哪些风格的音乐？'],
-    moments: ['第一次看见或听见 AIR，是在什么时候？', '哪一次舞台、哪一个瞬间，让你至今难忘？', '有没有一段与他有关的经历，是你想记录和珍藏的？'],
+    moments: ['第一次见到 AIR，或走进他的现场，是在哪座城市、什么时候？', '哪一场巡演、哪首歌或哪段互动，让你至今难忘？', '下一次相遇，你最期待什么？有什么话想在见面时告诉他？'],
     wishes: ['对 AIR 的初印象和现印象？', '如果用一种颜色 / 一种动物 / 一个词来形容 AIR，会是什么？为什么？', '有什么祝福，想亲口对他说？'],
-    free: ['不必围绕特定话题，也不用想好一个开头。', '可以分享近况、感受，或一直想对他说的一句话。'],
-    tour: ['想记录的是哪一座城市、哪一场演出？', '现场的哪首歌、哪段互动，让你最难忘？', '散场之后，最想对 AIR 说些什么？']
+    free: ['不必围绕特定话题，也不用想好一个开头。', '如果能系一只心愿气球，你想把什么愿望或祝福送给 AIR？', '也可以分享近况、感受，或一直想对他说的一句话。'],
+    artwork: []
   };
   root.innerHTML = `
     <div class="letters-shell">
@@ -33,18 +33,18 @@
       </div>
       <section class="letter-wall" id="letterWall"><div class="letter-wall-heading"><div><span class="letter-kicker">LETTERS TOGETHER</span><h2>大家的寄语</h2><p>这里收录愿意公开、并已审核通过的寄语。</p></div><button class="letter-link" id="letterRefresh">刷新 ↻</button></div><div class="letter-grid" id="letterGrid"></div><p class="letter-empty" id="letterEmpty" role="status"></p><p class="letter-error" id="letterWallError" role="alert"></p><button class="letter-secondary" id="letterMore" hidden>再读一些 ↓</button></section>
     </div>
-    <div class="letter-flow-card" data-letter-step="category" hidden><div class="letter-step-heading"><span class="letter-kicker">第一步 · 选择章节</span><h2 tabindex="-1">想把心意写在哪个章节？</h2><p>每次选择一个章节并提交一封寄语。提交成功后，可以返回这里继续选择其他章节。</p></div><div class="letter-category-list">${categories.map((c,i) => `<button class="letter-category" data-category="${c.id}" aria-pressed="false"><span class="number">0${i+1}</span><span><strong>${c.title}</strong><small>${c.description}</small></span><span class="check">选择此章节</span></button>`).join('')}</div><div class="letter-step-actions"><button class="letter-link" data-step="welcome">← 返回封面</button><button class="letter-primary" id="letterContinue" disabled>继续填写　 ↗</button></div></div>
-    <div class="letter-flow-card" data-letter-step="write" hidden><div class="letter-step-heading"><span class="letter-kicker">第二步 · 写下寄语</span><h2 tabindex="-1">把心里的话告诉他</h2><p id="letterCategoryLabel"></p></div><form class="letter-form" id="letterForm"><fieldset id="letterFields">
-      <div class="letter-field" id="letterNicknameField"><label for="letterNickname">昵称 <b>*</b></label><input id="letterNickname" type="text" autocomplete="nickname" required maxlength="60" placeholder="填写你的昵称" aria-describedby="letterNicknameHelp"><div class="letter-help" id="letterNicknameHelp">最多 30 字，可以使用网名。选择匿名展示时，昵称仅管理员可见。</div></div>
-      <div class="letter-field"><label for="letterRegion">所在地 <span class="letter-help">选填</span></label><select id="letterRegion" aria-describedby="letterRegionHelp"><option value="">不填写所在地</option></select><p class="letter-help" id="letterRegionHelp">由你自行选择，不是 IP 定位；寄语公开时会一起展示。投稿时间由系统自动记录。</p></div>
-      <div class="letter-field"><label for="letterMessage">粉丝寄语 <b>*</b></label><div class="letter-prompts"><strong>还不知道从何说起？</strong><p>这些提示词也许能给你一些灵感，挑喜欢的话题写就好。</p><ul id="letterPrompts"></ul></div><textarea id="letterMessage" required placeholder="把想对他说的话写在这里……" aria-describedby="letterCount"></textarea><span class="letter-count" id="letterCount" aria-live="polite">0/1000 字</span></div>
-      <div class="letter-field"><label for="letterPhoto">照片 / 手写签名 <span class="letter-help">可选 · 1 张</span></label><div class="letter-upload"><div class="letter-upload-row"><span class="letter-upload-icon" aria-hidden="true">↥</span><div class="letter-upload-copy"><strong>添加照片或签名图片</strong><small>支持 JPG / PNG / WebP，自动压缩至 1 MB 以内</small></div><button class="letter-pick" id="letterPickPhoto" type="button">选择图片</button><input id="letterPhoto" type="file" accept="image/jpeg,image/png,image/webp" hidden></div><img id="letterPhotoPreview" alt="已选择的图片" hidden><button class="letter-link" id="letterRemovePhoto" type="button" hidden>移除图片</button><p id="letterPhotoStatus" role="status"></p></div></div>
-      <div class="letter-sharing" aria-label="公开与署名设置"><label class="letter-toggle"><input id="letterPublic" type="checkbox" aria-describedby="letterVisibilityHelp"><span>将留言公开到平台</span></label><p class="letter-help" id="letterVisibilityHelp">不勾选则仅管理员可见，审核通过后也不公开。</p><div id="letterAnonymousChoice" hidden><label class="letter-toggle"><input id="letterUseAnonymous" type="checkbox"><span>匿名展示为「热气球」</span></label></div>
-      <p class="letter-help" id="letterAnonymousHint" hidden>公开时署名为「热气球」，填写的昵称仅管理员可见。</p>
+    <div class="letter-flow-card" data-letter-step="category" hidden><div class="letter-step-heading"><span class="letter-kicker">第一步 · 选择章节</span><h2 tabindex="-1">想把心意写在哪个章节？</h2><p>每次选择一个章节并提交一封寄语。提交成功后，可以返回这里继续选择其他章节。</p></div><div class="letter-category-list">${categories.filter(c=>!c.artwork).map((c,i) => `<button class="letter-category" data-category="${c.id}" aria-pressed="false"><span class="number">0${i+1}</span><span><strong>${c.title}</strong><small>${c.description}</small></span><span class="check">选择此章节</span></button>`).join('')}</div><section class="letter-artwork-section" aria-label="手写信与手绘"><p class="letter-kicker">另一种表达心意的方式</p><button class="letter-category letter-artwork-choice" data-category="artwork" aria-pressed="false"><span class="number" aria-hidden="true">✎</span><span><strong>手写信与手绘</strong><small>上传一封亲笔写下的信，或一幅为他画的画</small></span><span class="check">选择此章节</span></button></section><div class="letter-step-actions"><button class="letter-link" data-step="welcome">← 返回封面</button><button class="letter-primary" id="letterContinue" disabled>继续填写　 ↗</button></div></div>
+    <div class="letter-flow-card" data-letter-step="write" hidden><div class="letter-step-heading"><span class="letter-kicker" id="letterWriteKicker">第二步 · 写下寄语</span><h2 tabindex="-1" id="letterWriteTitle">把心里的话告诉他</h2><p id="letterCategoryLabel"></p></div><form class="letter-form" id="letterForm"><fieldset id="letterFields">
+      <div class="letter-field" id="letterNicknameField"><label id="letterNicknameLabel" for="letterNickname">昵称 <b>*</b></label><input id="letterNickname" type="text" autocomplete="nickname" required maxlength="60" placeholder="填写你的昵称" aria-describedby="letterNicknameHelp"><div class="letter-help" id="letterNicknameHelp">最多 30 字，可以使用网名。选择匿名展示时，昵称仅管理员可见。</div></div>
+      <div class="letter-field" id="letterRegionField"><label for="letterRegion">所在地 <span class="letter-help">选填</span></label><select id="letterRegion" aria-describedby="letterRegionHelp"><option value="">不填写所在地</option></select><p class="letter-help" id="letterRegionHelp">由你自行选择，不是 IP 定位；寄语公开时会一起展示。投稿时间由系统自动记录。</p></div>
+      <div class="letter-field"><label id="letterMessageLabel" for="letterMessage">粉丝寄语 <b>*</b></label><div class="letter-prompts" id="letterPromptBox"><strong>还不知道从何说起？</strong><p>这些提示词也许能给你一些灵感，挑喜欢的话题写就好。</p><ul id="letterPrompts"></ul></div><textarea id="letterMessage" required placeholder="把想对他说的话写在这里……" aria-describedby="letterCount"></textarea><span class="letter-count" id="letterCount" aria-live="polite">0/1000 字</span></div>
+      <div class="letter-field"><label id="letterPhotoLabel" for="letterPhoto">照片 / 手写签名 <span class="letter-help">可选 · 1 张</span></label><div class="letter-upload"><div class="letter-upload-row"><span class="letter-upload-icon" aria-hidden="true">↥</span><div class="letter-upload-copy"><strong id="letterPhotoTitle">添加照片或签名图片</strong><small>支持 JPG / PNG / WebP，自动压缩至 1 MB 以内</small></div><button class="letter-pick" id="letterPickPhoto" type="button">选择图片</button><input id="letterPhoto" type="file" accept="image/jpeg,image/png,image/webp" hidden></div><img id="letterPhotoPreview" alt="已选择的图片" hidden><button class="letter-link" id="letterRemovePhoto" type="button" hidden>移除图片</button><p id="letterPhotoStatus" role="status"></p></div></div>
+      <div class="letter-sharing" aria-label="公开与署名设置"><label class="letter-toggle"><input id="letterPublic" type="checkbox" aria-describedby="letterVisibilityHelp"><span id="letterPublicLabel">将留言公开到平台</span></label><p class="letter-help" id="letterVisibilityHelp">不勾选则仅管理员可见，审核通过后也不公开。</p><div id="letterAnonymousChoice" hidden><label class="letter-toggle"><input id="letterUseAnonymous" type="checkbox"><span>匿名展示为「热气球」</span></label></div>
+      <p class="letter-help" id="letterAnonymousHint" hidden>公开时署名为「热气球」，填写的昵称或 ID 仅管理员可见。</p>
       </div>
       <div class="letter-honeypot" aria-hidden="true"><label>Website<input id="letterWebsite" type="text" tabindex="-1" autocomplete="off"></label></div>
       </fieldset><div id="letterChallenge"></div><p class="letter-error" id="letterSubmitError" role="alert"></p><button class="letter-link" id="letterRetryChallenge" type="button" hidden>重新加载投稿服务 ↻</button><button type="submit" class="letter-primary" id="letterSubmit" disabled>提交寄语　 ↗</button><p class="letter-help">提交后由管理员审核，并遵循你选择的公开方式。请在提交前确认内容。</p></form><div class="letter-step-actions"><button class="letter-link" id="letterBackCategory" data-step="category">← 重新选择章节</button></div></div>
-    <div data-letter-step="success" hidden><div class="letter-success"><h2 tabindex="-1">寄语提交成功</h2><p>你的心意已收下，正在等待管理员审核。</p><div class="letter-success-actions"><button class="letter-primary" id="letterOpenReceipt">查看我的信笺</button><button class="letter-secondary" id="letterReturnWall">返回寄语墙</button></div></div></div>
+    <div data-letter-step="success" hidden><div class="letter-success"><h2 tabindex="-1" id="letterSuccessHeading">寄语提交成功</h2><p>你的心意已收下，正在等待管理员审核。</p><div class="letter-success-actions"><button class="letter-primary" id="letterOpenReceipt">查看我的信笺</button><button class="letter-secondary" id="letterReturnWall">返回寄语墙</button></div></div></div>
     <div class="letter-note" id="letterLocal" hidden>本地预览 · 投稿和审核仅保存在这台电脑，尚未发布到线上。</div>
     </div><dialog class="letter-lightbox" id="letterLightbox" aria-label="寄语照片"><button aria-label="关闭照片">×</button><img alt="寄语附图"></dialog>
     <dialog class="letter-detail" id="letterDetail" aria-labelledby="letterDetailTitle"><button class="letter-dialog-close" id="letterDetailClose" aria-label="关闭寄语详情">×</button><h2 id="letterDetailTitle"></h2><div id="letterDetailMeta" class="letter-meta"></div><p id="letterDetailMessage"></p><img id="letterDetailPhoto" alt="这封寄语的照片" hidden></dialog>
@@ -82,10 +82,29 @@
     $(`[data-letter-step="${value}"] h2`)?.focus({ preventScroll: true });
     if (value === 'welcome') loadWall(true);
     if (value === 'write') {
+      updateFormKind();
       $('#letterCategoryLabel').textContent = `收录章节：${title(category)}`;
       $('#letterPrompts').innerHTML = prompts[category].map(text => `<li>${escape(text)}</li>`).join('');
       updateCount(); setupChallenge();
     }
+  }
+  const isArtwork = () => category === 'artwork';
+  function updateFormKind() {
+    const art=isArtwork();
+    $('#letterWriteKicker').textContent=art?'第二步 · 上传作品':'第二步 · 写下寄语';
+    $('#letterWriteTitle').textContent=art?'把手写的心意交给他':'把心里的话告诉他';
+    $('#letterNicknameLabel').innerHTML=art?'你的 ID <b>*</b>':'昵称 <b>*</b>';
+    $('#letterNickname').placeholder=art?'填写你的 ID / 网名':'填写你的昵称';
+    $('#letterNicknameHelp').textContent=art?'最多 30 字，可以填写社交平台 ID 或网名。匿名展示时，ID 仅管理员可见。':'最多 30 字，可以使用网名。选择匿名展示时，昵称仅管理员可见。';
+    $('#letterRegionField').hidden=art;$('#letterRegion').disabled=art;
+    $('#letterMessageLabel').innerHTML=art?'附言 <span class="letter-help">选填</span>':'粉丝寄语 <b>*</b>';
+    $('#letterMessage').required=!art;$('#letterMessage').placeholder=art?'可以介绍这封信或这幅画，也可以留空……':'把想对他说的话写在这里……';
+    $('#letterPromptBox').hidden=art;
+    $('#letterPhotoLabel').innerHTML=art?'作品图片 <b>*</b> <span class="letter-help">1 张</span>':'照片 / 手写签名 <span class="letter-help">可选 · 1 张</span>';
+    $('#letterPhotoTitle').textContent=art?'上传清晰、完整的手写信或手绘':'添加照片或签名图片';
+    $('#letterPublicLabel').textContent=art?'将作品公开到平台':'将留言公开到平台';
+    $('#letterSubmit').textContent=art?'提交作品　 ↗':'提交寄语　 ↗';
+    updatePreferences();
   }
   function updateCount() {
     const count = Array.from($('#letterMessage').value.trim()).length;
@@ -104,7 +123,7 @@
     $('#letterUseAnonymous').disabled = isPrivate;
     const anonymous = nameMode() === 'anonymous';
     $('#letterAnonymousHint').hidden = !anonymous;
-    $('#letterVisibilityHelp').textContent = isPrivate ? '不勾选则仅管理员可见，审核通过后也不公开。' : '审核通过后，留言和图片会展示在平台上。你也可以选择匿名。';
+    $('#letterVisibilityHelp').textContent = isPrivate ? '不勾选则仅管理员可见，审核通过后也不公开。' : (isArtwork()?'审核通过后，作品图片和附言会展示在平台上。你也可以选择匿名。':'审核通过后，留言和图片会展示在平台上。你也可以选择匿名。');
   }
   function updateRegions(settings) {
     const select=$('#letterRegion'), selected=select.value;
@@ -118,10 +137,11 @@
   $('#letterRegion').onchange=changed;
   function validate() {
     const count = Array.from($('#letterMessage').value.trim()).length, name = Array.from($('#letterNickname').value.trim()).length;
-    if (!name || name > 30) throw Error('昵称请填写 1～30 字。');
-    if (!count || count > 1000) throw Error('寄语请填写 1～1000 字。');
+    if (!name || name > 30) throw Error(isArtwork()?'ID 请填写 1～30 字。':'昵称请填写 1～30 字。');
+    if ((!isArtwork() && !count) || count > 1000) throw Error(isArtwork()?'附言最多填写 1000 字。':'寄语请填写 1～1000 字。');
     if (!category) throw Error('请先选择章节。');
     if (imageBusy) throw Error('照片正在处理，请稍等。');
+    if (isArtwork() && !photo) throw Error('请上传一张手写信或手绘图片。');
   }
   $('#letterWriteAgain').onclick = () => { $('#letterSuccessDialog').close(); setStep('category'); };
   $('#letterPickPhoto').onclick = () => $('#letterPhoto').click();
@@ -230,16 +250,17 @@
       if (needsChallenge() && !token) throw Error('请先完成人机验证。');
       submitting = true; refreshSubmit(); $('#letterFields').disabled = true; $('#letterBackCategory').disabled = true; $('#letterSubmit').textContent = '正在寄出…';
       const body = new FormData();
-      for (const [key,value] of Object.entries({ nickname: $('#letterNickname').value.trim(), nameMode: nameMode(), region: $('#letterRegion').value, visibility: visibility(), message: $('#letterMessage').value.trim(), category, requestKey, turnstile:token, website:$('#letterWebsite').value })) body.append(key,value);
+      for (const [key,value] of Object.entries({ nickname: $('#letterNickname').value.trim(), nameMode: nameMode(), region: isArtwork() ? '' : $('#letterRegion').value, visibility: visibility(), message: $('#letterMessage').value.trim(), category, requestKey, turnstile:token, website:$('#letterWebsite').value })) body.append(key,value);
       if (photo) body.append('image',photo,'photo.jpg');
       const result = await api('/api/letters', { method:'POST',body,signal:AbortSignal.timeout(45000) });
-      $('#letterSuccessText').textContent = visibility() === 'private' ? '你的寄语已收下，仅管理员可以查看。即使审核通过，也不会出现在公开寄语墙。' : '你的寄语已提交，正在等待管理员审核。审核通过后，会按你选择的署名出现在“大家的寄语”中。';
-      createReceipt({ id: result.id, nickname: nameMode() === 'anonymous' ? '热气球' : $('#letterNickname').value.trim(), message: $('#letterMessage').value.trim(), category: title(category), created_at: result.created_at, region: (config.regions || []).find(row=>row.value===$('#letterRegion').value)?.label || '' });
+      $('#letterSuccessHeading').textContent=$('#letterSuccessTitle').textContent=isArtwork()?'作品提交成功':'寄语提交成功';
+      $('#letterSuccessText').textContent = visibility() === 'private' ? `你的${isArtwork()?'作品':'寄语'}已收下，仅管理员可以查看。即使审核通过，也不会出现在公开寄语墙。` : `你的${isArtwork()?'作品':'寄语'}已提交，正在等待管理员审核。审核通过后，会按你选择的署名出现在“大家的寄语”中。`;
+      createReceipt({ id: result.id, nickname: nameMode() === 'anonymous' ? '热气球' : $('#letterNickname').value.trim(), message: $('#letterMessage').value.trim(), category: title(category), created_at: result.created_at, region: isArtwork() ? '' : (config.regions || []).find(row=>row.value===$('#letterRegion').value)?.label || '' });
       setStep('success');
       if (location.hash.split('/')[0] === '#messages') openReceipt();
       $('#letterForm').reset(); updatePreferences(); clearPhoto(); requestKey = crypto.randomUUID();
     } catch(e) { $('#letterSubmitError').textContent = e.name === 'TimeoutError' ? '网络超时，可再次点击提交；相同内容不会重复保存。' : e.message; if (widget !== null) { token = ''; window.turnstile.reset(widget); } }
-    finally { submitting = false; refreshSubmit(); $('#letterFields').disabled = false; $('#letterBackCategory').disabled = false; $('#letterSubmit').textContent = '提交寄语　 ↗'; }
+    finally { submitting = false; refreshSubmit(); $('#letterFields').disabled = false; $('#letterBackCategory').disabled = false; $('#letterSubmit').textContent = isArtwork() ? '提交作品　 ↗' : '提交寄语　 ↗'; }
   };
   function returnToWall() {
     if ($('#letterSuccessDialog').open) $('#letterSuccessDialog').close();
@@ -315,7 +336,7 @@
       for (const row of data.letters) {
         const article = document.createElement('article'); article.className = 'letter-card';
         wallRecords.set(row.id,row);
-        article.innerHTML = `<p class="letter-excerpt">${escape(row.message)}</p>${row.imageUrl ? `<button class="letter-photo-button" data-photo="${escape(row.imageUrl)}" aria-label="放大 ${escape(row.nickname)} 的照片"><img src="${escape(row.imageUrl)}" alt="${escape(row.nickname)} 的照片" loading="lazy"></button>` : ''}<footer><span>From. ${escape(row.nickname)}</span><span class="letter-meta"><time datetime="${escape(row.created_at)}">${formatDate(row.created_at)}（北京时间）</time>${row.region_label?`<span>所在地：${escape(row.region_label)} · 自选</span>`:''}</span></footer><button class="letter-link letter-read" data-letter="${escape(row.id)}">阅读完整寄语 ↗</button>`;
+        article.innerHTML = `<p class="letter-card-chapter">${escape(title(row.category))}</p>${row.message?`<p class="letter-excerpt">${escape(row.message)}</p>`:""}${row.imageUrl ? `<button class="letter-photo-button" data-photo="${escape(row.imageUrl)}" aria-label="放大 ${escape(row.nickname)} 的照片"><img src="${escape(row.imageUrl)}" alt="${escape(row.nickname)} 的照片" loading="lazy"></button>` : ''}<footer><span>From. ${escape(row.nickname)}</span><span class="letter-meta"><time datetime="${escape(row.created_at)}">${formatDate(row.created_at)}（北京时间）</time>${row.region_label?`<span>所在地：${escape(row.region_label)} · 自选</span>`:''}</span></footer><button class="letter-link letter-read" data-letter="${escape(row.id)}">${row.category==='artwork'?'查看完整作品':'阅读完整寄语'} ↗</button>`;
         $('#letterGrid').append(article);
       }
       $('#letterEmpty').textContent = data.total ? '' : '还没有公开寄语。你可以先写下自己的心意。';
@@ -327,7 +348,7 @@
   $('#letterDetailClose').onclick=()=>$('#letterDetail').close();
   $('#letterGrid').onclick = event => {
     const detail=event.target.closest('[data-letter]');
-    if(detail){const row=wallRecords.get(detail.dataset.letter);if(!row)return;$('#letterDetailTitle').textContent=`来自 ${row.nickname} 的寄语`;$('#letterDetailMeta').textContent=`${formatDate(row.created_at)}（北京时间）${row.region_label?' · 所在地：'+row.region_label+'（自选）':''}`;$('#letterDetailMessage').textContent=row.message;const img=$('#letterDetailPhoto');img.hidden=!row.imageUrl;if(row.imageUrl)img.src=row.imageUrl;else img.removeAttribute('src');$('#letterDetail').showModal();return;}
+    if(detail){const row=wallRecords.get(detail.dataset.letter);if(!row)return;$('#letterDetailTitle').textContent=`来自 ${row.nickname} 的${row.category==='artwork'?'作品':'寄语'}`;$('#letterDetailMeta').textContent=`${formatDate(row.created_at)}（北京时间）${row.region_label?' · 所在地：'+row.region_label+'（自选）':''}`;$('#letterDetailMessage').textContent=row.message;$('#letterDetailMessage').hidden=!row.message;const img=$('#letterDetailPhoto');img.hidden=!row.imageUrl;if(row.imageUrl)img.src=row.imageUrl;else img.removeAttribute('src');$('#letterDetail').showModal();return;}
     const button = event.target.closest('[data-photo]'); if (!button) return; $('#letterLightbox img').src = button.dataset.photo; $('#letterLightbox').showModal(); };
   $('#letterLightbox button').onclick = () => $('#letterLightbox').close();
   $('#letterLightbox').onclick = event => { if (event.target === $('#letterLightbox')) $('#letterLightbox').close(); };

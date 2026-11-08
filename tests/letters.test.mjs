@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createD1 } from '../scripts/local-storage.mjs';
 import { handleRequest } from '../server/letters.mjs';
-import { ensureRegionColumn } from '../server/schema.mjs';
+import { ensureLetterSchema } from '../server/schema.mjs';
 import { verifyAccess } from '../server/auth.mjs';
 import { isPublicPath } from '../scripts/public-files.mjs';
 
@@ -190,7 +190,7 @@ test('new free/tour chapters support submission, moderation and public filtering
     assert.equal((await body(await handleRequest(get(`/api/letters?category=${category}`),env))).total,0);
     await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',version:1}),env,owner));
     const result=await body(await handleRequest(get(`/api/letters?category=${category}`),env));
-    assert.equal(result.total,1); assert.equal(result.letters[0].category,category);
+    assert.equal(result.total,1); assert.equal(result.letters[0].category,category==='tour'?'moments':category);
   }
 });
 test('category migration preserves previous letters, photos, audit history and triggers',async t => {
@@ -225,7 +225,7 @@ test('nicknames are required and visible to moderators, but anonymous public out
   const {id}=await body(await handleRequest(post({nameMode:'anonymous',nickname:'仅管理员看到的名字',anonymousDescriptor:'忽略描述'},null,key),env,owner),201);
   const stored=await env.DB.prepare('SELECT * FROM letters WHERE id=?').bind(id).first();
   assert.equal(stored.nickname,'仅管理员看到的名字'); assert.equal(stored.name_mode,'anonymous');
-  assert.equal(stored.anonymous_descriptor,''); assert.equal(stored.consent_version,'2026-11-08-submit-v5');
+  assert.equal(stored.anonymous_descriptor,''); assert.equal(stored.consent_version,'2026-11-08-submit-v6');
   const pending=await body(await handleRequest(get('/api/admin/letters'),env,owner));
   assert.equal(pending.letters[0].nickname,'仅管理员看到的名字');
   await body(await handleRequest(post({nameMode:'anonymous',nickname:'不同昵称'},null,key),env,owner),409);
@@ -257,7 +257,7 @@ test('dashboard bootstrap matches migrated columns and supports private anonymou
   const sql=await readFile(new URL('../setup/cloudflare-new-database.sql',import.meta.url),'utf8');
   const fresh=createD1(':memory:',sql);t.after(()=>fresh.close());
   const {env}=fixture(t);
-  await ensureRegionColumn(env.DB);
+  await ensureLetterSchema(env.DB);
   for(const table of ['letters','audit_log','reviewers','reviewer_audit','rate_limits']) {
     const shape=async db => (await db.prepare(`PRAGMA table_info(${table})`).all()).results.map(({name,type,notnull,dflt_value,pk})=>({name,type,notnull,dflt_value,pk}));
     assert.deepEqual(await shape(fresh),await shape(env.DB));
@@ -306,11 +306,57 @@ test('additive region upgrade retains legacy data and handles concurrent initial
   const {env}=fixture(t);
   await env.DB.prepare('INSERT INTO letters(id,request_key,fingerprint,nickname,message,category,image_key,created_at) VALUES (?,?,?,?,?,?,?,?)').bind('legacy-region','legacy-region','f','旧昵称','旧寄语','music','letters/old-photo','2026-11-07T00:00:00Z').run();
   const secondBinding={prepare:(...args)=>env.DB.prepare(...args)};
-  await Promise.all([ensureRegionColumn(env.DB),ensureRegionColumn(env.DB),ensureRegionColumn(secondBinding)]);
-  await ensureRegionColumn(env.DB);
+  await Promise.all([ensureLetterSchema(env.DB),ensureLetterSchema(env.DB),ensureLetterSchema(secondBinding)]);
+  await ensureLetterSchema(env.DB);
   const row=await env.DB.prepare("SELECT * FROM letters WHERE id='legacy-region'").first();
   assert.equal(row.message,'旧寄语');assert.equal(row.image_key,'letters/old-photo');assert.equal(row.region,'');assert.equal(row.created_at,'2026-11-07T00:00:00Z');
   const config=await body(await handleRequest(get('/api/config'),env,owner));
   assert.equal(config.maxMessageLength,1000);assert.ok(config.regions.some(r=>r.value==='CN-BJ'));assert.ok(config.regions.some(r=>r.value==='JP'));
   assert.equal(new Set(config.regions.map(r=>r.value)).size,config.regions.length);
+});
+
+
+test('artwork requires ID and one valid image, permits empty caption, and remains private after approval',async t=>{
+  const {env,images}=fixture(t),fields={category:'artwork',message:'',nickname:'artist_id',visibility:'private',region:'CN-SH'};
+  await body(await handleRequest(post(fields,null),env,owner),400);
+  await body(await handleRequest(post({...fields,nickname:''}),env,owner),400);
+  await body(await handleRequest(post({...fields,message:'字'.repeat(1001)}),env,owner),400);
+  await body(await handleRequest(post(fields,new TextEncoder().encode('invalid-image')),env,owner),400);
+  const receipt=await body(await handleRequest(post(fields),env,owner),201);
+  assert.equal(images.size,1);
+  const pending=(await body(await handleRequest(get('/api/admin/letters?category=artwork'),env,owner))).letters[0];
+  assert.equal(pending.category,'artwork');assert.equal(pending.submission_type,'artwork');assert.equal(pending.message,'');assert.equal(pending.nickname,'artist_id');assert.equal(pending.region,'');
+  await body(await handleRequest(mutation(`/api/admin/letters/${receipt.id}`,{status:'approved',version:1}),env,owner));
+  assert.equal((await body(await handleRequest(get('/api/letters?category=artwork'),env))).total,0);
+  assert.equal((await handleRequest(get(`/api/images/${receipt.id}`),env)).status,404);
+  assert.equal((await handleRequest(get(`/api/admin/images/${receipt.id}`),env,owner)).status,200);
+  const exported=(await body(await handleRequest(get('/api/admin/export'),env,owner))).letters[0];
+  assert.equal(exported.category,'artwork');assert.equal(exported.image_key,`letters/${receipt.id}`);assert.equal(exported.message,'');
+});
+
+test('public artwork obeys anonymous moderation and cannot appear in the free-text chapter',async t=>{
+  const {env}=fixture(t),key=crypto.randomUUID(),fields={category:'artwork',message:'送给你的画',nameMode:'anonymous',nickname:'后台专用ID'};
+  const {id}=await body(await handleRequest(post(fields,png,key),env,owner),201);
+  assert.equal((await body(await handleRequest(post(fields,png,key),env,owner))).id,id);
+  assert.equal((await body(await handleRequest(get('/api/letters?category=artwork'),env))).total,0);
+  await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',version:1}),env,owner));
+  const result=await body(await handleRequest(get('/api/letters?category=artwork'),env));
+  assert.equal(result.total,1);assert.equal(result.letters[0].nickname,'热气球');assert.equal(result.letters[0].message,'送给你的画');assert.equal(result.letters[0].category,'artwork');
+  assert.equal((await body(await handleRequest(get('/api/letters?category=free'),env))).total,0);
+  assert.equal((await handleRequest(get(`/api/images/${id}`),env)).status,200);
+  await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'hidden',version:2}),env,owner));
+  assert.equal((await handleRequest(get(`/api/images/${id}`),env)).status,404);
+});
+
+test('legacy moments and tour merge in display/filtering while retaining original stored records',async t=>{
+  const {env}=fixture(t);
+  for(const category of ['moments','tour','free']){
+    const {id}=await body(await handleRequest(post({category},null),env,owner),201);
+    await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',version:1}),env,owner));
+  }
+  const merged=await body(await handleRequest(get('/api/letters?category=moments'),env));
+  assert.equal(merged.total,2);assert.ok(merged.letters.every(row=>row.category==='moments'));
+  assert.equal((await env.DB.prepare("SELECT count(*) n FROM letters WHERE category='tour'").first()).n,1);
+  assert.equal((await env.DB.prepare('SELECT count(*) n FROM audit_log').first()).n,3);
+  assert.equal((await body(await handleRequest(get('/api/letters?category=free'),env))).total,1);
 });

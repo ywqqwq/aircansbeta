@@ -1,5 +1,5 @@
-import {PAGE_WIDTH as W,PAGE_HEIGHT as H,MARGIN as M,TEXT_TOP,LINE_HEIGHT,CONTENT_BOTTOM,PDF_SCOPES,selectPdfLetters,wrapText,layoutLetter,ImagePdf} from './pdf-core.js?v=20261108-1';
-const categories={music:'同频共振的音乐',moments:'值得纪念的时刻',wishes:'关于你',tour:'巡演过程中想说的话',free:'自由发言'};
+import {PAGE_WIDTH as W,PAGE_HEIGHT as H,MARGIN as M,TEXT_TOP,LINE_HEIGHT,CONTENT_BOTTOM,PDF_SCOPES,selectPdfLetters,wrapText,layoutLetter,ImagePdf} from './pdf-core.js?v=20261108-2';
+const categories={music:'同频共振的音乐',moments:'满怀期待的相遇',wishes:'关于你',tour:'满怀期待的相遇',free:'系一只心愿气球',artwork:'手写信与手绘'};
 const statuses={pending:'待审核',approved:'已通过',rejected:'已拒绝',hidden:'已下架'};
 const font='"PingFang SC","Microsoft YaHei",system-ui,sans-serif';
 async function decodePhoto(blob,signal) {

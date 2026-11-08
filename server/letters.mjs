@@ -1,8 +1,8 @@
 import { verifyAccess } from './auth.mjs';
 import { regions, validRegion, regionLabel } from './regions.mjs';
-import { ensureRegionColumn } from './schema.mjs';
+import { ensureLetterSchema } from './schema.mjs';
 
-const CATEGORIES = ['music', 'moments', 'wishes', 'free', 'tour'];
+const CATEGORIES = ['music', 'moments', 'wishes', 'free', 'tour', 'artwork'];
 const STATUSES = ['pending', 'approved', 'rejected', 'hidden'];
 const MAX_IMAGE = 1024 * 1024;
 const MAX_BODY = MAX_IMAGE + 16000;
@@ -84,19 +84,21 @@ async function submit(request, env, local) {
   catch(e) { if(e.status) throw e; throw error(400, '无法读取表单。'); }
   const str = name => typeof form.get(name) === 'string' ? form.get(name).trim() : '';
   const message = str('message').replace(/\r\n?/g, '\n'), category = str('category'), requestKey = str('requestKey');
+  const artwork = category === 'artwork', storageCategory = artwork ? 'free' : category;
   const visibility = str('visibility'), nameMode = str('nameMode');
   if (!['public','private'].includes(visibility)) throw error(400, '请选择是否公开展示寄语。');
   if (!['nickname','anonymous'].includes(nameMode)) throw error(400, '请选择昵称或匿名署名。');
-  const descriptor = '', region = str('region');
+  const descriptor = '', region = artwork ? '' : str('region');
   if (!validRegion(region)) throw error(400, '请从列表中选择所在地，或保持不填写。');
   // Keep the submitted nickname for moderators; mask it only in public responses.
   const nickname = str('nickname');
-  if (!nickname || Array.from(nickname).length > 30) throw error(400, '昵称请填写 1～30 字。');
-  if (!message || Array.from(message).length > 1000) throw error(400, '寄语请填写 1～1000 字。');
+  if (!nickname || Array.from(nickname).length > 30) throw error(400, artwork ? 'ID 请填写 1～30 字。' : '昵称请填写 1～30 字。');
+  if ((!artwork && !message) || Array.from(message).length > 1000) throw error(400, artwork ? '附言最多填写 1000 字。' : '寄语请填写 1～1000 字。');
   if (!CATEGORIES.includes(category)) throw error(400, '请选择寄语章节。');
   if (!UUID.test(requestKey)) throw error(400, '投稿标识无效，请刷新页面后重试。');
   if (str('website')) throw error(400, '提交未通过验证。');
   const images = form.getAll('image');
+  if (artwork && images.length !== 1) throw error(400, '手写信与手绘需要上传一张作品图片。');
   if (images.length > 1) throw error(400, '每条寄语只能添加一张照片。');
   let bytes = null, type = null;
   if (images.length) {
@@ -125,7 +127,7 @@ async function submit(request, env, local) {
   const id = crypto.randomUUID(), key = bytes ? `letters/${id}` : null;
   if (bytes) await env.PHOTOS.put(key, bytes, { httpMetadata: { contentType: type } });
   try {
-    await env.DB.prepare('INSERT INTO letters(id,request_key,fingerprint,nickname,message,category,image_key,image_type,created_at,visibility,name_mode,anonymous_descriptor,consent_version,region) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,requestKey,fingerprint,nickname,message,category,key,type,createdAt,visibility,nameMode,descriptor,'2026-11-08-submit-v5',region).run();
+    await env.DB.prepare('INSERT INTO letters(id,request_key,fingerprint,nickname,message,category,image_key,image_type,created_at,visibility,name_mode,anonymous_descriptor,consent_version,region,submission_type) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,requestKey,fingerprint,nickname,message,storageCategory,key,type,createdAt,visibility,nameMode,descriptor,'2026-11-08-submit-v6',region,artwork ? 'artwork' : 'letter').run();
   } catch(e) {
     // A DB acknowledgement can be lost after commit. Do not remove an image that has an owning row.
     const existing = await env.DB.prepare('SELECT id,fingerprint,created_at FROM letters WHERE request_key = ?').bind(requestKey).first();
@@ -143,21 +145,27 @@ async function list(url, env, isAdmin) {
   if (category && !CATEGORIES.includes(category)) throw error(400, '章节无效。');
   const offset = Number(url.searchParams.get('offset') || 0);
   if (!Number.isInteger(offset) || offset < 0 || offset > 1000) throw error(400, '页码无效。');
-  const where = `status = ?${isAdmin ? '' : " AND visibility = 'public'"}${category ? ' AND category = ?' : ''}`;
-  const args = category ? [status, category] : [status];
-  const fields = 'id,' + (isAdmin ? 'nickname' : "CASE WHEN name_mode = 'anonymous' THEN '热气球' ELSE nickname END AS nickname") + ',message,category,created_at,image_key,region' + (isAdmin ? ',status,reviewed_at,reviewed_by,reason,version,visibility,name_mode,anonymous_descriptor' : '');
+  let where = `status = ?${isAdmin ? '' : " AND visibility = 'public'"}`;
+  const args=[status];
+  if(category==='artwork') where+=" AND submission_type = 'artwork'";
+  else if(category) {
+    where+=" AND submission_type = 'letter'";
+    if(category==='moments')where+=" AND category IN ('moments','tour')";
+    else {where+=' AND category = ?';args.push(category);}
+  }
+  const fields = 'id,' + (isAdmin ? 'nickname' : "CASE WHEN name_mode = 'anonymous' THEN '热气球' ELSE nickname END AS nickname") + ',message,category,created_at,image_key,region,submission_type' + (isAdmin ? ',status,reviewed_at,reviewed_by,reason,version,visibility,name_mode,anonymous_descriptor' : '');
   const { results } = await env.DB.prepare(`SELECT ${fields} FROM letters WHERE ${where} ORDER BY created_at DESC,id DESC LIMIT 12 OFFSET ?`).bind(...args, offset).all();
   const { total } = await env.DB.prepare(`SELECT count(*) AS total FROM letters WHERE ${where}`).bind(...args).first();
-  return json({ letters: results.map(({ image_key, ...row }) => ({ ...row, region_label: regionLabel(row.region), imageUrl: image_key ? `/api/${isAdmin ? 'admin/' : ''}images/${row.id}` : null })), total, nextOffset: offset + results.length < total ? offset + results.length : null });
+  return json({ letters: results.map(({ image_key, ...row }) => ({ ...row, category: row.submission_type === 'artwork' ? 'artwork' : row.category === 'tour' ? 'moments' : row.category, region_label: regionLabel(row.region), imageUrl: image_key ? `/api/${isAdmin ? 'admin/' : ''}images/${row.id}` : null })), total, nextOffset: offset + results.length < total ? offset + results.length : null });
 }
 export async function handleRequest(request, env, local = null) {
   try {
     const url = new URL(request.url), path = url.pathname, method = request.method;
     if (!env.DB || !env.PHOTOS) throw error(503, '寄语服务暂未配置，请稍后再来。');
-    await ensureRegionColumn(env.DB);
+    await ensureLetterSchema(env.DB);
     if (path === '/api/config' && method === 'GET') {
       const challenge = turnstileConfig(env, local);
-      return json({ local: !!local, siteKey: challenge.siteKey, turnstileRequired: challenge.required, available: !!env.RATE_LIMIT_SALT, maxLetters: 1000, maxMessageLength: 1000, regions });
+      return json({ local: !!local, siteKey: challenge.siteKey, turnstileRequired: challenge.required, available: !!env.RATE_LIMIT_SALT, maxLetters: 1000, maxMessageLength: 1000, chapters: ['music','moments','wishes','free','artwork'], regions });
     }
     if (path === '/api/letters' && method === 'GET') return await list(url, env, false);
     if (path === '/api/letters' && method === 'POST') return await submit(request, env, local);
@@ -206,8 +214,8 @@ export async function handleRequest(request, env, local = null) {
     }
     if (path === '/api/admin/export' && method === 'GET') {
       if (actor.role !== 'owner') throw error(403, '仅主管理员可以导出数据。');
-      const rows = await env.DB.prepare('SELECT id,nickname,message,category,status,created_at,reviewed_at,reviewed_by,reason,image_key,visibility,name_mode,anonymous_descriptor,region FROM letters ORDER BY created_at').all();
-      return json({ exportedAt: new Date().toISOString(), letters: rows.results.map(row=>({...row,region_label:regionLabel(row.region)})) });
+      const rows = await env.DB.prepare('SELECT id,nickname,message,category,status,created_at,reviewed_at,reviewed_by,reason,image_key,visibility,name_mode,anonymous_descriptor,region,submission_type FROM letters ORDER BY created_at').all();
+      return json({ exportedAt: new Date().toISOString(), letters: rows.results.map(row=>({...row,category:row.submission_type==='artwork'?'artwork':row.category==='tour'?'moments':row.category,region_label:regionLabel(row.region)})) });
     }
     throw error(404, '接口不存在。');
   } catch(e) {

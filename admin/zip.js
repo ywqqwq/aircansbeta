@@ -32,6 +32,7 @@ export function createZip(entries) {
   return new Blob([...chunks,...directory,end],{type:'application/zip'});
 }
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const chapterTitles={music:'同频共振的音乐',moments:'满怀期待的相遇',tour:'满怀期待的相遇',wishes:'关于你',free:'系一只心愿气球',artwork:'手写信与手绘'};
 const statuses={pending:'待审核',approved:'已通过',rejected:'已拒绝',hidden:'已下架'};
 export async function buildArchive(snapshot, part, {fetchImage, signal, onProgress=()=>{}}) {
   const totalParts=Math.ceil(snapshot.letters.length/BATCH_SIZE);
@@ -49,9 +50,9 @@ export async function buildArchive(snapshot, part, {fetchImage, signal, onProgre
       entries.push({name:photoFile,data:photo.bytes});
     }
     const displayName=row.name_mode==='anonymous' ? '热气球' : row.nickname;
-    const info=`昵称：${row.nickname}\n展示署名：${displayName}\n是否公开：${row.visibility==='public'?'公开（需审核通过）':'不公开'}\n状态：${statuses[row.status] || row.status}\n章节：${row.category}\n提交时间：${row.created_at}\n所在地（自选）：${row.region_label || "未填写"}\n图片：${photoFile || '无'}\n\n${row.message}\n`;
+    const info=`${row.category==='artwork'?'ID':'昵称'}：${row.nickname}\n展示署名：${displayName}\n是否公开：${row.visibility==='public'?'公开（需审核通过）':'不公开'}\n状态：${statuses[row.status] || row.status}\n章节：${chapterTitles[row.category]||row.category}\n提交时间：${row.created_at}\n所在地（自选）：${row.region_label || "未填写"}\n图片：${photoFile || '无'}\n\n${row.message}\n`;
     entries.push({name:`${folder}/letter.txt`,data:info});records.push({...row,photoFile,textFile:`${folder}/letter.txt`});
-    cards.push(`<article><h2>${escapeHTML(row.nickname)}</h2><p class="meta">${escapeHTML(statuses[row.status] || row.status)} · ${row.visibility==='public'?'申请公开':'不公开'} · 展示署名：${escapeHTML(displayName)}</p><p class="meta">${escapeHTML(row.category)} · ${escapeHTML(row.created_at)}${row.region_label?` · 所在地：${escapeHTML(row.region_label)}（自选）`:""}</p><p class="message">${escapeHTML(row.message)}</p>${photoFile?`<img src="${escapeHTML(photoFile)}" alt="对应投稿图片" loading="lazy">`:''}</article>`);
+    cards.push(`<article><h2>${escapeHTML(row.nickname)}</h2><p class="meta">${escapeHTML(statuses[row.status] || row.status)} · ${row.visibility==='public'?'申请公开':'不公开'} · 展示署名：${escapeHTML(displayName)}</p><p class="meta">${escapeHTML(chapterTitles[row.category]||row.category)} · ${escapeHTML(row.created_at)}${row.region_label?` · 所在地：${escapeHTML(row.region_label)}（自选）`:""}</p><p class="message">${escapeHTML(row.message)}</p>${photoFile?`<img src="${escapeHTML(photoFile)}" alt="对应投稿图片" loading="lazy">`:''}</article>`);
     onProgress(index+1,rows.length);
     await new Promise(resolve=>setTimeout(resolve,0));
   }
