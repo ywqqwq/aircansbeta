@@ -9,7 +9,7 @@ function busy(value) {
 }
 async function response(url,signal) {
   const res=await fetch(url,{credentials:'same-origin',cache:'no-store',signal});
-  if (!res.ok) throw new Error('读取失败，请确认主管理员登录仍有效后重试。');
+  if (!res.ok) throw new Error('读取失败，请确认管理员登录仍有效后重试。');
   return res;
 }
 async function downloadPart(part,button) {

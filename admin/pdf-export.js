@@ -21,7 +21,7 @@ function showPage(index) {
 }
 async function read(url,signal,type) {
   const res=await fetch(url,{credentials:'same-origin',cache:'no-store',signal});
-  if(!res.ok)throw new Error('请确认主管理员登录仍有效，然后重试。');
+  if(!res.ok)throw new Error('请确认管理员登录仍有效，然后重试。');
   if(type&&!res.headers.get('content-type')?.includes(type))throw new Error('登录已过期，请重新登录管理后台。');return res;
 }
 start.onclick=async()=>{

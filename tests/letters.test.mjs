@@ -96,17 +96,18 @@ test('two moderators cannot overwrite one another and rejected/hidden rows requi
   assert.equal((await env.DB.prepare('SELECT count(*) n FROM audit_log').first()).n,1);
   await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',published:true,version:1}),env,owner),409);
 });
-test('owner grants/revokes reviewer; reviewers cannot manage membership or export',async t => {
+test('owner grants/revokes reviewer; reviewers can export but cannot manage membership',async t => {
   const {env}=fixture(t),friend={email:'friend@example.com'};
   await body(await handleRequest(get('/api/admin/session'),env,friend),403);
   await body(await handleRequest(mutation('/api/admin/reviewers',{email:friend.email,active:1},'POST'),env,owner));
   assert.equal((await body(await handleRequest(get('/api/admin/session'),env,friend))).role,'reviewer');
-  await body(await handleRequest(get('/api/admin/export'),env,friend),403);
+  await body(await handleRequest(get('/api/admin/export'),env,friend));
   await body(await handleRequest(mutation('/api/admin/reviewers',{email:'other@example.com',active:1},'POST'),env,friend),403);
   const {id}=await body(await handleRequest(post({},null),env,owner),201);
   await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'rejected',version:1}),env,friend));
   await body(await handleRequest(mutation('/api/admin/reviewers',{email:friend.email,active:0},'POST'),env,owner));
   await body(await handleRequest(get('/api/admin/letters'),env,friend),403);
+  await body(await handleRequest(get('/api/admin/export'),env,friend),403);
   assert.equal((await env.DB.prepare('SELECT count(*) n FROM reviewer_audit').first()).n,2);
 });
 test('database caps all submissions at 1000 and cleans the rejected upload',async t => {
@@ -490,4 +491,20 @@ test('conditional images skip R2 transfers only after checking current publicati
  await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',published:false,version:2}),env,owner));
  const hidden=await handleRequest(get(url,{'If-None-Match':tag}),env);assert.equal(hidden.status,404);assert.match(hidden.headers.get('Cache-Control'),/no-store/);
  assert.equal((await handleRequest(get(`/api/admin/images/${id}?scope=public`,{'If-None-Match':full.headers.get('ETag')}),env,owner)).status,409);
+});
+
+
+test('reviewers export every scope and retrieve matching private images without gaining account permissions',async t=>{
+ const {env}=fixture(t),reviewer={email:'reviewer-export@example.com'};
+ await body(await handleRequest(mutation('/api/admin/reviewers',{email:reviewer.email,active:1},'POST'),env,owner));
+ const {id}=await body(await handleRequest(post({visibility:'private'}),env,owner),201);
+ await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',published:false,version:1}),env,reviewer));
+ for(const scope of ['collected','all']){
+  const data=await body(await handleRequest(get(`/api/admin/export?scope=${scope}`),env,reviewer));assert.equal(data.letters[0].id,id);
+  assert.equal((await handleRequest(get(`/api/admin/images/${id}?scope=${scope}`),env,reviewer)).status,200);
+ }
+ const publicData=await body(await handleRequest(get('/api/admin/export?scope=public'),env,reviewer));assert.equal(publicData.letters.length,0);
+ await body(await handleRequest(get('/api/admin/accounts'),env,reviewer),403);
+ await body(await handleRequest(get('/api/admin/reviewers'),env,reviewer),403);
+ assert.equal((await handleRequest(get('/api/admin/export'),env)).ok,false);
 });

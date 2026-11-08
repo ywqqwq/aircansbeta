@@ -270,7 +270,8 @@ export async function handleRequest(request, env, local = null) {
       }
     }
     if (path === '/api/admin/export' && method === 'GET') {
-      if (actor.role !== 'owner') throw error(403, '仅主管理员可以导出数据。');
+      // Both authenticated roles can export; account management remains owner-only.
+      if (!['owner','reviewer'].includes(actor.role)) throw error(403, '此账号没有导出权限。');
       const scope=url.searchParams.get('scope')||'all';
       if(!['all','collected','public'].includes(scope))throw error(400,'导出范围无效。');
       const where=scope==='all'?'':` WHERE status='approved'${scope==='public'?" AND visibility='public' AND COALESCE(published,1)=1":""}`;

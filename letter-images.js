@@ -1,10 +1,13 @@
 (() => {
   'use strict';
-  const pending=new WeakMap();
+  const pending=new WeakMap(),ratios=new Map();
   function observe(container) {
     container.querySelectorAll('.letter-image-frame img').forEach(img=>{
       const frame=img.parentElement;
-      const ready=()=>{frame.classList.remove('is-loading','is-error');frame.classList.add('is-loaded');frame.setAttribute('aria-busy','false');};
+      const known=ratios.get(img.src);if(known)frame.style.aspectRatio=known;
+      const ready=()=>{
+        if(img.naturalWidth&&img.naturalHeight){const ratio=`${img.naturalWidth} / ${img.naturalHeight}`;frame.style.aspectRatio=ratio;ratios.set(img.src,ratio);if(ratios.size>500)ratios.delete(ratios.keys().next().value);}
+        frame.classList.remove('is-loading','is-error');frame.classList.add('is-loaded');frame.setAttribute('aria-busy','false');};
       const failed=()=>{frame.classList.remove('is-loading','is-loaded');frame.classList.add('is-error');frame.setAttribute('aria-busy','false');};
       img.onload=ready;img.onerror=failed;
       if(img.complete&&img.naturalWidth)ready();

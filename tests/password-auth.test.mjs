@@ -28,6 +28,7 @@ test('temporary password cannot review or export until changed, and a real passw
  assert.match(initial.headers.get('set-cookie'),/__Host-air_admin=.*; Path=\/; HttpOnly; SameSite=Strict; Max-Age=43200; Secure/);
  const session=await call(env,'/api/admin/session',undefined,{method:'GET',cookie:initial.cookie});assert.equal(session.data.email,email);assert.equal(session.data.mustChange,true);
  await call(env,'/api/admin/letters',undefined,{method:'GET',cookie:initial.cookie,code:403});
+ await call(env,'/api/admin/export',undefined,{method:'GET',cookie:initial.cookie,code:403});
  await call(env,'/api/auth/password',{currentPassword:'wrong',password:nextPassword},{cookie:initial.cookie,code:401});
  await change(env,initial.cookie);
  await call(env,'/api/admin/session',undefined,{method:'GET',cookie:initial.cookie,code:401});
@@ -35,7 +36,7 @@ test('temporary password cannot review or export until changed, and a real passw
  const signed=await login(env,email,nextPassword);assert.equal(signed.data.mustChange,false);
  const s=await call(env,'/api/admin/session',undefined,{method:'GET',cookie:signed.cookie});assert.equal(s.data.method,'password');assert.equal(s.data.role,'reviewer');
  await call(env,'/api/admin/letters',undefined,{method:'GET',cookie:signed.cookie});
- await call(env,'/api/admin/export',undefined,{method:'GET',cookie:signed.cookie,code:403});
+ for(const scope of ['all','collected','public'])await call(env,`/api/admin/export?scope=${scope}`,undefined,{method:'GET',cookie:signed.cookie});
  await call(env,'/api/admin/accounts',undefined,{method:'GET',cookie:signed.cookie,code:403});
 });
 test('multiple sessions, logout, expiry and password reset invalidate the correct sessions',async t=>{

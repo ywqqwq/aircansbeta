@@ -297,7 +297,7 @@ body:has(#letterSuccessDialog[open]){overflow:hidden}
 
 .admin-toolbar-compact{justify-content:flex-end;margin:16px 0}
 
-/* Reserve image space before network/decode completes; contain keeps the whole artwork visible. */
+/* Use the loaded image ratio; retain that ratio for subsequent renders. */
 .letter-photo-button .letter-image-frame{position:relative;display:block;width:100%;aspect-ratio:3/1;background:#eef4f7;overflow:hidden;margin:0;border-radius:5px;padding:0}
 .letter-photo-button .letter-image-frame.is-artwork{aspect-ratio:4/5}
 .letter-photo-button .letter-image-frame img{display:block;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:contain;margin:0;opacity:1}
@@ -309,3 +309,5 @@ body:has(#letterSuccessDialog[open]){overflow:hidden}
 .letter-lightbox .letter-image-status{color:#e1edf3}.letter-image-status:empty{display:none}
 
 .admin-entry .letter-photo-button .letter-image-frame{margin:0}
+
+.letter-photo-button .letter-image-frame.is-loaded,.letter-photo-button .letter-image-frame.is-loaded img{background:transparent}
