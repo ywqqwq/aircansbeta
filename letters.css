@@ -274,4 +274,6 @@ body:has(#letterSuccessDialog[open]){overflow:hidden}
 .admin-consent{display:block;padding:14px;background:#e7f3fa;border-radius:10px;margin:16px 0;font-size:14px;line-height:1.7}.admin-consent input{width:auto;display:inline-block;margin-right:8px}
 #adminZipScope{max-width:100%;padding:12px;border:1px solid #c3dfea;border-radius:10px;background:#fff;color:#365e74;font:inherit}
 
-.letter-region-details{margin-top:12px;display:grid;gap:8px}.letter-region-details .letter-help{margin:0}.letter-region-details input{margin-bottom:4px}
+/* Keep the optional location at the end, with only two controls. */
+.letter-region-row{display:grid;grid-template-columns:minmax(170px,.7fr) minmax(0,1fr);gap:12px;align-items:start}.letter-region-row>#letterRegionDetails{min-width:0}.letter-region-row input{margin:0}#letterRegionResults:empty{display:none}
+@media(max-width:600px){.letter-region-row{grid-template-columns:1fr;gap:10px}}

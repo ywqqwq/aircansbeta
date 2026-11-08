@@ -132,16 +132,19 @@ test('artwork form makes caption optional, hides region and requires an image; t
   assert.match(c.node('#letterSubmitError').textContent,/寄语请填写/);
 });
 
-test('region picker separates groups, searches all overseas regions, preserves selection during search and clears it when opting out',async t=>{
+test('compact region input resolves names/codes, clears stale values and rejects an incomplete region',async t=>{
   const c=client(t,{...optional,regions:[{value:'CN-SH',label:'上海',group:'国内省级地区'},{value:'GB',label:'英国',group:'海外国家 / 地区'},{value:'IS',label:'冰岛',group:'海外国家 / 地区'}]});await c.enter();
   assert.equal(c.node('#letterRegionDetails').hidden,true);
   c.node('#letterRegionGroup').value='domestic';c.node('#letterRegionGroup').onchange();
-  assert.equal(c.node('#letterRegionDetails').hidden,false);assert.match(c.node('#letterRegion').innerHTML,/上海/);assert.doesNotMatch(c.node('#letterRegion').innerHTML,/英国/);
-  c.node('#letterRegion').value='CN-SH';c.node('#letterRegionGroup').value='overseas';c.node('#letterRegionGroup').onchange();
-  assert.equal(c.node('#letterRegion').value,'');assert.match(c.node('#letterRegion').innerHTML,/英国/);assert.doesNotMatch(c.node('#letterRegion').innerHTML,/冰岛/);
-  c.node('#letterRegionSearch').value='冰岛';c.node('#letterRegionSearch').oninput();assert.match(c.node('#letterRegion').innerHTML,/冰岛/);
-  c.node('#letterRegion').value='IS';c.node('#letterRegionSearch').value='不存在的地区';c.node('#letterRegionSearch').oninput();
-  assert.equal(c.node('#letterRegion').value,'IS');assert.match(c.node('#letterRegionResults').textContent,/没有匹配/);
-  c.node('#letterRegionSearch').value='gb';c.node('#letterRegionSearch').oninput();assert.match(c.node('#letterRegion').innerHTML,/英国/);assert.equal(c.node('#letterRegion').value,'IS');
+  assert.match(c.node('#letterRegionOptions').innerHTML,/上海/);assert.doesNotMatch(c.node('#letterRegionOptions').innerHTML,/英国/);
+  c.node('#letterRegionSearch').value='上海';c.node('#letterRegionSearch').oninput();assert.equal(c.node('#letterRegion').value,'CN-SH');
+  c.node('#letterRegionGroup').value='overseas';c.node('#letterRegionGroup').onchange();assert.equal(c.node('#letterRegion').value,'');
+  assert.match(c.node('#letterRegionOptions').innerHTML,/英国/);assert.doesNotMatch(c.node('#letterRegionOptions').innerHTML,/冰岛/);
+  c.node('#letterRegionSearch').value='冰';c.node('#letterRegionSearch').oninput();assert.match(c.node('#letterRegionOptions').innerHTML,/冰岛/);
+  c.node('#letterNickname').value='地区测试';c.node('#letterMessage').value='测试内容';await c.node('#letterForm').onsubmit({preventDefault(){}});assert.equal(c.submissions.length,0);assert.match(c.node('#letterSubmitError').textContent,/完整的所在地/);
+  c.node('#letterRegionSearch').value='冰岛';c.node('#letterRegionSearch').onchange();assert.equal(c.node('#letterRegion').value,'IS');
+  c.node('#letterRegionSearch').value='不存在';c.node('#letterRegionSearch').oninput();assert.equal(c.node('#letterRegion').value,'');
+  c.node('#letterRegionSearch').value='gb';c.node('#letterRegionSearch').oninput();assert.equal(c.node('#letterRegion').value,'GB');
+  await c.node('#letterForm').onsubmit({preventDefault(){}});assert.equal(c.submissions[0].region,'GB');
   c.node('#letterRegionGroup').value='';c.node('#letterRegionGroup').onchange();assert.equal(c.node('#letterRegion').value,'');assert.equal(c.node('#letterRegionDetails').hidden,true);
 });

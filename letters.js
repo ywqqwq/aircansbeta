@@ -36,12 +36,12 @@
     <div class="letter-flow-card" data-letter-step="category" hidden><div class="letter-step-heading"><span class="letter-kicker">第一步 · 选择章节</span><h2 tabindex="-1">想把心意写在哪个章节？</h2><p>每次选择一个章节并提交一封寄语。提交成功后，可以返回这里继续选择其他章节。</p></div><div class="letter-category-list">${categories.filter(c=>!c.artwork).map((c,i) => `<button class="letter-category" data-category="${c.id}" aria-pressed="false"><span class="number">0${i+1}</span><span><strong>${c.title}</strong><small>${c.description}</small></span><span class="check">选择此章节</span></button>`).join('')}</div><section class="letter-artwork-section" aria-label="手写信与手绘"><p class="letter-kicker">另一种表达心意的方式</p><button class="letter-category letter-artwork-choice" data-category="artwork" aria-pressed="false"><span class="number" aria-hidden="true">✎</span><span><strong>手写信与手绘</strong><small>上传一封亲笔写下的信，或一幅为他画的画</small></span><span class="check">选择此章节</span></button></section><div class="letter-step-actions"><button class="letter-link" data-step="welcome">← 返回封面</button><button class="letter-primary" id="letterContinue" disabled>继续填写　 ↗</button></div></div>
     <div class="letter-flow-card" data-letter-step="write" hidden><div class="letter-step-heading"><span class="letter-kicker" id="letterWriteKicker">第二步 · 写下寄语</span><h2 tabindex="-1" id="letterWriteTitle">把心里的话告诉他</h2><p id="letterCategoryLabel"></p></div><form class="letter-form" id="letterForm"><fieldset id="letterFields">
       <div class="letter-field" id="letterNicknameField"><label id="letterNicknameLabel" for="letterNickname">昵称 <b>*</b></label><input id="letterNickname" type="text" autocomplete="nickname" required maxlength="60" placeholder="填写你的昵称" aria-describedby="letterNicknameHelp"><div class="letter-help" id="letterNicknameHelp">最多 30 字，可以使用网名。选择匿名展示时，昵称仅管理员可见。</div></div>
-      <div class="letter-field" id="letterRegionField"><label for="letterRegionGroup">所在地 <span class="letter-help">选填</span></label><select id="letterRegionGroup"><option value="">不填写所在地</option><option value="domestic">国内省份 / 地区</option><option value="overseas">海外国家 / 地区</option></select><div id="letterRegionDetails" class="letter-region-details" hidden><label for="letterRegionSearch" class="letter-help">搜索地区</label><input id="letterRegionSearch" type="search" autocomplete="off" placeholder="输入地区名称或代码"><label for="letterRegion" id="letterRegionLabel" class="letter-help">选择地区</label><select id="letterRegion" aria-describedby="letterRegionResults letterRegionHelp"><option value="">请选择地区（可留空）</option></select><p id="letterRegionResults" class="letter-help" role="status" aria-live="polite"></p></div><p class="letter-help" id="letterRegionHelp">由你自行选择，不是 IP 定位；寄语公开时会一起展示。投稿时间由系统自动记录。</p></div>
       <div class="letter-field"><label id="letterMessageLabel" for="letterMessage">粉丝寄语 <b>*</b></label><div class="letter-prompts" id="letterPromptBox"><strong>还不知道从何说起？</strong><p>这些提示词也许能给你一些灵感，挑喜欢的话题写就好。</p><ul id="letterPrompts"></ul></div><textarea id="letterMessage" required placeholder="把想对他说的话写在这里……" aria-describedby="letterCount"></textarea><span class="letter-count" id="letterCount" aria-live="polite">0/1000 字</span></div>
       <div class="letter-field"><label id="letterPhotoLabel" for="letterPhoto">照片 / 手写签名 <span class="letter-help">可选 · 1 张</span></label><div class="letter-upload"><div class="letter-upload-row"><span class="letter-upload-icon" aria-hidden="true">↥</span><div class="letter-upload-copy"><strong id="letterPhotoTitle">添加照片或签名图片</strong><small>支持 JPG / PNG / WebP；每次 1 张，最多 12 MB、4000 万像素。保留像素尺寸，生成清晰版与预览图</small></div><button class="letter-pick" id="letterPickPhoto" type="button">选择图片</button><input id="letterPhoto" type="file" accept="image/jpeg,image/png,image/webp" hidden></div><img id="letterPhotoPreview" alt="已选择的图片" hidden><button class="letter-link" id="letterRemovePhoto" type="button" hidden>移除图片</button><p id="letterPhotoStatus" role="status"></p></div></div>
       <div class="letter-sharing" aria-label="公开与署名设置"><label class="letter-toggle"><input id="letterPublic" type="checkbox" aria-describedby="letterVisibilityHelp"><span id="letterPublicLabel">将留言公开到平台</span></label><p class="letter-help" id="letterVisibilityHelp">允许管理员审核后公开留言和图片</p><div id="letterAnonymousChoice" hidden><label class="letter-toggle"><input id="letterUseAnonymous" type="checkbox"><span>匿名展示为「热气球」</span></label></div>
       <p class="letter-help" id="letterAnonymousHint" hidden>公开时署名为「热气球」，填写的昵称或 ID 仅管理员可见。</p>
       </div>
+      <div class="letter-field" id="letterRegionField"><label for="letterRegionGroup">所在地 <span class="letter-help">选填</span></label><div class="letter-region-row"><select id="letterRegionGroup"><option value="">不填写所在地</option><option value="domestic">国内省份 / 地区</option><option value="overseas">海外国家 / 地区</option></select><div id="letterRegionDetails" hidden><input id="letterRegionSearch" type="search" list="letterRegionOptions" autocomplete="off" aria-label="选择或搜索所在地" aria-describedby="letterRegionResults" placeholder="选择或输入省份 / 地区"><datalist id="letterRegionOptions"></datalist><input id="letterRegion" type="hidden"></div></div><p id="letterRegionResults" class="letter-help" role="status" aria-live="polite"></p></div>
       <div class="letter-honeypot" aria-hidden="true"><label>Website<input id="letterWebsite" type="text" tabindex="-1" autocomplete="off"></label></div>
       </fieldset><div id="letterChallenge"></div><p class="letter-error" id="letterSubmitError" role="alert"></p><button class="letter-link" id="letterRetryChallenge" type="button" hidden>重新加载投稿服务 ↻</button><button type="submit" class="letter-primary" id="letterSubmit" disabled>提交寄语　 ↗</button><p class="letter-help">提交后由管理员审核，并遵循你选择的公开方式。请在提交前确认内容。</p></form><div class="letter-step-actions"><button class="letter-link" id="letterBackCategory" data-step="category">← 重新选择章节</button></div></div>
     <div data-letter-step="success" hidden><div class="letter-success"><h2 tabindex="-1" id="letterSuccessHeading">寄语提交成功</h2><p>你的心意已收下，正在等待管理员审核。</p><div class="letter-success-actions"><button class="letter-primary" id="letterOpenReceipt">查看我的信笺</button><button class="letter-secondary" id="letterReturnWall">返回寄语墙</button></div></div></div>
@@ -128,35 +128,33 @@
   let regionOptions=[];
   const commonCountries=['US','GB','AU','CA','JP','KR','SG','NZ','DE','FR','MY','RU'];
   function renderRegions() {
-    const group=$('#letterRegionGroup').value, select=$('#letterRegion'), selected=select.value;
-    const overseas=group==='overseas', query=$('#letterRegionSearch').value.trim().toLocaleLowerCase();
+    const group=$('#letterRegionGroup').value, input=$('#letterRegionSearch');
+    const overseas=group==='overseas', query=input.value.trim().toLocaleLowerCase();
     $('#letterRegionDetails').hidden=!group;
-    select.disabled=!group||isArtwork();
-    $('#letterRegionLabel').textContent=overseas?'选择国家 / 地区':'选择省份 / 地区';
-    $('#letterRegionSearch').placeholder=overseas?'搜索国家名称或代码，如英国 / GB':'搜索省份，如上海';
-    const available=regionOptions.filter(row=>row.group===(overseas?'海外国家 / 地区':'国内省级地区'));
-    const matching=group?available.filter(row=>query?row.label.toLocaleLowerCase().includes(query)||row.value.toLocaleLowerCase().includes(query):!overseas||commonCountries.includes(row.value)):[];
-    const visible=matching.slice(0,34), kept=available.find(row=>row.value===selected);
-    // Searching must not silently discard a previously selected region.
-    if(group&&kept&&!visible.some(row=>row.value===selected))visible.unshift(kept);
-    select.innerHTML='<option value="">请选择地区（可留空）</option>'+visible.map(row=>`<option value="${escape(row.value)}">${escape(row.label)}${query&&row.value===selected&&!matching.includes(row)?'（已选择）':''}</option>`).join('');
-    select.value=group&&kept?selected:'';
-    $('#letterRegionResults').textContent=!group?'':!query&&overseas?'先显示常用地区；输入名称或代码可搜索全部国家 / 地区。':!matching.length?'没有匹配结果，请换个关键词；原有选择会保留。':matching.length>34?`找到 ${matching.length} 个结果，先显示 34 个，请补充关键词。`:`找到 ${matching.length} 个地区。`;
+    $('#letterRegion').disabled=!group||isArtwork();
+    input.placeholder=overseas?'选择或搜索国家，如英国 / GB':'选择或输入省份 / 地区';
+    const available=group?regionOptions.filter(row=>row.group===(overseas?'海外国家 / 地区':'国内省级地区')):[];
+    const matching=available.filter(row=>query?row.label.toLocaleLowerCase().includes(query)||row.value.toLocaleLowerCase().includes(query):!overseas||commonCountries.includes(row.value));
+    $('#letterRegionOptions').innerHTML=matching.slice(0,34).map(row=>`<option value="${escape(row.label)}">${escape(row.value)}</option>`).join('');
+    const exact=available.find(row=>row.label.toLocaleLowerCase()===query||row.value.toLocaleLowerCase()===query);
+    $('#letterRegion').value=exact?.value||'';
+    $('#letterRegionResults').textContent=query&&!exact&&!matching.length?'没有匹配地区，请重新选择或留空。':'';
   }
   function updateRegions(settings) {
     regionOptions=settings.regions||[];
     const selected=regionOptions.find(row=>row.value===$('#letterRegion').value);
-    if(selected)$('#letterRegionGroup').value=selected.group==='国内省级地区'?'domestic':'overseas';
+    if(selected){$('#letterRegionGroup').value=selected.group==='国内省级地区'?'domestic':'overseas';$('#letterRegionSearch').value=selected.label;}
     renderRegions();
   }
-  $('#letterRegionGroup').onchange=()=>{$('#letterRegion').value='';$('#letterRegionSearch').value='';renderRegions();changed();};
-  $('#letterRegionSearch').oninput=renderRegions;
-  $('#letterRegion').onchange=changed;
+  $('#letterRegionGroup').onchange=()=>{$('#letterRegionSearch').value='';renderRegions();changed();};
+  $('#letterRegionSearch').oninput=()=>{renderRegions();changed();};
+  $('#letterRegionSearch').onchange=()=>{renderRegions();changed();};
   function validate() {
     const count = Array.from($('#letterMessage').value.trim()).length, name = Array.from($('#letterNickname').value.trim()).length;
     if (!name || name > 30) throw Error(isArtwork()?'ID 请填写 1～30 字。':'昵称请填写 1～30 字。');
     if ((!isArtwork() && !count) || count > 1000) throw Error(isArtwork()?'附言最多填写 1000 字。':'寄语请填写 1～1000 字。');
     if (!category) throw Error('请先选择章节。');
+    if (!isArtwork() && $('#letterRegionGroup').value && $('#letterRegionSearch').value.trim() && !$('#letterRegion').value) throw Error('请从建议中选择完整的所在地，或将所在地留空。');
     if (imageBusy) throw Error('照片正在处理，请稍等。');
     if (isArtwork() && !photo) throw Error('请上传一张手写信或手绘图片。');
   }
