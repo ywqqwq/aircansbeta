@@ -382,7 +382,7 @@ test('collection is independent of publication, private consent cannot be overri
   for(const suffix of ['', '?size=preview']) assert.equal((await handleRequest(get(`/api/images/${a.id}${suffix}`),env)).status,404);
   assert.equal((await body(await handleRequest(get('/api/admin/export?scope=collected'),env,owner))).letters.length,3);
   const history=(await body(await handleRequest(get(`/api/admin/letters/${a.id}/history`),env,owner))).results;
-  assert.equal(history.length,3);assert.match(history[0].reason,/1 → 0/);
+  assert.equal(history.length,3);assert.match(history[0].reason,/1 → 0/);assert.match(history[0].reason,/不公开，保留收录/);
   await body(await handleRequest(mutation(`/api/admin/letters/${old.id}`,{status:'approved',published:false,confirmBookletConsent:true,version:2}),env,owner));
   assert.equal((await body(await handleRequest(get('/api/admin/export?scope=collected'),env,owner))).letters.length,3);
   await body(await handleRequest(mutation(`/api/admin/letters/${a.id}`,{status:'rejected',version:4}),env,owner));

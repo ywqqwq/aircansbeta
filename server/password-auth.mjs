@@ -10,13 +10,13 @@ const SESSION_SECONDS=12*3600;
 const ready=new WeakMap();
 export async function ensurePasswordSchema(db) {
   if(!ready.has(db))ready.set(db,(async()=>{
-    for(const sql of [
+    await db.batch([
       `CREATE TABLE IF NOT EXISTS admin_accounts(email TEXT PRIMARY KEY,username TEXT NOT NULL UNIQUE,password_salt TEXT NOT NULL,password_hash TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1 CHECK(active IN(0,1)),must_change INTEGER NOT NULL DEFAULT 1 CHECK(must_change IN(0,1)),version INTEGER NOT NULL DEFAULT 1,updated_by TEXT NOT NULL,updated_at TEXT NOT NULL)`,
       `CREATE TABLE IF NOT EXISTS admin_sessions(token_hash TEXT PRIMARY KEY,email TEXT NOT NULL REFERENCES admin_accounts(email),account_version INTEGER NOT NULL,expires_at INTEGER NOT NULL)`,
       `CREATE TABLE IF NOT EXISTS admin_access_sessions(token_hash TEXT PRIMARY KEY,email TEXT NOT NULL,expires_at INTEGER NOT NULL)`,
       `CREATE INDEX IF NOT EXISTS admin_sessions_email ON admin_sessions(email)`,
       `CREATE TABLE IF NOT EXISTS admin_account_audit(id INTEGER PRIMARY KEY AUTOINCREMENT,email TEXT NOT NULL,actor TEXT NOT NULL,action TEXT NOT NULL,created_at TEXT NOT NULL)`
-    ])await db.prepare(sql).run();
+    ].map(sql=>db.prepare(sql)));
   })());
   try{await ready.get(db);}catch(e){ready.delete(db);throw e;}
 }
@@ -38,16 +38,16 @@ function response(data,setCookie,status=200){return new Response(JSON.stringify(
 async function roleFor(email,env){if(email===env.OWNER_EMAIL?.trim().toLowerCase())return 'owner';const row=await env.DB.prepare('SELECT active FROM reviewers WHERE email=?').bind(email).first();return row?.active?'reviewer':null;}
 export async function sessionIdentity(request,env,local=null) {
   const token=cookieToken(request,local);if(!token)return null;
-  const row=await env.DB.prepare('SELECT a.email,a.username,a.active,a.must_change,a.version,s.account_version,s.expires_at FROM admin_sessions s JOIN admin_accounts a ON a.email=s.email WHERE s.token_hash=?').bind(await digest(token)).first();
-  if(!row){
-    const access=await env.DB.prepare('SELECT email,expires_at FROM admin_access_sessions WHERE token_hash=?').bind(await digest(token)).first();
-    if(!access||access.expires_at<=now())throw fail(401,'登录已过期，请重新登录。');
-    const role=await roleFor(access.email,env);if(!role)throw fail(403,'管理权限已被撤销。');
-    return {email:access.email,role,method:'access',mustChange:false};
-  }
-  if(!row.active||row.version!==row.account_version||row.expires_at<=now())throw fail(401,'登录已过期，请重新登录。');
-  const role=await roleFor(row.email,env);if(!role)throw fail(403,'管理权限已被撤销。');
-  return {email:row.email,username:row.username,role,method:'password',mustChange:!!row.must_change};
+  // Read the session and current membership together; never cache authorization.
+  const row=await env.DB.prepare(`SELECT a.email,a.username,a.active,a.must_change,a.version,s.account_version,s.expires_at,r.active AS reviewer_active,'password' AS method
+    FROM admin_sessions s JOIN admin_accounts a ON a.email=s.email LEFT JOIN reviewers r ON r.email=a.email WHERE s.token_hash=?1
+    UNION ALL
+    SELECT s.email,NULL,1,0,0,0,s.expires_at,r.active,'access'
+    FROM admin_access_sessions s LEFT JOIN reviewers r ON r.email=s.email WHERE s.token_hash=?1 LIMIT 1`).bind(await digest(token)).first();
+  if(!row||!row.active||row.version!==row.account_version||row.expires_at<=now())throw fail(401,'登录已过期，请重新登录。');
+  const role=row.email===env.OWNER_EMAIL?.trim().toLowerCase()?'owner':row.reviewer_active?'reviewer':null;
+  if(!role)throw fail(403,'管理权限已被撤销。');
+  return {email:row.email,...(row.method==='password'?{username:row.username}:{}),role,method:row.method,mustChange:!!row.must_change};
 }
 async function limited(request,env,username='') {
   const window=Math.floor(now()/900),secret=pepper(env),ip=request.headers.get('CF-Connecting-IP')||'local';

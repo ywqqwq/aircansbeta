@@ -157,7 +157,7 @@ async function submit(request, env, local) {
   }
   return json({ id, created_at: createdAt, received: true }, 201);
 }
-async function list(url, env, isAdmin) {
+async function listData(url, env, isAdmin) {
   const status = isAdmin ? url.searchParams.get('status') || 'pending' : 'approved';
   if (!STATUSES.includes(status)) throw error(400, '状态无效。');
   const category = url.searchParams.get('category');
@@ -179,16 +179,20 @@ async function list(url, env, isAdmin) {
     else {where+=' AND category = ?';args.push(category);}
   }
   const fields = 'id,' + (isAdmin ? 'nickname' : "CASE WHEN name_mode = 'anonymous' THEN '热气球' ELSE nickname END AS nickname") + ',message,category,created_at,image_key,region,submission_type' + (isAdmin ? ',status,reviewed_at,reviewed_by,reason,version,visibility,name_mode,anonymous_descriptor,COALESCE(published,1) AS published,booklet_consent,ever_published' : '');
-  const { results } = await env.DB.prepare(`SELECT ${fields} FROM letters WHERE ${where} ORDER BY created_at DESC,id DESC LIMIT 12 OFFSET ?`).bind(...args, offset).all();
-  const { total } = await env.DB.prepare(`SELECT count(*) AS total FROM letters WHERE ${where}`).bind(...args).first();
-  const counts=isAdmin?await env.DB.prepare(`SELECT
+  const queries = [
+    env.DB.prepare(`SELECT ${fields} FROM letters WHERE ${where} ORDER BY created_at DESC,id DESC LIMIT 12 OFFSET ?`).bind(...args, offset),
+    env.DB.prepare(`SELECT count(*) AS total FROM letters WHERE ${where}`).bind(...args)
+  ];
+  if(isAdmin)queries.push(env.DB.prepare(`SELECT
     COALESCE(SUM(status='pending'),0) AS pending, COALESCE(SUM(status='approved'),0) AS approved,
     COALESCE(SUM(status='rejected'),0) AS rejected, COALESCE(SUM(status='hidden'),0) AS hidden,
     COALESCE(SUM(status='approved' AND visibility='public' AND COALESCE(published,1)=0 AND ever_published=0),0) AS ready,
     COALESCE(SUM(status='approved' AND visibility='public' AND COALESCE(published,1)=1),0) AS published,
     COALESCE(SUM(status='approved' AND visibility='public' AND COALESCE(published,1)=0 AND ever_published=1),0) AS withdrawn,
-    COALESCE(SUM(status='approved' AND visibility='private'),0) AS private FROM letters`).first():undefined;
-  return json({ ...(isAdmin?{counts}:{}), letters: results.map(({ image_key, ...row }) => ({ ...row, category: row.submission_type === 'artwork' ? 'artwork' : row.category === 'tour' ? 'moments' : row.category, region_label: regionLabel(row.region), imageUrl: image_key ? `/api/${isAdmin ? 'admin/' : ''}images/${row.id}?size=preview` : null, fullImageUrl: image_key ? `/api/${isAdmin ? 'admin/' : ''}images/${row.id}` : null })), total, nextOffset: offset + results.length < total ? offset + results.length : null });
+    COALESCE(SUM(status='approved' AND visibility='private'),0) AS private FROM letters`));
+  const [page, totals, summary] = await env.DB.batch(queries);
+  const results=page.results, total=totals.results[0].total, counts=summary?.results[0];
+  return { ...(isAdmin?{counts}:{}), letters: results.map(({ image_key, ...row }) => ({ ...row, category: row.submission_type === 'artwork' ? 'artwork' : row.category === 'tour' ? 'moments' : row.category, region_label: regionLabel(row.region), imageUrl: image_key ? `/api/${isAdmin ? 'admin/' : ''}images/${row.id}?size=preview` : null, fullImageUrl: image_key ? `/api/${isAdmin ? 'admin/' : ''}images/${row.id}` : null })), total, nextOffset: offset + results.length < total ? offset + results.length : null };
 }
 export async function handleRequest(request, env, local = null) {
   try {
@@ -199,7 +203,7 @@ export async function handleRequest(request, env, local = null) {
       const challenge = turnstileConfig(env, local);
       return json({ local: !!local, siteKey: challenge.siteKey, turnstileRequired: challenge.required, available: !!env.RATE_LIMIT_SALT, maxLetters: 1000, maxMessageLength: 1000, imageVariants: true, moderationVersion: 4, chapters: ['music','moments','wishes','free','artwork'], regions });
     }
-    if (path === '/api/letters' && method === 'GET') return await list(url, env, false);
+    if (path === '/api/letters' && method === 'GET') return json(await listData(url, env, false));
     if (path === '/api/letters' && method === 'POST') return await submit(request, env, local);
     const isAdmin = path.startsWith('/api/admin/');
     if(isAdmin||path.startsWith('/api/auth/'))await ensurePasswordSchema(env.DB);
@@ -215,8 +219,8 @@ export async function handleRequest(request, env, local = null) {
       if (request.headers.get('X-Air-Admin') !== '1') throw error(403, '管理请求无效。');
     }
     if(path==='/api/admin/accounts')return await manageAccounts(request,env,actor,method==='GET'?null:await readJSON(request));
-    if (path === '/api/admin/session' && method === 'GET') return json({ ...actor, local: !!local });
-    if (path === '/api/admin/letters' && method === 'GET') return await list(url, env, true);
+    if (path === '/api/admin/session' && method === 'GET') return json({ ...actor, local: !!local, ...(url.searchParams.get('include')==='letters'&&!actor.mustChange?{initialLetters:await listData(url,env,true)}:{}) });
+    if (path === '/api/admin/letters' && method === 'GET') return json(await listData(url, env, true));
     const image = path.match(/^\/api\/(?:admin\/)?images\/([a-f0-9-]+)$/);
     if (image && ['GET','HEAD'].includes(method)) {
       const row = await env.DB.prepare('SELECT image_key,image_type,preview_key,preview_type,status,visibility,published,booklet_consent FROM letters WHERE id = ?').bind(image[1]).first();
@@ -249,7 +253,7 @@ export async function handleRequest(request, env, local = null) {
       const bookletConsent=row.booklet_consent||data.confirmBookletConsent===true?1:0;
       const reason = typeof data.reason === 'string' ? data.reason.trim() : '';
       if (Array.from(reason).length > 200) throw error(400, '处理原因最多 200 字。');
-      const decision=data.status==='approved'?(row.status!=='approved'?(published?'收录并公开':'收录'):published?(row.ever_published?'重新公开':'公开展示'):'下架，保留收录'):data.status==='rejected'?'不收录':data.status==='pending'?'重新审核':'下架';
+      const decision=data.status==='approved'?(row.status!=='approved'?(published?'收录并公开':'收录'):published?(row.ever_published?'重新公开':'公开展示'):'不公开，保留收录'):data.status==='rejected'?'不收录':data.status==='pending'?'重新审核':'下架';
       const auditReason=`${decision}${data.confirmBookletConsent===true?'；已向投稿人确认入册用途':''}${reason?'。'+reason:''}`;
       const result = await env.DB.prepare('UPDATE letters SET status=?,published=?,booklet_consent=?,ever_published=MAX(ever_published,?),reviewed_at=?,reviewed_by=?,reason=?,version=version+1 WHERE id=? AND version=?').bind(data.status,published,bookletConsent,published,new Date().toISOString(),actor.email,auditReason,moderation[1],data.version).run();
       if (!result.meta.changes) throw error(409, '这条寄语已被其他管理员处理，请刷新列表。');

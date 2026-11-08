@@ -89,3 +89,41 @@ test('email bridge issues a separate revocable session without a password accoun
  await call(env,'/api/auth/logout',{}, {cookie});await call(env,'/api/admin/session',undefined,{method:'GET',cookie,code:401});
  assert.equal((await env.DB.prepare('SELECT COUNT(*) n FROM admin_accounts').first()).n,0);
 });
+
+
+test('initial dashboard bundles paginated letters with identity and batches counts without caching authorization',async t=>{
+ const env=fixture(t);await create(env);const initial=await login(env);
+ const locked=await call(env,'/api/admin/session?include=letters',undefined,{method:'GET',cookie:initial.cookie});
+ assert.equal(locked.data.mustChange,true);assert.equal(locked.data.initialLetters,undefined);
+ await change(env,initial.cookie);const signed=await login(env,email,nextPassword);
+ for(let i=0;i<14;i++){
+  const id=crypto.randomUUID();await env.DB.prepare("INSERT INTO letters(id,request_key,fingerprint,nickname,message,category,status,created_at,published) VALUES (?,?,?,'测试','文字','music','pending','2026-11-08',0)").bind(id,id,id).run();
+ }
+ const prepared=[],batches=[];const prepare=env.DB.prepare,batch=env.DB.batch;
+ env.DB.prepare=sql=>{prepared.push(sql);return prepare(sql);};
+ env.DB.batch=statements=>{batches.push(statements.length);return batch(statements);};
+ const result=await call(env,'/api/admin/session?include=letters',undefined,{method:'GET',cookie:signed.cookie});
+ assert.equal(result.data.role,'reviewer');assert.equal(result.data.initialLetters.total,14);
+ assert.equal(result.data.initialLetters.letters.length,12);assert.equal(result.data.initialLetters.nextOffset,12);
+ assert.equal(result.data.initialLetters.counts.pending,14);assert.equal(result.headers.get('cache-control'),'no-store');
+ assert.equal(prepared.length,4);assert.deepEqual(batches,[3]); // One live identity read plus one batch.
+ env.DB.prepare=prepare;env.DB.batch=batch;
+ const list=await call(env,'/api/admin/letters',undefined,{method:'GET',cookie:signed.cookie});
+ assert.deepEqual(result.data.initialLetters,list.data);
+ // Revocation is observed on the very next bootstrap; no protected data is returned.
+ await env.DB.prepare('UPDATE reviewers SET active=0 WHERE email=?').bind(email).run();
+ const revoked=await call(env,'/api/admin/session?include=letters',undefined,{method:'GET',cookie:signed.cookie,code:403});
+ assert.equal(revoked.data.initialLetters,undefined);
+});
+
+test('Access bridge identity and reviewer membership use one live lookup and respect revocation',async t=>{
+ const env=fixture(t);await call(env,'/api/admin/reviewers',{email,active:1},{local:owner});
+ const bridge=await handleRequest(req('/api/auth/access',undefined,undefined,'GET'),env,{email});
+ const cookie=bridge.headers.get('Set-Cookie').split(';')[0].replace('air_admin_local=','__Host-air_admin=');
+ const prepare=env.DB.prepare;let queries=0;
+ env.DB.prepare=sql=>{queries++;return prepare(sql);};
+ const session=await call(env,'/api/admin/session',undefined,{method:'GET',cookie});
+ assert.equal(session.data.method,'access');assert.equal(session.data.role,'reviewer');assert.equal(queries,1);
+ env.DB.prepare=prepare;await env.DB.prepare('UPDATE reviewers SET active=0 WHERE email=?').bind(email).run();
+ await call(env,'/api/admin/session?include=letters',undefined,{method:'GET',cookie,code:403});
+});

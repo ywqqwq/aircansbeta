@@ -15,13 +15,25 @@ export function createD1(filename, schema, migrations = []) {
       sqlite.exec('COMMIT');
     } catch (e) { sqlite.exec('ROLLBACK'); sqlite.close(); throw e; }
   }
-  const prepare = (sql, args = []) => ({
+  const batchExecute = new WeakMap();
+  const prepare = (sql, args = []) => {const statement = {
     bind(...values) { return prepare(sql, values); },
     async first(column) { const row = sqlite.prepare(sql).get(...args) || null; return column && row ? row[column] : row; },
     async all() { return { results:sqlite.prepare(sql).all(...args), success:true }; },
     async run() { const result = sqlite.prepare(sql).run(...args); return { success:true,meta:{changes:Number(result.changes)} }; }
-  });
-  return { prepare, close:() => sqlite.close(), exec:sql => sqlite.exec(sql) };
+  };
+    batchExecute.set(statement,()=>({results:sqlite.prepare(sql).all(...args),success:true}));
+    return statement;
+  };
+  async function batch(statements) {
+    sqlite.exec('BEGIN');
+    try {
+      const results=[];
+      for(const statement of statements)results.push(batchExecute.get(statement)());
+      sqlite.exec('COMMIT');return results;
+    } catch(error) {sqlite.exec('ROLLBACK');throw error;}
+  }
+  return { prepare, batch, close:() => sqlite.close(), exec:sql => sqlite.exec(sql) };
 }
 export async function createR2(directory) {
   await mkdir(directory, { recursive:true });
