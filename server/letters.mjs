@@ -224,9 +224,15 @@ export async function handleRequest(request, env, local = null) {
       const exportScope=url.searchParams.get('scope');
       if(isAdmin&&['collected','public'].includes(exportScope)&&(row.status!=='approved'||exportScope==='public'&&(row.visibility!=='public'||row.published===0)))throw error(409,'投稿收录或公开状态已改变，请重新导出。');
       const usePreview=url.searchParams.get('size')==='preview'&&row.preview_key;
-      const object = await env.PHOTOS.get(usePreview?row.preview_key:row.image_key);
+      const key=usePreview?row.preview_key:row.image_key;
+      // Object keys are immutable. Always check current permissions above before revalidation.
+      const etag=`"${await digest(key)}"`;
+      const headers={'Content-Type':usePreview?row.preview_type:row.image_type,'Cache-Control':'private, no-cache, max-age=0, must-revalidate','ETag':etag,'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",...(isAdmin?{'Vary':'Cookie, Cf-Access-Jwt-Assertion'}:{})};
+      const matches=(request.headers.get('If-None-Match')||'').split(',').some(value=>value.trim().replace(/^W\//,'')===etag);
+      if(matches)return new Response(null,{status:304,headers});
+      const object = await env.PHOTOS.get(key);
       if (!object) throw error(404, '图片不存在。');
-      return new Response(method === 'HEAD' ? null : object.body, { headers: { 'Content-Type': usePreview?row.preview_type:row.image_type, 'Cache-Control': 'no-store, max-age=0', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" } });
+      return new Response(method === 'HEAD' ? null : object.body, {headers});
     }
     const moderation = path.match(/^\/api\/admin\/letters\/([a-f0-9-]+)$/);
     if (moderation && method === 'PATCH') {

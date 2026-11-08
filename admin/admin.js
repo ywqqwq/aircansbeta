@@ -48,13 +48,14 @@
       }
       $('#adminCount').textContent = `${labels[status]}${status==='approved'?' / '+publicationLabels[publication]:''} · ${data.total} 条`;
       $('#adminEmpty').textContent = data.total ? '' : `暂无${status==='approved'&&publication!=='all'?publicationLabels[publication]:labels[status]}的寄语。`;
+      let priorityImages=0;
       for (const row of data.letters) {
         records.set(row.id, row);
         const article = document.createElement('article'); article.className = 'admin-card'; article.dataset.id = row.id;
         const buttons = row.status==='pending' ? [['collect','收录'],['rejected','不收录']] : row.status==='approved' ? [...(row.visibility==='public'?[row.published?['unpublish','下架']:['publish',row.ever_published?'重新公开':'公开展示']]:[]),['rejected','改为不收录']] : [['pending','重新审核']];
         const state=row.status==='approved'?publicState(row):labels[row.status];
-        article.innerHTML = `<div class="admin-card-head"><div><span class="admin-chapter">${categories[row.category]}</span><h3>${row.category==='artwork'?'ID · ':''}${escape(row.nickname)}</h3></div><span class="admin-badge ${row.status==='approved'&&row.published?'is-public':''}">${state}</span></div><small class="admin-meta">${formatDate(row.created_at)}（北京时间）${row.region_label?` · ${escape(row.region_label)}`:''}</small><div class="admin-privacy"><span>${row.visibility==='private'?'投稿意愿：不在网站公开':'投稿意愿：允许审核后公开'}</span><span>展示署名：${row.name_mode==='anonymous'?'热气球（匿名）':escape(row.nickname)}</span></div><div class="admin-entry ${row.category==='artwork'?'is-artwork':''}"><p class="admin-message">${row.message?escape(row.message):'未填写附言'}</p>${row.imageUrl ? `<button class="letter-photo-button" data-photo="${escape(row.fullImageUrl||row.imageUrl)}" aria-label="查看 ${escape(row.nickname)} 的完整图片"><img src="${escape(row.imageUrl)}" alt="投稿图片" loading="lazy"><span>点击查看清晰大图 ↗</span></button>` : ''}</div>${row.reviewed_by ? `<p class="admin-reason">最近处理 · ${escape(row.reviewed_by)} · ${formatDate(row.reviewed_at)}${row.reason ? `<br>${escape(row.reason)}` : ''}</p>` : ''}<div class="letter-actions">${buttons.map(([action,label]) => `<button class="${['collect','publish','pending'].includes(action)?'letter-primary':'letter-secondary'}" data-action="${action}">${label}</button>`).join('')}<button class="letter-link" data-history>操作记录</button></div><div class="admin-history" hidden></div>`;
-        $('#adminList').append(article);
+        article.innerHTML = `<div class="admin-card-head"><div><span class="admin-chapter">${categories[row.category]}</span><h3>${row.category==='artwork'?'ID · ':''}${escape(row.nickname)}</h3></div><span class="admin-badge ${row.status==='approved'&&row.published?'is-public':''}">${state}</span></div><small class="admin-meta">${formatDate(row.created_at)}（北京时间）${row.region_label?` · ${escape(row.region_label)}`:''}</small><div class="admin-privacy"><span>${row.visibility==='private'?'投稿意愿：不在网站公开':'投稿意愿：允许审核后公开'}</span><span>展示署名：${row.name_mode==='anonymous'?'热气球（匿名）':escape(row.nickname)}</span></div><div class="admin-entry ${row.category==='artwork'?'is-artwork':''}"><p class="admin-message">${row.message?escape(row.message):'未填写附言'}</p>${row.imageUrl ? `<button class="letter-photo-button" data-photo="${escape(row.fullImageUrl||row.imageUrl)}" aria-label="查看 ${escape(row.nickname)} 的完整图片"><span class="letter-image-frame ${row.category==='artwork'?'is-artwork':'is-signature'}"><img src="${escape(row.imageUrl)}" alt="投稿图片" loading="${reset&&priorityImages++<2?'eager':'lazy'}" decoding="async"></span><span>点击查看清晰大图 ↗</span></button>` : ''}</div>${row.reviewed_by ? `<p class="admin-reason">最近处理 · ${escape(row.reviewed_by)} · ${formatDate(row.reviewed_at)}${row.reason ? `<br>${escape(row.reason)}` : ''}</p>` : ''}<div class="letter-actions">${buttons.map(([action,label]) => `<button class="${['collect','publish','pending'].includes(action)?'letter-primary':'letter-secondary'}" data-action="${action}">${label}</button>`).join('')}<button class="letter-link" data-history>操作记录</button></div><div class="admin-history" hidden></div>`;
+        $('#adminList').append(article);window.AirLetterImages.observe(article);
       }
       nextOffset = data.nextOffset; $('#adminMore').hidden = nextOffset === null;
     } catch(e) { if (seq === generation) { $('#adminEmpty').textContent = ''; $('#adminError').textContent = e.message; $('#adminMore').hidden = true; } }
@@ -74,7 +75,7 @@
   $('#adminList').onclick = async event => {
     const button = event.target.closest('button'), card = event.target.closest('[data-id]'); if (!button || !card) return;
     const row = records.get(card.dataset.id); if (!row) return;
-    if (button.dataset.photo) { $('#adminPhoto img').src = button.dataset.photo; $('#adminPhoto').showModal(); return; }
+    if (button.dataset.photo) { window.AirLetterImages.show($('#adminPhoto img'),row.imageUrl,button.dataset.photo,$('#adminPhotoStatus')); $('#adminPhoto').showModal(); return; }
     if (button.hasAttribute('data-history')) {
       const panel = card.querySelector('.admin-history'); panel.hidden = !panel.hidden; if (panel.hidden) return;
       panel.textContent = '正在读取…';
@@ -100,6 +101,7 @@
     } catch(e) { $('#adminActionError').textContent = e.message; if (e.status === 409) await load(true); }
     finally { actionBusy = false; $('#adminConfirm').disabled = false; $('#adminCancel').disabled = false; }
   };
+  $('#adminPhoto').onclose=()=>window.AirLetterImages.clear($('#adminPhoto img'),$('#adminPhotoStatus'));
   $('#adminPhoto button').onclick = () => $('#adminPhoto').close();
   $('#adminPhoto').onclick = event => { if (event.target === $('#adminPhoto')) $('#adminPhoto').close(); };
   async function team() {

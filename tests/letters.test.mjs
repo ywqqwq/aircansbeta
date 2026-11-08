@@ -42,7 +42,7 @@ test('pending text/photo remain private; approval publishes; hiding removes both
   assert.equal(publicList.total,1);
   for (const key of ['reviewed_by','reason','request_key','image_key','fingerprint','version']) assert.equal(key in publicList.letters[0],false);
   const photo = await handleRequest(get(`/api/images/${receipt.id}`),env);
-  assert.equal(photo.status,200); assert.match(photo.headers.get('Cache-Control'),/no-store/); assert.deepEqual(new Uint8Array(await photo.arrayBuffer()),png);
+  assert.equal(photo.status,200); assert.match(photo.headers.get('Cache-Control'),/private, no-cache/); assert.deepEqual(new Uint8Array(await photo.arrayBuffer()),png);
   await body(await handleRequest(mutation(`/api/admin/letters/${receipt.id}`,{status:'hidden',version:2,reason:'测试下架'}),env,owner));
   assert.equal((await handleRequest(get(`/api/images/${receipt.id}`),env)).status,404);
   assert.equal((await body(await handleRequest(get('/api/letters'),env))).total,0);
@@ -469,4 +469,25 @@ test('signature limit is enforced at 0.5 MB for all text chapters while artwork 
   }
   const {env}=fixture(t);
   await body(await handleRequest(post({category:'artwork'},over),env,owner),201);
+});
+
+
+test('conditional images skip R2 transfers only after checking current publication and admin permission',async t=>{
+ const {env}=fixture(t);let reads=0;const getObject=env.PHOTOS.get;env.PHOTOS.get=async key=>{reads++;return getObject(key);};
+ const {id}=await body(await handleRequest(await dualPhotoPost(),env,owner),201);
+ await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',published:true,version:1}),env,owner));
+ const url=`/api/images/${id}?size=preview`;
+ const first=await handleRequest(get(url),env);assert.equal(first.status,200);
+ const tag=first.headers.get('ETag');assert.ok(tag);assert.match(first.headers.get('Cache-Control'),/private, no-cache.*must-revalidate/);
+ const before=reads;
+ const same=await handleRequest(get(url,{'If-None-Match':tag}),env);assert.equal(same.status,304);assert.equal((await same.arrayBuffer()).byteLength,0);assert.equal(reads,before);
+ assert.equal((await handleRequest(get(url,{'If-None-Match':`"other", W/${tag}`}),env)).status,304);
+ const full=await handleRequest(get(`/api/images/${id}`,{'If-None-Match':tag}),env);assert.equal(full.status,200);assert.notEqual(full.headers.get('ETag'),tag);
+ const adminPath=`/api/admin/images/${id}?size=preview`;
+ assert.equal((await handleRequest(get(adminPath,{'If-None-Match':tag}),env,owner)).status,304);
+ const stranger=await handleRequest(get(adminPath,{'If-None-Match':tag}),env,{email:'stranger@example.com'});assert.equal(stranger.status,403);
+ assert.match(stranger.headers.get('Cache-Control'),/no-store/);
+ await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',published:false,version:2}),env,owner));
+ const hidden=await handleRequest(get(url,{'If-None-Match':tag}),env);assert.equal(hidden.status,404);assert.match(hidden.headers.get('Cache-Control'),/no-store/);
+ assert.equal((await handleRequest(get(`/api/admin/images/${id}?scope=public`,{'If-None-Match':full.headers.get('ETag')}),env,owner)).status,409);
 });

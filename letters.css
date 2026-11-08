@@ -296,3 +296,16 @@ body:has(#letterSuccessDialog[open]){overflow:hidden}
 @media(max-width:600px){.admin-stages{gap:8px;flex-wrap:wrap}.admin-stages button{padding:14px 10px}.admin-stages strong{font-size:25px}.admin-stages small{font-size:11px;line-height:1.6}.admin-stages span{font-size:13px}.admin-card{padding:20px 16px}.admin-toolbar h2{font-size:18px}.admin-toolbar{gap:16px}.admin-publication-filters{gap:0}.admin-publication-filters button{padding:8px 10px}.admin-dialog{box-sizing:border-box}}
 
 .admin-toolbar-compact{justify-content:flex-end;margin:16px 0}
+
+/* Reserve image space before network/decode completes; contain keeps the whole artwork visible. */
+.letter-photo-button .letter-image-frame{position:relative;display:block;width:100%;aspect-ratio:3/1;background:#eef4f7;overflow:hidden;margin:0;border-radius:5px;padding:0}
+.letter-photo-button .letter-image-frame.is-artwork{aspect-ratio:4/5}
+.letter-photo-button .letter-image-frame img{display:block;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:contain;margin:0;opacity:1}
+.letter-photo-button .letter-image-frame.is-loading img,.letter-photo-button .letter-image-frame.is-error img{opacity:0}
+.letter-image-frame.is-loading:after,.letter-image-frame.is-error:after{content:'图片加载中…';position:absolute;inset:0;display:grid;place-items:center;color:#7b929e;font:12px/1.6 sans-serif}
+.letter-image-frame.is-error:after{content:'图片未加载，点击查看'}
+.admin-entry .letter-photo-button{max-width:640px}
+.letter-image-status{font-size:12px;line-height:1.7;text-align:center;color:#678494;margin:12px 0 0}
+.letter-lightbox .letter-image-status{color:#e1edf3}.letter-image-status:empty{display:none}
+
+.admin-entry .letter-photo-button .letter-image-frame{margin:0}

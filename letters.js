@@ -46,8 +46,8 @@
       </fieldset><div id="letterChallenge"></div><p class="letter-error" id="letterSubmitError" role="alert"></p><button class="letter-link" id="letterRetryChallenge" type="button" hidden>重新加载投稿服务 ↻</button><button type="submit" class="letter-primary" id="letterSubmit" disabled>提交寄语　 ↗</button><p class="letter-help">提交后由管理员审核，并遵循你选择的公开方式。请在提交前确认内容。</p></form><div class="letter-step-actions"><button class="letter-link" id="letterBackCategory" data-step="category">← 重新选择章节</button></div></div>
     <div data-letter-step="success" hidden><div class="letter-success"><h2 tabindex="-1" id="letterSuccessHeading">寄语提交成功</h2><p>你的心意已收下，正在等待管理员审核。</p><div class="letter-success-actions"><button class="letter-primary" id="letterOpenReceipt">查看我的信笺</button><button class="letter-secondary" id="letterReturnWall">返回寄语墙</button></div></div></div>
     <div class="letter-note" id="letterLocal" hidden>本地预览 · 投稿和审核仅保存在这台电脑，尚未发布到线上。</div>
-    </div><dialog class="letter-lightbox" id="letterLightbox" aria-label="寄语照片"><button aria-label="关闭照片">×</button><img alt="寄语附图"></dialog>
-    <dialog class="letter-detail" id="letterDetail" aria-labelledby="letterDetailTitle"><button class="letter-dialog-close" id="letterDetailClose" aria-label="关闭寄语详情">×</button><h2 id="letterDetailTitle"></h2><div id="letterDetailMeta" class="letter-meta"></div><p id="letterDetailMessage"></p><img id="letterDetailPhoto" alt="这封寄语的照片" hidden></dialog>
+    </div><dialog class="letter-lightbox" id="letterLightbox" aria-label="寄语照片"><button aria-label="关闭照片">×</button><img alt="寄语附图"><p class="letter-image-status" id="letterLightboxStatus" role="status"></p></dialog>
+    <dialog class="letter-detail" id="letterDetail" aria-labelledby="letterDetailTitle"><button class="letter-dialog-close" id="letterDetailClose" aria-label="关闭寄语详情">×</button><h2 id="letterDetailTitle"></h2><div id="letterDetailMeta" class="letter-meta"></div><p id="letterDetailMessage"></p><img id="letterDetailPhoto" alt="这封寄语的照片" hidden><p class="letter-image-status" id="letterDetailImageStatus" role="status"></p></dialog>
     <dialog class="letter-receipt-dialog" id="letterSuccessDialog" aria-labelledby="letterSuccessTitle"><button class="letter-dialog-close" id="letterCloseReceipt" aria-label="关闭成功提示">×</button><span class="letter-receipt-check" aria-hidden="true">✓</span><h2 id="letterSuccessTitle" tabindex="-1" autofocus>寄语提交成功</h2><p class="letter-receipt-intro">感谢你对艾热的爱。可右键或长按下方图片保存这封信笺。</p><img id="letterReceiptImage" alt="本次提交的寄语信笺"><p id="letterReceiptError" class="letter-error" role="status" hidden>寄语已提交成功，但信笺图片生成失败。你可以保存下面的文字，无需再次提交。</p><p id="letterReceiptFallback" hidden></p><a class="letter-secondary letter-download" id="letterDownload" download>下载信笺 JPG</a><div class="letter-receipt-actions"><button class="letter-secondary" id="letterWriteAgain">继续选择章节</button><button class="letter-primary" id="letterDone">返回寄语墙</button></div></dialog>`;
 
   async function api(url, options) {
@@ -361,11 +361,12 @@
     try {
       const data = await api(`/api/letters?offset=${offset}`);
       if (generation !== wallGeneration) return;
+      let priorityImages=0;
       for (const row of data.letters) {
         const article = document.createElement('article'); article.className = 'letter-card'+(row.category==='artwork'?' letter-artwork-card':'');
         wallRecords.set(row.id,row);
-        article.innerHTML = `<p class="letter-card-chapter">${escape(title(row.category))}</p>${row.message?`<p class="letter-excerpt">${escape(row.message)}</p>`:""}${row.imageUrl ? `<button class="letter-photo-button" data-photo="${escape(row.fullImageUrl||row.imageUrl)}" aria-label="放大 ${escape(row.nickname)} 的照片"><img src="${escape(row.imageUrl)}" alt="${escape(row.nickname)} 的照片" loading="lazy" decoding="async"></button>` : ''}<footer><span>From. ${escape(row.nickname)}</span><span class="letter-meta"><time datetime="${escape(row.created_at)}">${formatDate(row.created_at)}（北京时间）</time>${row.region_label?`<span>所在地：${escape(row.region_label)} · 自选</span>`:''}</span></footer><button class="letter-link letter-read" data-letter="${escape(row.id)}">${row.category==='artwork'?'放大查看作品':'阅读完整寄语'} ↗</button>`;
-        $('#letterGrid').append(article);
+        article.innerHTML = `<p class="letter-card-chapter">${escape(title(row.category))}</p>${row.message?`<p class="letter-excerpt">${escape(row.message)}</p>`:""}${row.imageUrl ? `<button class="letter-photo-button" data-photo="${escape(row.fullImageUrl||row.imageUrl)}" aria-label="放大 ${escape(row.nickname)} 的照片"><span class="letter-image-frame ${row.category==='artwork'?'is-artwork':'is-signature'}"><img src="${escape(row.imageUrl)}" alt="${escape(row.nickname)} 的照片" loading="${reset&&priorityImages++<2?'eager':'lazy'}" decoding="async"></span></button>` : ''}<footer><span>From. ${escape(row.nickname)}</span><span class="letter-meta"><time datetime="${escape(row.created_at)}">${formatDate(row.created_at)}（北京时间）</time>${row.region_label?`<span>所在地：${escape(row.region_label)} · 自选</span>`:''}</span></footer><button class="letter-link letter-read" data-letter="${escape(row.id)}">${row.category==='artwork'?'放大查看作品':'阅读完整寄语'} ↗</button>`;
+        $('#letterGrid').append(article);window.AirLetterImages?.observe(article);
       }
       $('#letterEmpty').textContent = data.total ? '' : '还没有公开寄语。你可以先写下自己的心意。';
       nextOffset = data.nextOffset; $('#letterMore').hidden = nextOffset === null;
@@ -373,11 +374,13 @@
     finally { if (generation === wallGeneration) $('#letterMore').disabled = false; }
   }
   $('#letterRefresh').onclick = () => loadWall(true); $('#letterMore').onclick = () => loadWall(false);
+  $('#letterDetail').onclose=()=>window.AirLetterImages?.clear($('#letterDetailPhoto'),$('#letterDetailImageStatus'));
+  $('#letterLightbox').onclose=()=>window.AirLetterImages?.clear($('#letterLightbox img'),$('#letterLightboxStatus'));
   $('#letterDetailClose').onclick=()=>$('#letterDetail').close();
   $('#letterGrid').onclick = event => {
     const detail=event.target.closest('[data-letter]');
-    if(detail){const row=wallRecords.get(detail.dataset.letter);if(!row)return;$('#letterDetailTitle').textContent=`来自 ${row.nickname} 的${row.category==='artwork'?'作品':'寄语'}`;$('#letterDetailMeta').textContent=`${formatDate(row.created_at)}（北京时间）${row.region_label?' · 所在地：'+row.region_label+'（自选）':''}`;$('#letterDetailMessage').textContent=row.message;$('#letterDetailMessage').hidden=!row.message;const img=$('#letterDetailPhoto');img.hidden=!row.imageUrl;if(row.imageUrl)img.src=row.fullImageUrl||row.imageUrl;else img.removeAttribute('src');$('#letterDetail').showModal();return;}
-    const button = event.target.closest('[data-photo]'); if (!button) return; $('#letterLightbox img').src = button.dataset.photo; $('#letterLightbox').showModal(); };
+    if(detail){const row=wallRecords.get(detail.dataset.letter);if(!row)return;$('#letterDetailTitle').textContent=`来自 ${row.nickname} 的${row.category==='artwork'?'作品':'寄语'}`;$('#letterDetailMeta').textContent=`${formatDate(row.created_at)}（北京时间）${row.region_label?' · 所在地：'+row.region_label+'（自选）':''}`;$('#letterDetailMessage').textContent=row.message;$('#letterDetailMessage').hidden=!row.message;const img=$('#letterDetailPhoto');img.hidden=!row.imageUrl;if(row.imageUrl)window.AirLetterImages.show(img,row.imageUrl,row.fullImageUrl,$('#letterDetailImageStatus'));else window.AirLetterImages.clear(img,$('#letterDetailImageStatus'));$('#letterDetail').showModal();return;}
+    const button = event.target.closest('[data-photo]'); if (!button) return; window.AirLetterImages.show($('#letterLightbox img'),button.querySelector('img').src,button.dataset.photo,$('#letterLightboxStatus')); $('#letterLightbox').showModal(); };
   $('#letterLightbox button').onclick = () => $('#letterLightbox').close();
   $('#letterLightbox').onclick = event => { if (event.target === $('#letterLightbox')) $('#letterLightbox').close(); };
   const onRoute = () => { if (location.hash.split('/')[0] === '#messages') init(); else { if ($('#letterDetail').open) $('#letterDetail').close(); if ($('#letterLightbox').open) $('#letterLightbox').close(); if ($('#letterSuccessDialog').open) $('#letterSuccessDialog').close(); } };
