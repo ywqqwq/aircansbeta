@@ -67,7 +67,7 @@ test('production without Turnstile does not load/render a widget and accepts req
   c.node('#letterNickname').value='后台可见昵称';
   await c.node('#letterForm').onsubmit({preventDefault(){}});
   assert.equal(c.submissions.length,1);assert.equal(c.submissions[0].nickname,'后台可见昵称');
-  assert.equal(c.submissions[0].bookletConsent,'yes');assert.equal(c.submissions[0].nameMode,'anonymous');assert.equal(c.submissions[0].turnstile,'');
+  assert.equal('bookletConsent' in c.submissions[0],false);assert.equal(c.submissions[0].nameMode,'anonymous');assert.equal(c.submissions[0].turnstile,'');
 });
 
 test('invalid sitekey fails with a useful message before calling Turnstile and can recover',async t=>{
@@ -130,4 +130,18 @@ test('artwork form makes caption optional, hides region and requires an image; t
   await c.enter('music');assert.equal(c.node('#letterMessage').required,true);assert.equal(c.node('#letterRegionField').hidden,false);assert.equal(c.node('#letterPromptBox').hidden,false);
   await c.node('#letterForm').onsubmit({preventDefault(){}});
   assert.match(c.node('#letterSubmitError').textContent,/寄语请填写/);
+});
+
+test('region picker separates groups, searches all overseas regions, preserves selection during search and clears it when opting out',async t=>{
+  const c=client(t,{...optional,regions:[{value:'CN-SH',label:'上海',group:'国内省级地区'},{value:'GB',label:'英国',group:'海外国家 / 地区'},{value:'IS',label:'冰岛',group:'海外国家 / 地区'}]});await c.enter();
+  assert.equal(c.node('#letterRegionDetails').hidden,true);
+  c.node('#letterRegionGroup').value='domestic';c.node('#letterRegionGroup').onchange();
+  assert.equal(c.node('#letterRegionDetails').hidden,false);assert.match(c.node('#letterRegion').innerHTML,/上海/);assert.doesNotMatch(c.node('#letterRegion').innerHTML,/英国/);
+  c.node('#letterRegion').value='CN-SH';c.node('#letterRegionGroup').value='overseas';c.node('#letterRegionGroup').onchange();
+  assert.equal(c.node('#letterRegion').value,'');assert.match(c.node('#letterRegion').innerHTML,/英国/);assert.doesNotMatch(c.node('#letterRegion').innerHTML,/冰岛/);
+  c.node('#letterRegionSearch').value='冰岛';c.node('#letterRegionSearch').oninput();assert.match(c.node('#letterRegion').innerHTML,/冰岛/);
+  c.node('#letterRegion').value='IS';c.node('#letterRegionSearch').value='不存在的地区';c.node('#letterRegionSearch').oninput();
+  assert.equal(c.node('#letterRegion').value,'IS');assert.match(c.node('#letterRegionResults').textContent,/没有匹配/);
+  c.node('#letterRegionSearch').value='gb';c.node('#letterRegionSearch').oninput();assert.match(c.node('#letterRegion').innerHTML,/英国/);assert.equal(c.node('#letterRegion').value,'IS');
+  c.node('#letterRegionGroup').value='';c.node('#letterRegionGroup').onchange();assert.equal(c.node('#letterRegion').value,'');assert.equal(c.node('#letterRegionDetails').hidden,true);
 });

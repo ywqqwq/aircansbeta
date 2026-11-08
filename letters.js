@@ -36,10 +36,10 @@
     <div class="letter-flow-card" data-letter-step="category" hidden><div class="letter-step-heading"><span class="letter-kicker">第一步 · 选择章节</span><h2 tabindex="-1">想把心意写在哪个章节？</h2><p>每次选择一个章节并提交一封寄语。提交成功后，可以返回这里继续选择其他章节。</p></div><div class="letter-category-list">${categories.filter(c=>!c.artwork).map((c,i) => `<button class="letter-category" data-category="${c.id}" aria-pressed="false"><span class="number">0${i+1}</span><span><strong>${c.title}</strong><small>${c.description}</small></span><span class="check">选择此章节</span></button>`).join('')}</div><section class="letter-artwork-section" aria-label="手写信与手绘"><p class="letter-kicker">另一种表达心意的方式</p><button class="letter-category letter-artwork-choice" data-category="artwork" aria-pressed="false"><span class="number" aria-hidden="true">✎</span><span><strong>手写信与手绘</strong><small>上传一封亲笔写下的信，或一幅为他画的画</small></span><span class="check">选择此章节</span></button></section><div class="letter-step-actions"><button class="letter-link" data-step="welcome">← 返回封面</button><button class="letter-primary" id="letterContinue" disabled>继续填写　 ↗</button></div></div>
     <div class="letter-flow-card" data-letter-step="write" hidden><div class="letter-step-heading"><span class="letter-kicker" id="letterWriteKicker">第二步 · 写下寄语</span><h2 tabindex="-1" id="letterWriteTitle">把心里的话告诉他</h2><p id="letterCategoryLabel"></p></div><form class="letter-form" id="letterForm"><fieldset id="letterFields">
       <div class="letter-field" id="letterNicknameField"><label id="letterNicknameLabel" for="letterNickname">昵称 <b>*</b></label><input id="letterNickname" type="text" autocomplete="nickname" required maxlength="60" placeholder="填写你的昵称" aria-describedby="letterNicknameHelp"><div class="letter-help" id="letterNicknameHelp">最多 30 字，可以使用网名。选择匿名展示时，昵称仅管理员可见。</div></div>
-      <div class="letter-field" id="letterRegionField"><label for="letterRegion">所在地 <span class="letter-help">选填</span></label><select id="letterRegion" aria-describedby="letterRegionHelp"><option value="">不填写所在地</option></select><p class="letter-help" id="letterRegionHelp">由你自行选择，不是 IP 定位；寄语公开时会一起展示。投稿时间由系统自动记录。</p></div>
+      <div class="letter-field" id="letterRegionField"><label for="letterRegionGroup">所在地 <span class="letter-help">选填</span></label><select id="letterRegionGroup"><option value="">不填写所在地</option><option value="domestic">国内省份 / 地区</option><option value="overseas">海外国家 / 地区</option></select><div id="letterRegionDetails" class="letter-region-details" hidden><label for="letterRegionSearch" class="letter-help">搜索地区</label><input id="letterRegionSearch" type="search" autocomplete="off" placeholder="输入地区名称或代码"><label for="letterRegion" id="letterRegionLabel" class="letter-help">选择地区</label><select id="letterRegion" aria-describedby="letterRegionResults letterRegionHelp"><option value="">请选择地区（可留空）</option></select><p id="letterRegionResults" class="letter-help" role="status" aria-live="polite"></p></div><p class="letter-help" id="letterRegionHelp">由你自行选择，不是 IP 定位；寄语公开时会一起展示。投稿时间由系统自动记录。</p></div>
       <div class="letter-field"><label id="letterMessageLabel" for="letterMessage">粉丝寄语 <b>*</b></label><div class="letter-prompts" id="letterPromptBox"><strong>还不知道从何说起？</strong><p>这些提示词也许能给你一些灵感，挑喜欢的话题写就好。</p><ul id="letterPrompts"></ul></div><textarea id="letterMessage" required placeholder="把想对他说的话写在这里……" aria-describedby="letterCount"></textarea><span class="letter-count" id="letterCount" aria-live="polite">0/1000 字</span></div>
-      <div class="letter-field"><label id="letterPhotoLabel" for="letterPhoto">照片 / 手写签名 <span class="letter-help">可选 · 1 张</span></label><div class="letter-upload"><div class="letter-upload-row"><span class="letter-upload-icon" aria-hidden="true">↥</span><div class="letter-upload-copy"><strong id="letterPhotoTitle">添加照片或签名图片</strong><small>支持 JPG / PNG / WebP，原文件最多 12 MB；保存清晰版与小预览图</small></div><button class="letter-pick" id="letterPickPhoto" type="button">选择图片</button><input id="letterPhoto" type="file" accept="image/jpeg,image/png,image/webp" hidden></div><img id="letterPhotoPreview" alt="已选择的图片" hidden><button class="letter-link" id="letterRemovePhoto" type="button" hidden>移除图片</button><p id="letterPhotoStatus" role="status"></p></div></div>
-      <p class="letter-booklet-notice">投稿用于整理送给艾热的小册子。点击提交即表示同意将文字及图片用于该小册子；是否在网站公开，由你另行选择。</p><div class="letter-sharing" aria-label="公开与署名设置"><label class="letter-toggle"><input id="letterPublic" type="checkbox" aria-describedby="letterVisibilityHelp"><span id="letterPublicLabel">将留言公开到平台</span></label><p class="letter-help" id="letterVisibilityHelp">不勾选则不在网站公开；管理员收录后，仍可用于送给艾热的小册子。</p><div id="letterAnonymousChoice" hidden><label class="letter-toggle"><input id="letterUseAnonymous" type="checkbox"><span>匿名展示为「热气球」</span></label></div>
+      <div class="letter-field"><label id="letterPhotoLabel" for="letterPhoto">照片 / 手写签名 <span class="letter-help">可选 · 1 张</span></label><div class="letter-upload"><div class="letter-upload-row"><span class="letter-upload-icon" aria-hidden="true">↥</span><div class="letter-upload-copy"><strong id="letterPhotoTitle">添加照片或签名图片</strong><small>支持 JPG / PNG / WebP；每次 1 张，最多 12 MB、4000 万像素。保留像素尺寸，生成清晰版与预览图</small></div><button class="letter-pick" id="letterPickPhoto" type="button">选择图片</button><input id="letterPhoto" type="file" accept="image/jpeg,image/png,image/webp" hidden></div><img id="letterPhotoPreview" alt="已选择的图片" hidden><button class="letter-link" id="letterRemovePhoto" type="button" hidden>移除图片</button><p id="letterPhotoStatus" role="status"></p></div></div>
+      <div class="letter-sharing" aria-label="公开与署名设置"><label class="letter-toggle"><input id="letterPublic" type="checkbox" aria-describedby="letterVisibilityHelp"><span id="letterPublicLabel">将留言公开到平台</span></label><p class="letter-help" id="letterVisibilityHelp">允许管理员审核后公开留言和图片</p><div id="letterAnonymousChoice" hidden><label class="letter-toggle"><input id="letterUseAnonymous" type="checkbox"><span>匿名展示为「热气球」</span></label></div>
       <p class="letter-help" id="letterAnonymousHint" hidden>公开时署名为「热气球」，填写的昵称或 ID 仅管理员可见。</p>
       </div>
       <div class="letter-honeypot" aria-hidden="true"><label>Website<input id="letterWebsite" type="text" tabindex="-1" autocomplete="off"></label></div>
@@ -48,7 +48,7 @@
     <div class="letter-note" id="letterLocal" hidden>本地预览 · 投稿和审核仅保存在这台电脑，尚未发布到线上。</div>
     </div><dialog class="letter-lightbox" id="letterLightbox" aria-label="寄语照片"><button aria-label="关闭照片">×</button><img alt="寄语附图"></dialog>
     <dialog class="letter-detail" id="letterDetail" aria-labelledby="letterDetailTitle"><button class="letter-dialog-close" id="letterDetailClose" aria-label="关闭寄语详情">×</button><h2 id="letterDetailTitle"></h2><div id="letterDetailMeta" class="letter-meta"></div><p id="letterDetailMessage"></p><img id="letterDetailPhoto" alt="这封寄语的照片" hidden></dialog>
-    <dialog class="letter-receipt-dialog" id="letterSuccessDialog" aria-labelledby="letterSuccessTitle" aria-describedby="letterSuccessText"><button class="letter-dialog-close" id="letterCloseReceipt" aria-label="关闭成功提示">×</button><span class="letter-receipt-check" aria-hidden="true">✓</span><h2 id="letterSuccessTitle" tabindex="-1" autofocus>寄语提交成功</h2><p class="letter-receipt-intro">感谢你对艾热的爱。可右键或长按下方图片保存这封信笺。</p><img id="letterReceiptImage" alt="本次提交的寄语信笺"><p id="letterReceiptError" class="letter-error" role="status" hidden>寄语已提交成功，但信笺图片生成失败。你可以保存下面的文字，无需再次提交。</p><p id="letterReceiptFallback" hidden></p><a class="letter-secondary letter-download" id="letterDownload" download>下载信笺 JPG</a><p class="letter-help" id="letterSuccessText"></p><div class="letter-receipt-actions"><button class="letter-secondary" id="letterWriteAgain">继续选择章节</button><button class="letter-primary" id="letterDone">返回寄语墙</button></div></dialog>`;
+    <dialog class="letter-receipt-dialog" id="letterSuccessDialog" aria-labelledby="letterSuccessTitle"><button class="letter-dialog-close" id="letterCloseReceipt" aria-label="关闭成功提示">×</button><span class="letter-receipt-check" aria-hidden="true">✓</span><h2 id="letterSuccessTitle" tabindex="-1" autofocus>寄语提交成功</h2><p class="letter-receipt-intro">感谢你对艾热的爱。可右键或长按下方图片保存这封信笺。</p><img id="letterReceiptImage" alt="本次提交的寄语信笺"><p id="letterReceiptError" class="letter-error" role="status" hidden>寄语已提交成功，但信笺图片生成失败。你可以保存下面的文字，无需再次提交。</p><p id="letterReceiptFallback" hidden></p><a class="letter-secondary letter-download" id="letterDownload" download>下载信笺 JPG</a><div class="letter-receipt-actions"><button class="letter-secondary" id="letterWriteAgain">继续选择章节</button><button class="letter-primary" id="letterDone">返回寄语墙</button></div></dialog>`;
 
   async function api(url, options) {
     const response = await fetch(url, { cache: 'no-store', ...options });
@@ -123,17 +123,34 @@
     $('#letterUseAnonymous').disabled = isPrivate;
     const anonymous = nameMode() === 'anonymous';
     $('#letterAnonymousHint').hidden = !anonymous;
-    $('#letterVisibilityHelp').textContent = isPrivate ? '不勾选则不在网站公开；管理员收录后，仍可用于送给艾热的小册子。' : (isArtwork()?'允许管理员审核后公开作品图片和附言；也可能仅收录入册。可选择匿名展示。':'允许管理员审核后公开留言和图片；也可能仅收录入册。可选择匿名展示。');
+    $('#letterVisibilityHelp').textContent = '允许管理员审核后公开留言和图片';
+  }
+  let regionOptions=[];
+  const commonCountries=['US','GB','AU','CA','JP','KR','SG','NZ','DE','FR','MY','RU'];
+  function renderRegions() {
+    const group=$('#letterRegionGroup').value, select=$('#letterRegion'), selected=select.value;
+    const overseas=group==='overseas', query=$('#letterRegionSearch').value.trim().toLocaleLowerCase();
+    $('#letterRegionDetails').hidden=!group;
+    select.disabled=!group||isArtwork();
+    $('#letterRegionLabel').textContent=overseas?'选择国家 / 地区':'选择省份 / 地区';
+    $('#letterRegionSearch').placeholder=overseas?'搜索国家名称或代码，如英国 / GB':'搜索省份，如上海';
+    const available=regionOptions.filter(row=>row.group===(overseas?'海外国家 / 地区':'国内省级地区'));
+    const matching=group?available.filter(row=>query?row.label.toLocaleLowerCase().includes(query)||row.value.toLocaleLowerCase().includes(query):!overseas||commonCountries.includes(row.value)):[];
+    const visible=matching.slice(0,34), kept=available.find(row=>row.value===selected);
+    // Searching must not silently discard a previously selected region.
+    if(group&&kept&&!visible.some(row=>row.value===selected))visible.unshift(kept);
+    select.innerHTML='<option value="">请选择地区（可留空）</option>'+visible.map(row=>`<option value="${escape(row.value)}">${escape(row.label)}${query&&row.value===selected&&!matching.includes(row)?'（已选择）':''}</option>`).join('');
+    select.value=group&&kept?selected:'';
+    $('#letterRegionResults').textContent=!group?'':!query&&overseas?'先显示常用地区；输入名称或代码可搜索全部国家 / 地区。':!matching.length?'没有匹配结果，请换个关键词；原有选择会保留。':matching.length>34?`找到 ${matching.length} 个结果，先显示 34 个，请补充关键词。`:`找到 ${matching.length} 个地区。`;
   }
   function updateRegions(settings) {
-    const select=$('#letterRegion'), selected=select.value;
-    select.innerHTML='<option value="">不填写所在地</option>';
-    for(const group of ['国内省级地区','海外国家 / 地区']) {
-      const options=(settings.regions || []).filter(row=>row.group===group);
-      if(options.length)select.innerHTML+=`<optgroup label="${group}">${options.map(row=>`<option value="${escape(row.value)}">${escape(row.label)}</option>`).join('')}</optgroup>`;
-    }
-    select.value=(settings.regions || []).some(row=>row.value===selected)?selected:'';
+    regionOptions=settings.regions||[];
+    const selected=regionOptions.find(row=>row.value===$('#letterRegion').value);
+    if(selected)$('#letterRegionGroup').value=selected.group==='国内省级地区'?'domestic':'overseas';
+    renderRegions();
   }
+  $('#letterRegionGroup').onchange=()=>{$('#letterRegion').value='';$('#letterRegionSearch').value='';renderRegions();changed();};
+  $('#letterRegionSearch').oninput=renderRegions;
   $('#letterRegion').onchange=changed;
   function validate() {
     const count = Array.from($('#letterMessage').value.trim()).length, name = Array.from($('#letterNickname').value.trim()).length;
@@ -256,12 +273,12 @@
       if (needsChallenge() && !token) throw Error('请先完成人机验证。');
       submitting = true; refreshSubmit(); $('#letterFields').disabled = true; $('#letterBackCategory').disabled = true; $('#letterSubmit').textContent = '正在寄出…';
       const body = new FormData();
-      for (const [key,value] of Object.entries({ bookletConsent:'yes', nickname: $('#letterNickname').value.trim(), nameMode: nameMode(), region: isArtwork() ? '' : $('#letterRegion').value, visibility: visibility(), message: $('#letterMessage').value.trim(), category, requestKey, turnstile:token, website:$('#letterWebsite').value })) body.append(key,value);
+      for (const [key,value] of Object.entries({ nickname: $('#letterNickname').value.trim(), nameMode: nameMode(), region: isArtwork() ? '' : $('#letterRegion').value, visibility: visibility(), message: $('#letterMessage').value.trim(), category, requestKey, turnstile:token, website:$('#letterWebsite').value })) body.append(key,value);
       if (photo) body.append('image',photo,'photo.jpg');
       if (previewPhoto) body.append('preview',previewPhoto,'preview.jpg');
       const result = await api('/api/letters', { method:'POST',body,signal:AbortSignal.timeout(45000) });
       $('#letterSuccessHeading').textContent=$('#letterSuccessTitle').textContent=isArtwork()?'作品提交成功':'寄语提交成功';
-      $('#letterSuccessText').textContent = visibility() === 'private' ? `你的${isArtwork()?'作品':'寄语'}已收下，正在等待收录审核。收录后可用于小册子，不会出现在公开寄语墙。` : `你的${isArtwork()?'作品':'寄语'}已提交，正在等待管理员审核。收录后可用于小册子；管理员确认公开后，才会按所选署名出现在“大家的寄语”中。`;
+
       createReceipt({ id: result.id, nickname: nameMode() === 'anonymous' ? '热气球' : $('#letterNickname').value.trim(), message: $('#letterMessage').value.trim(), category: title(category), created_at: result.created_at, region: isArtwork() ? '' : (config.regions || []).find(row=>row.value===$('#letterRegion').value)?.label || '' });
       setStep('success');
       if (location.hash.split('/')[0] === '#messages') openReceipt();
