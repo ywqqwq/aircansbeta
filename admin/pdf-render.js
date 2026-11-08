@@ -59,7 +59,7 @@ export async function buildLetterPdf(snapshot,scope,{fetchPhoto,signal,onProgres
       }
       const name=row.name_mode==='anonymous'?'热气球':row.nickname;
       for(const [continuation,page] of pages.entries()) {
-        base();text(`${String(index+1).padStart(3,'0')} / ${categories[row.category]||'粉丝寄语'}${continuation?' · 续页':''}`,M,220,26,'#477f9a');
+        base();text(`${String(index+1).padStart(3,'0')} / ${categories[row.category]||'歌迷寄语'}${continuation?' · 续页':''}`,M,220,26,'#477f9a');
         let nameSize=44;ctx.font=`600 ${nameSize}px ${font}`;
         while(ctx.measureText(name).width>W-2*M&&nameSize>24) {nameSize--;ctx.font=`600 ${nameSize}px ${font}`;}
         text(name,M,302,nameSize,'#294f62',600);

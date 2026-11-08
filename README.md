@@ -1,8 +1,8 @@
-# 艾热 Air 粉丝网站
+# 艾热 Air 歌迷网站
 
 一个可以直接托管的静态网站，包含「来时的路」「散落的歌」「TMI 时刻」「舞台」、「VLOG」和「访谈」。使用 HTML、CSS 和 JavaScript，无需安装前端依赖或执行构建。
 
-新增「粉丝寄语」模块（内测版）：前台 `#messages`、后台 `/admin/`。原内容页仍是静态页面；寄语使用 Pages Functions＋D1＋私有 R2。完整本地运行、管理员登录和 Cloudflare 配置见 [LETTERS-SETUP.md](LETTERS-SETUP.md)。包含寄语功能的版本必须使用 `node scripts/prepare-site.mjs` 生成 `.site` 作为 Pages 输出，不能直接发布仓库根目录。下面旧的静态上传说明仅适用于原静态版本。
+新增「歌迷寄语」模块（内测版）：前台 `#messages`、后台 `/admin/`。原内容页仍是静态页面；寄语使用 Pages Functions＋D1＋私有 R2。完整本地运行、管理员登录和 Cloudflare 配置见 [LETTERS-SETUP.md](LETTERS-SETUP.md)。包含寄语功能的版本必须使用 `node scripts/prepare-site.mjs` 生成 `.site` 作为 Pages 输出，不能直接发布仓库根目录。下面旧的静态上传说明仅适用于原静态版本。
 
 ## 内测部署到 Cloudflare Pages
 

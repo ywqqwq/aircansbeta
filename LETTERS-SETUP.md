@@ -1,8 +1,8 @@
-# 粉丝寄语：本地预览与 Cloudflare 配置
+# 歌迷寄语：本地预览与 Cloudflare 配置
 
 当前新增功能：站内 `#messages`、最多 1000 字＋1 张选填照片、四个文字章节和独立的手写信与手绘入口、按章节显示填写提示、选择是否公开及昵称/匿名署名、填写后直接提交、待审核提交、审核后公开、图片权限检查、多人审核、操作记录、主管理员管理审核员与导出文字、图片 ZIP / 记录 JSON。
 
-本仓库为内测版代码。D1/R2/Access 资源需在自己的 Cloudflare 账号中创建和绑定，Turnstile 为可选项。参考站的真实投稿、图片、账号与 PDF 没有迁入；当前支持管理员生成图文 PDF，不包含点赞、回复或粉丝账号。
+本仓库为内测版代码。D1/R2/Access 资源需在自己的 Cloudflare 账号中创建和绑定，Turnstile 为可选项。参考站的真实投稿、图片、账号与 PDF 没有迁入；当前支持管理员生成图文 PDF，不包含点赞、回复或歌迷账号。
 
 ## 本地体验
 
@@ -12,7 +12,7 @@
 node scripts/serve-letters.mjs
 ```
 
-- 粉丝入口：`http://127.0.0.1:4178/#messages`
+- 歌迷入口：`http://127.0.0.1:4178/#messages`
 - 管理入口：`http://127.0.0.1:4178/admin/`
 - 本地测试身份：`owner@aircans.test`，无真实登录，只监听本机。
 - 测试数据保存在 `.letters-local/letters.sqlite`，照片在 `.letters-local/photos/`。此目录已忽略，不能上传。

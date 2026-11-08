@@ -220,7 +220,7 @@ $('.close').onclick=()=>$('#detail').close();$('#detail').addEventListener('clic
 $('#detail').addEventListener('close',()=>{$('#detail').querySelectorAll('iframe').forEach(frame=>frame.remove());$('#detail').classList.remove('media-dialog')});
 const scrollPositions=new Map();let routeKey='';
 if('scrollRestoration' in history)history.scrollRestoration='manual';
-const pageTitles={journey:'来时的路',music:'散落的歌',stories:'TMI 时刻',stage:'舞台',vlog:'VLOG',interviews:'访谈',messages:'粉丝寄语'};
+const pageTitles={journey:'来时的路',music:'散落的歌',stories:'TMI 时刻',stage:'舞台',vlog:'VLOG',interviews:'访谈',messages:'歌迷寄语'};
 function renderRoute(){
  if(routeKey)scrollPositions.set(routeKey,window.scrollY);
  const [requested,requestedChapter,requestedTopic]=location.hash.slice(1).split('/');const page=Object.hasOwn(pageTitles,requested)?requested:'journey';if(!Object.hasOwn(pageTitles,requested))history.replaceState(null,'','#journey');
