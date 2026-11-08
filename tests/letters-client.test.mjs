@@ -14,7 +14,7 @@ function client(t, settings=optional) {
     if (!nodes.has(selector)) nodes.set(selector, {
       value:'', checked:false, hidden:false, disabled:false, textContent:'', dataset:{},
       classList:{toggle(){}}, focus(){}, scrollIntoView(){}, replaceChildren(){},
-      setAttribute(){},removeAttribute(){},append(){},remove(){},showModal(){},close(){},
+      before(other){this.beforeNode=other;},setAttribute(){},removeAttribute(){},append(){},remove(){},showModal(){},close(){},
       querySelector:node, reset(){}, getContext(){return null;}
     });
     return nodes.get(selector);
@@ -124,10 +124,11 @@ test('artwork form makes caption optional, hides region and requires an image; t
   const c=client(t);await c.enter('artwork');
   assert.equal(c.node('#letterMessage').required,false);assert.equal(c.node('#letterRegionField').hidden,true);assert.equal(c.node('#letterPromptBox').hidden,true);
   assert.match(c.node('#letterNicknameLabel').innerHTML,/ID/);
+  assert.equal(c.node('#letterMessageField').beforeNode,c.node('#letterPhotoField'));
   c.node('#letterNickname').value='artist_id';c.node('#letterMessage').value='';
   await c.node('#letterForm').onsubmit({preventDefault(){}});
   assert.equal(c.submissions.length,0);assert.match(c.node('#letterSubmitError').textContent,/上传.*图片/);
-  await c.enter('music');assert.equal(c.node('#letterMessage').required,true);assert.equal(c.node('#letterRegionField').hidden,false);assert.equal(c.node('#letterPromptBox').hidden,false);
+  await c.enter('music');assert.equal(c.node('#letterPhotoField').beforeNode,c.node('#letterMessageField'));assert.equal(c.node('#letterMessage').required,true);assert.equal(c.node('#letterRegionField').hidden,false);assert.equal(c.node('#letterPromptBox').hidden,false);
   await c.node('#letterForm').onsubmit({preventDefault(){}});
   assert.match(c.node('#letterSubmitError').textContent,/寄语请填写/);
 });

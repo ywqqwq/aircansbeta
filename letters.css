@@ -277,3 +277,20 @@ body:has(#letterSuccessDialog[open]){overflow:hidden}
 /* Keep the optional location at the end, with only two controls. */
 .letter-region-row{display:grid;grid-template-columns:minmax(170px,.7fr) minmax(0,1fr);gap:12px;align-items:start}.letter-region-row>#letterRegionDetails{min-width:0}.letter-region-row input{margin:0}#letterRegionResults:empty{display:none}
 @media(max-width:600px){.letter-region-row{grid-template-columns:1fr;gap:10px}}
+
+/* Review collection first; manage publication inside the collection. */
+.admin-shell{max-width:1120px}.admin-stages{display:flex;gap:14px;margin:28px 0}
+.admin-stages button{flex:1;min-width:0;text-align:left;border:1px solid var(--letter-line);background:#ffffffa8;border-radius:14px;padding:20px;color:var(--letter-ink)}
+.admin-stages button[aria-pressed=true]{background:#e1f0f6;border-color:#80b1c2;box-shadow:0 3px 14px #326d8010}
+.admin-stages span,.admin-stages small{display:block}.admin-stages span{font-size:14px;font-weight:600}.admin-stages strong{display:block;font-size:30px;font-weight:500;margin:10px 0}.admin-stages small{font-size:12px;color:var(--letter-muted)}
+.admin-toolbar h2{font-size:21px;margin:0 0 6px;font-weight:600}.admin-toolbar .letter-help{margin:0;max-width:690px}.admin-toolbar{align-items:flex-start}
+.admin-publication-filters{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--letter-line);padding-bottom:16px}.admin-publication-filters span{margin-left:6px;font-variant-numeric:tabular-nums}
+.admin-publication-filters button[aria-pressed=true]{background:#dceef6;border-color:#adccda}
+.admin-card{border-radius:14px;padding:26px 28px}.admin-chapter{display:block;font-size:11px;letter-spacing:.08em;color:var(--letter-muted);margin-bottom:8px}.admin-card h3{font-size:18px}.admin-meta{display:block;margin:12px 0}
+.admin-badge{align-self:flex-start;background:#edf3f6;color:#557781;border-radius:30px;padding:6px 12px;font-size:12px;white-space:nowrap}.admin-badge.is-public{background:#dbf0ec;color:#2d7463}
+.admin-privacy{display:flex;flex-wrap:wrap;gap:10px 24px;background:#f0f7fa;color:#527481;padding:12px 15px;border-radius:8px}.admin-message{margin:18px 0}
+.admin-entry.is-artwork{display:flex;flex-direction:column}.admin-entry.is-artwork .letter-photo-button{order:-1;margin-top:12px;align-self:flex-start}.admin-entry.is-artwork img{max-height:none;width:auto;max-width:min(100%,640px);object-fit:contain}
+.admin-entry .letter-photo-button span{display:block;font-size:12px;color:var(--letter-muted);margin-top:8px}.admin-entry .letter-photo-button{background:#f6fafc;padding:12px;border-radius:8px;max-width:100%}
+.admin-reason{background:#f3f7f9;border-radius:6px}.admin-history{border-radius:8px;margin-top:14px}.admin-panel{border-radius:14px}.admin-pdf-panel h2{color:var(--letter-ink)}.admin-pdf-panel label{color:var(--letter-muted)}
+.letters-admin select{font:inherit;font-size:14px;padding:10px;border:1px solid var(--letter-line);border-radius:8px;color:var(--letter-ink);background:white;max-width:100%}.admin-export-actions{align-items:center}
+@media(max-width:600px){.admin-stages{gap:8px;flex-wrap:wrap}.admin-stages button{padding:14px 10px}.admin-stages strong{font-size:25px}.admin-stages small{font-size:11px;line-height:1.6}.admin-stages span{font-size:13px}.admin-card{padding:20px 16px}.admin-toolbar h2{font-size:18px}.admin-toolbar{gap:16px}.admin-publication-filters{gap:0}.admin-publication-filters button{padding:8px 10px}.admin-dialog{box-sizing:border-box}}

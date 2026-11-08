@@ -1,4 +1,4 @@
-import {PAGE_WIDTH as W,PAGE_HEIGHT as H,MARGIN as M,TEXT_TOP,LINE_HEIGHT,CONTENT_BOTTOM,PDF_SCOPES,selectPdfLetters,wrapText,layoutLetter,ImagePdf} from './pdf-core.js?v=20261108-3';
+import {PAGE_WIDTH as W,PAGE_HEIGHT as H,MARGIN as M,TEXT_TOP,LINE_HEIGHT,CONTENT_BOTTOM,PDF_SCOPES,selectPdfLetters,wrapText,layoutLetter,ImagePdf} from './pdf-core.js?v=20261108-6';
 const categories={music:'同频共振的音乐',moments:'满怀期待的相遇',wishes:'关于你',tour:'满怀期待的相遇',free:'系一只心愿气球',artwork:'手写信与手绘'};
 const statuses={pending:'待审核',approved:'已收录',rejected:'不收录',hidden:'已下架'};
 const font='"PingFang SC","Microsoft YaHei",system-ui,sans-serif';

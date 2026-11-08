@@ -361,7 +361,7 @@ test('legacy moments and tour merge in display/filtering while retaining origina
   assert.equal((await body(await handleRequest(get('/api/letters?category=free'),env))).total,1);
 });
 
-test('collection is independent of publication, private consent cannot be overridden, and exports include only collected consenting submissions',async t=>{
+test('collection is independent of publication, private consent cannot be overridden, and exports include all collected submissions',async t=>{
   const {env}=fixture(t);
   const a=await body(await handleRequest(post({bookletConsent:'yes'}),env,owner),201);
   const b=await body(await handleRequest(post({bookletConsent:'yes',visibility:'private'}),env,owner),201);
@@ -372,14 +372,14 @@ test('collection is independent of publication, private consent cannot be overri
   await body(await handleRequest(mutation(`/api/admin/letters/${old.id}`,{status:'approved',published:false,version:1}),env,owner));
   assert.equal((await body(await handleRequest(get('/api/letters'),env))).total,0);
   const collected=await body(await handleRequest(get('/api/admin/export?scope=collected'),env,owner));
-  assert.deepEqual(new Set(collected.letters.map(r=>r.id)),new Set([a.id,b.id]));
+  assert.deepEqual(new Set(collected.letters.map(r=>r.id)),new Set([a.id,b.id,old.id]));
   assert.equal((await body(await handleRequest(get('/api/admin/export?scope=public'),env,owner))).letters.length,0);
   await body(await handleRequest(mutation(`/api/admin/letters/${a.id}`,{status:'approved',published:true,version:2}),env,owner));
   assert.equal((await body(await handleRequest(get('/api/letters'),env))).total,1);
   await body(await handleRequest(mutation(`/api/admin/letters/${a.id}`,{status:'approved',published:false,version:3}),env,owner));
   assert.equal((await body(await handleRequest(get('/api/letters'),env))).total,0);
   for(const suffix of ['', '?size=preview']) assert.equal((await handleRequest(get(`/api/images/${a.id}${suffix}`),env)).status,404);
-  assert.equal((await body(await handleRequest(get('/api/admin/export?scope=collected'),env,owner))).letters.length,2);
+  assert.equal((await body(await handleRequest(get('/api/admin/export?scope=collected'),env,owner))).letters.length,3);
   const history=(await body(await handleRequest(get(`/api/admin/letters/${a.id}/history`),env,owner))).results;
   assert.equal(history.length,3);assert.match(history[0].reason,/1 → 0/);
   await body(await handleRequest(mutation(`/api/admin/letters/${old.id}`,{status:'approved',published:false,confirmBookletConsent:true,version:2}),env,owner));
@@ -421,6 +421,38 @@ test('upgrading existing approved public and private rows preserves visibility w
   const {env}=fixture(t);
   for(const visibility of ['public','private'])await env.DB.prepare("INSERT INTO letters(id,request_key,fingerprint,nickname,message,category,created_at,status,visibility) VALUES (?,?,?,'旧投稿','保留原文','music','2026-11-07','approved',?)").bind(visibility,visibility,visibility,visibility).run();
   const visible=await body(await handleRequest(get('/api/letters'),env));assert.equal(visible.total,1);assert.equal(visible.letters[0].id,'public');
-  assert.equal((await body(await handleRequest(get('/api/admin/export?scope=collected'),env,owner))).letters.length,0);
+  assert.equal((await body(await handleRequest(get('/api/admin/export?scope=collected'),env,owner))).letters.length,2);
   assert.equal((await env.DB.prepare('SELECT count(*) n FROM audit_log').first()).n,0);
+});
+
+test('collected publication filters follow publish, withdrawal and republish without removing collection',async t=>{
+  const {env}=fixture(t);
+  const {id}=await body(await handleRequest(post(),env,owner),201);
+  const privateRow=await body(await handleRequest(post({visibility:'private'}),env,owner),201);
+  for(const key of [id,privateRow.id])await body(await handleRequest(mutation(`/api/admin/letters/${key}`,{status:'approved',published:false,version:1}),env,owner));
+  const list=async filter=>body(await handleRequest(get(`/api/admin/letters?status=approved&publication=${filter}`),env,owner));
+  const ready=await list('ready');assert.deepEqual(ready.letters.map(r=>r.id),[id]);assert.equal(ready.counts.approved,2);assert.equal(ready.counts.private,1);
+  assert.equal((await handleRequest(get(`/api/admin/images/${id}?scope=collected`),env,owner)).status,200);
+  await body(await handleRequest(mutation(`/api/admin/letters/${privateRow.id}`,{status:'approved',published:true,version:2}),env,owner),400);
+  await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',published:true,version:2}),env,owner));
+  assert.equal((await list('published')).letters[0].ever_published,1);assert.equal((await list('ready')).total,0);
+  await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',published:false,version:3}),env,owner));
+  assert.equal((await list('withdrawn')).total,1);assert.equal((await list('published')).total,0);assert.equal((await list('all')).total,2);
+  assert.equal((await handleRequest(get(`/api/images/${id}`),env)).status,404);
+  assert.equal((await body(await handleRequest(get('/api/admin/export?scope=collected'),env,owner))).letters.length,2);
+  await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',published:true,version:4}),env,owner));
+  assert.equal((await list('withdrawn')).total,0);assert.equal((await list('published')).total,1);
+  assert.equal((await handleRequest(get(`/api/images/${id}`),env)).status,200);
+  const history=await body(await handleRequest(get(`/api/admin/letters/${id}/history`),env,owner));assert.equal(history.results.length,4);assert.match(history.results[0].reason,/重新公开/);
+  await body(await handleRequest(get('/api/admin/letters?status=approved&publication=bad'),env,owner),400);
+});
+
+test('publication history upgrade distinguishes previously withdrawn rows without changing review state or audit',async t=>{
+  const {env}=fixture(t),db=env.DB;
+  await db.prepare('ALTER TABLE letters ADD COLUMN published INTEGER').run();
+  for(const [id,published] of [['past',0],['ready',0],['live',1]])await db.prepare("INSERT INTO letters(id,request_key,fingerprint,nickname,message,category,status,created_at,published) VALUES (?,?,?,'历史昵称','原文','music','approved','2026-11-07',?)").bind(id,id,id,published).run();
+  await db.prepare("INSERT INTO audit_log(letter_id,actor,from_status,to_status,reason,created_at) VALUES ('past','owner@example.com','approved','approved','公开：1 → 0；入册用途确认：0 → 0。仅收录，不公开','2026-11-07')").run();
+  await ensureLetterSchema(db);await ensureLetterSchema(db);
+  assert.deepEqual((await db.prepare('SELECT id,status,published,ever_published FROM letters ORDER BY id').all()).results.map(row=>({...row})),[{id:'live',status:'approved',published:1,ever_published:1},{id:'past',status:'approved',published:0,ever_published:1},{id:'ready',status:'approved',published:0,ever_published:0}]);
+  assert.equal((await db.prepare('SELECT count(*) n FROM audit_log').first()).n,1);
 });

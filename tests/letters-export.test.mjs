@@ -33,11 +33,11 @@ test('missing images, invalid content and cancellation never produce an incomple
   await assert.rejects(buildArchive(snapshot,0,{signal:controller.signal,fetchImage:()=>assert.fail('cancelled')}),{name:'AbortError'});
   await assert.rejects(buildArchive(snapshot,2,{fetchImage(){}}),/无效/);
 });
-test('collected material ZIP sorts chapters, excludes uncollected/unconfirmed rows and masks anonymous IDs everywhere',async()=>{
+test('collected material ZIP sorts chapters, excludes uncollected rows and masks anonymous IDs everywhere',async()=>{
   const accepted={...rows[0],id:'accepted',category:'artwork',status:'approved',booklet_consent:1,published:0};
   const input={exportedAt:snapshot.exportedAt,scope:'collected',letters:[accepted,{...accepted,id:'pending',status:'pending'},{...accepted,id:'legacy',booklet_consent:0},{...accepted,id:'rejected',status:'rejected'}]};
-  const files=await unpack(await buildArchive(input,0,{fetchImage:async id=>{assert.equal(id,'accepted');return {type:'image/png',bytes:photo};}}));
-  const record=JSON.parse(files['letters.json']).letters;assert.equal(record.length,1);assert.equal(record[0].nickname,'热气球');
+  const files=await unpack(await buildArchive(input,0,{fetchImage:async id=>{assert.ok(['accepted','legacy'].includes(id));return {type:'image/png',bytes:photo};}}));
+  const record=JSON.parse(files['letters.json']).letters;assert.equal(record.length,2);assert.equal(record[0].nickname,'热气球');
   assert.match(record[0].photoFile,/chapters\/05-手写信与手绘\/0001-accepted\/photo.png/);
   assert.deepEqual(files[record[0].photoFile],Buffer.from(photo));
   for(const [name,bytes] of Object.entries(files))if(!name.endsWith('.png'))assert.ok(!bytes.toString().includes('原昵称'),name);

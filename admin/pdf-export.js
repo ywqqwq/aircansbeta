@@ -1,4 +1,4 @@
-import {buildLetterPdf} from './pdf-render.js?v=20261108-3';
+import {buildLetterPdf} from './pdf-render.js?v=20261108-6';
 const $=selector=>document.querySelector(selector);
 const start=$('#adminExportPdf'),scope=$('#adminPdfScope'),cancel=$('#adminPdfCancel'),status=$('#adminPdfStatus'),error=$('#adminPdfError'),links=$('#adminPdfLinks');
 let controller=null,downloadURL='';

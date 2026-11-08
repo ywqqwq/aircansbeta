@@ -50,3 +50,8 @@ test('rendered PDF masks anonymous names and refuses missing images or cancellat
   const controller=new AbortController();controller.abort();
   await assert.rejects(buildLetterPdf(snapshot,'all',{signal:controller.signal,fetchPhoto(){}}),{name:'AbortError'});
 });
+
+test('collected PDF includes private and withdrawn collection without a separate booklet flag',()=>{
+  const rows=[{status:'approved',visibility:'private',published:0,booklet_consent:0},{status:'approved',visibility:'public',published:0,booklet_consent:0},{status:'pending',visibility:'public',published:0},{status:'rejected'}];
+  assert.deepEqual(selectPdfLetters({letters:rows},'collected'),rows.slice(0,2));assert.deepEqual(selectPdfLetters({letters:rows},'public'),[]);
+});
