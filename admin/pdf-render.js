@@ -1,4 +1,4 @@
-import {PAGE_WIDTH as W,PAGE_HEIGHT as H,MARGIN as M,TEXT_TOP,LINE_HEIGHT,CONTENT_BOTTOM,PDF_SCOPES,selectPdfLetters,wrapText,layoutLetter,ImagePdf} from './pdf-core.js?v=20261108-6';
+import {PAGE_WIDTH as W,PAGE_HEIGHT as H,MARGIN as M,TEXT_TOP,LINE_HEIGHT,CONTENT_BOTTOM,PDF_SCOPES,selectPdfLetters,wrapText,layoutLetter,ImagePdf} from './pdf-core.js?v=20261108-8';
 const categories={music:'同频共振的音乐',moments:'满怀期待的相遇',wishes:'关于你',tour:'满怀期待的相遇',free:'系一只心愿气球',artwork:'手写信与手绘'};
 const statuses={pending:'待审核',approved:'已收录',rejected:'不收录',hidden:'已下架'};
 const font='"PingFang SC","Microsoft YaHei",system-ui,sans-serif';
@@ -9,16 +9,16 @@ async function decodePhoto(blob,signal) {
   try {signal?.throwIfAborted();image.src=url;await image.decode();signal?.throwIfAborted();return image;}
   finally {signal?.removeEventListener('abort',abort);URL.revokeObjectURL(url);}
 }
-export async function buildLetterPdf(snapshot,scope,{fetchPhoto,signal,onProgress=()=>{}}) {
+export async function buildLetterPdf(snapshot,scope,{fetchPhoto,signal,onProgress=()=>{},preview=false}) {
   const rows=selectPdfLetters(snapshot,scope);
   if(!rows.length) throw new Error('所选范围内还没有寄语。');
   signal?.throwIfAborted();await document.fonts.ready;
   const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;
   const ctx=canvas.getContext('2d');if(!ctx)throw new Error('当前浏览器无法生成 PDF，请换用电脑浏览器重试。');
-  const pdf=new ImagePdf();let pageNo=0;
+  const pdf=new ImagePdf(),previewPages=[];let pageNo=0;
   function text(value,x,y,size=30,color='#294f62',weight=400) {ctx.fillStyle=color;ctx.font=`${weight} ${size}px ${font}`;ctx.fillText(value,x,y);}
   function base() {
-    ctx.fillStyle='#f3faff';ctx.fillRect(0,0,W,H);ctx.strokeStyle='#c4dfea';ctx.lineWidth=2;ctx.strokeRect(66,66,W-132,H-132);
+    ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,H);ctx.strokeStyle='#c4dfea';ctx.lineWidth=2;ctx.strokeRect(66,66,W-132,H-132);
     text('A LETTER TO AIR',M,137,22,'#6a91a5');ctx.strokeStyle='#c4dfea';ctx.beginPath();ctx.moveTo(M,H-155);ctx.lineTo(W-M,H-155);ctx.stroke();
     text('陪你千里又万里',M,H-105,22,'#587887');ctx.textAlign='right';text(String(++pageNo).padStart(3,'0'),W-M,H-105,22,'#587887');ctx.textAlign='left';
   }
@@ -26,7 +26,7 @@ export async function buildLetterPdf(snapshot,scope,{fetchPhoto,signal,onProgres
     signal?.throwIfAborted();
     const jpeg=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.88));
     if(!jpeg)throw new Error('PDF 页面生成失败，请重试。');
-    signal?.throwIfAborted();pdf.addPage(jpeg);
+    signal?.throwIfAborted();pdf.addPage(jpeg);if(preview)previewPages.push(jpeg);
     await new Promise(resolve=>setTimeout(resolve,0));
   }
   try {
@@ -67,6 +67,6 @@ export async function buildLetterPdf(snapshot,scope,{fetchPhoto,signal,onProgres
       if(photo)photo.src='';
       onProgress(index+1,rows.length,pageNo);
     }
-    signal?.throwIfAborted();return {blob:pdf.finish(),count:rows.length,pages:pageNo};
+    signal?.throwIfAborted();return {blob:pdf.finish(),count:rows.length,pages:pageNo,previewPages};
   } finally {canvas.width=0;canvas.height=0;}
 }

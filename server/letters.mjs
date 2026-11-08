@@ -1,3 +1,4 @@
+import { ensurePasswordSchema, sessionIdentity, accessLogin, authRequest, manageAccounts } from './password-auth.mjs';
 import { verifyAccess } from './auth.mjs';
 import { regions, validRegion, regionLabel } from './regions.mjs';
 import { ensureLetterSchema } from './schema.mjs';
@@ -33,7 +34,7 @@ export async function boundedBody(request, max = MAX_BODY) {
 }
 async function readJSON(request) {
   if (!request.headers.get('content-type')?.startsWith('application/json')) throw error(415, '请求格式不正确。');
-  try { return JSON.parse(new TextDecoder().decode(await boundedBody(request, 8000))); }
+  try { const data=JSON.parse(new TextDecoder().decode(await boundedBody(request,8000)));if(!data||typeof data!=='object'||Array.isArray(data))throw error(400,'请求内容无效。');return data; }
   catch (e) { if (e.status) throw e; throw error(400, '请求内容无效。'); }
 }
 function sameOrigin(request) {
@@ -48,11 +49,13 @@ export function imageType(bytes) {
 }
 async function admin(request, env, local) {
   // Local identity is injected by the loopback-only dev server; never read from env or headers.
+  const password=await sessionIdentity(request,env,local);
+  if(password){if(password.mustChange&&new URL(request.url).pathname!=='/api/admin/session')throw error(403,'请先修改初始密码。');return password;}
   const email = local?.email || await verifyAccess(request, env);
-  if (email === env.OWNER_EMAIL?.toLowerCase().trim()) return { email, role: 'owner' };
+  if (email === env.OWNER_EMAIL?.toLowerCase().trim()) return { email, role: 'owner',method:local?'local':'access' };
   const row = await env.DB.prepare('SELECT active FROM reviewers WHERE email = ?').bind(email).first();
   if (!row?.active) throw error(403, '此邮箱没有管理权限，或权限已被撤销。');
-  return { email, role: 'reviewer' };
+  return { email, role: 'reviewer',method:local?'local':'access' };
 }
 async function limit(request, env) {
   if (!env.RATE_LIMIT_SALT) throw error(503, '投稿服务尚未配置完成。');
@@ -194,16 +197,24 @@ export async function handleRequest(request, env, local = null) {
     await ensureLetterSchema(env.DB);
     if (path === '/api/config' && method === 'GET') {
       const challenge = turnstileConfig(env, local);
-      return json({ local: !!local, siteKey: challenge.siteKey, turnstileRequired: challenge.required, available: !!env.RATE_LIMIT_SALT, maxLetters: 1000, maxMessageLength: 1000, imageVariants: true, moderationVersion: 3, chapters: ['music','moments','wishes','free','artwork'], regions });
+      return json({ local: !!local, siteKey: challenge.siteKey, turnstileRequired: challenge.required, available: !!env.RATE_LIMIT_SALT, maxLetters: 1000, maxMessageLength: 1000, imageVariants: true, moderationVersion: 4, chapters: ['music','moments','wishes','free','artwork'], regions });
     }
     if (path === '/api/letters' && method === 'GET') return await list(url, env, false);
     if (path === '/api/letters' && method === 'POST') return await submit(request, env, local);
     const isAdmin = path.startsWith('/api/admin/');
+    if(isAdmin||path.startsWith('/api/auth/'))await ensurePasswordSchema(env.DB);
+    if(path==='/api/auth/access'&&method==='GET')return await accessLogin(request,env,local);
+    if(path.startsWith('/api/auth/')) {
+      if(method!=='POST')throw error(405,'请求方式无效。');
+      sameOrigin(request);if(request.headers.get('X-Air-Admin')!=='1')throw error(403,'登录请求无效。');
+      return await authRequest(request,env,local,await readJSON(request));
+    }
     const actor = isAdmin ? await admin(request, env, local) : null;
     if (isAdmin && !['GET','HEAD'].includes(method)) {
       sameOrigin(request);
       if (request.headers.get('X-Air-Admin') !== '1') throw error(403, '管理请求无效。');
     }
+    if(path==='/api/admin/accounts')return await manageAccounts(request,env,actor,method==='GET'?null:await readJSON(request));
     if (path === '/api/admin/session' && method === 'GET') return json({ ...actor, local: !!local });
     if (path === '/api/admin/letters' && method === 'GET') return await list(url, env, true);
     const image = path.match(/^\/api\/(?:admin\/)?images\/([a-f0-9-]+)$/);
@@ -248,6 +259,7 @@ export async function handleRequest(request, env, local = null) {
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || ![0,1].includes(data.active)) throw error(400, '邮箱或状态无效。');
         if (email === env.OWNER_EMAIL.toLowerCase().trim()) throw error(400, '主管理员无需添加，也不能在此撤销。');
         await env.DB.prepare('INSERT INTO reviewers(email,active,updated_by,updated_at) VALUES (?,?,?,?) ON CONFLICT(email) DO UPDATE SET active=excluded.active,updated_by=excluded.updated_by,updated_at=excluded.updated_at').bind(email,data.active,actor.email,new Date().toISOString()).run();
+        if(!data.active){await env.DB.prepare('DELETE FROM admin_sessions WHERE email=?').bind(email).run();await env.DB.prepare('DELETE FROM admin_access_sessions WHERE email=?').bind(email).run();}
         return json({ ok: true });
       }
     }

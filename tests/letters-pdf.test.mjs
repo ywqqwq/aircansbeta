@@ -44,7 +44,8 @@ test('rendered PDF masks anonymous names and refuses missing images or cancellat
   t.after(()=>{if(original)globalThis.document=original;else delete globalThis.document;});
   const row={id:'anonymous',nickname:'不能出现在PDF的原昵称',message:'谢谢你的音乐🎈',category:'music',name_mode:'anonymous',visibility:'public',status:'approved',booklet_consent:1,published:1,created_at:'2026-11-07'};
   const snapshot={exportedAt:'2026-11-07',letters:[row]};
-  const result=await buildLetterPdf(snapshot,'public',{fetchPhoto:()=>assert.fail('no photo')});
+  const result=await buildLetterPdf(snapshot,'public',{fetchPhoto:()=>assert.fail('no photo'),preview:true});
+  assert.equal(result.previewPages.length,result.pages);for(const page of result.previewPages){assert.equal(page.type,'image/jpeg');assert.ok(Buffer.from(await result.blob.arrayBuffer()).includes(Buffer.from(await page.arrayBuffer())));}
   assert.equal(result.count,1);assert.equal(result.pages,2);assert.ok(drawn.includes('热气球'));assert.ok(!drawn.some(s=>s.includes(row.nickname)));
   await assert.rejects(buildLetterPdf({...snapshot,letters:[{...row,image_key:'missing'}]},'all',{fetchPhoto:async()=>{throw new Error('404');}}),/未生成缺图 PDF/);
   const controller=new AbortController();controller.abort();

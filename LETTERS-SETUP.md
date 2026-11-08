@@ -194,3 +194,24 @@ ZIP 使用网站存储的投稿图片（上传时已压缩），不是上传前�
 - 仅投稿人允许公开的已收录内容提供公开按钮，下架保留收录，可重新公开；不收录可移回待审核。旧版 hidden 记录保留在历史下架入口重新审核，不自动改变旧审核结果。
 - 收录即进入制作素材范围，不再以 booklet_consent 作为额外导出条件，也不再提供确认入册用途按钮。原有历史字段及记录保留，不伪造用户同意。已收录的私密、匿名与下架投稿均可导出；匿名制作素材仍署名热气球。全部投稿备份范围不变。
 - 新增 ever_published 字段以区别从未公开和已下架。现有数据库由服务自动补列，从当前公开状态及已有操作记录恢复；无需手动建表。新数据库初始化 SQL 同步。现有旧版审核 API 保持兼容，新后台通过两步操作完成收录与公开。
+
+
+## 2026-11-08：双栏工作台、PDF 翻页预览与独立账号
+
+后台采用左侧审核、右侧寄语合集预览。选定 PDF 范围后点击“生成预览”，可翻页、输入页码、打开 PDF 或下载。预览页使用 PDF 的同一份页面图像；审核变更会使当前预览过期，需重新生成。PDF/ZIP/JSON 仍仅主管理员可用，审核员只处理投稿。手机按上下布局展示。
+
+### 启用账号密码登录（保留邮箱作为备用入口）
+
+1. 先按现有邮箱方式进入 `/admin/`。展开“共同管理”，在“账号密码”中先为 `OWNER_EMAIL` 对应邮箱创建自己的登录账号。
+2. 朋友先加入“审核员名单”，再为相同邮箱创建独立登录账号，手动将初始密码告知本人。密码至少 15 个字符，朋友首次密码登录必须改密；系统不会发送密码邮件。重设密码、停用账号、撤销审核员权限都会撤销相应旧密码会话。
+3. 在现有 Cloudflare Access 应用的公共主机名规则中，先添加该站点的 `/api/auth/access` 路径。使用当前应用即可，不要改变 `ACCESS_AUD`。若有多个域名，分别添加。
+4. 将该应用原来覆盖的 `/admin`、`/admin/*`、`/api/admin`、`/api/admin/*` 规则移除，并确认没有其他整站或通配规则继续拦截这些路径。不要删除应用，保留 `/api/auth/access` 的邮箱 Allow 策略。现在后台 API 由服务器验证 HttpOnly 会话，未登录访问无法读取、审核或导出。
+5. 打开 `/login.html` 使用独立账号密码登录。无需将密码登录的朋友加入 Access 邮箱名单；若希望他也能用邮箱备用登录，则仍需加入 Access 允许名单。邮箱备用登录按钮访问 `/api/auth/access`，通过 Access JWT 校验后进入后台。
+
+数据库自动新增 `admin_accounts`、`admin_sessions`、`admin_access_sessions`、`admin_account_audit`，无需手动执行 SQL。没有默认账号、公开注册或默认密码。新的公开静态文件仅为登录表单、样式和后台界面，不含投稿数据或凭据。
+
+密码会话固定 12 小时（不自动续期），退出登录立即撤销当前会话。邮箱桥接会话为 1 小时，仍可从备用邮箱入口重新登录。审核员权限每次请求都会复查，撤销后不允许继续操作。停用“密码账号”不改变独立的邮箱审核员授权；要同时撤销两种登录权限，请在审核员名单中撤销。
+
+密码使用每账号随机盐 + PBKDF2-SHA256（100,000 次，适配 Workers 的单次迭代限制）+ 数据库外的 HMAC pepper；未保存明文。优先使用 Secret `AUTH_PASSWORD_PEPPER`，未提供时使用已配置的 `RATE_LIMIT_SALT`，并做认证用途域隔离。创建首个账号前可设置独立随机 pepper；已有账号后请勿随意更改所用 pepper，否则需通过邮箱入口为账号重设密码。会话 token 以 SHA-256 摘要保存于 D1，浏览器使用 Secure / HttpOnly / SameSite=Strict Cookie。登录按来源与账号分别限流，状态变更校验 Origin 与自定义请求头。
+
+参考：[Cloudflare Web Crypto](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/)；[Workers PBKDF2 限制](https://github.com/cloudflare/workerd/issues/1346)；[OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)。100,000 次低于 OWASP 单独使用 PBKDF2 的推荐工作因子，因平台上限使用额外服务端 pepper、长密码和在线限流；后续可迁移到专用身份服务。

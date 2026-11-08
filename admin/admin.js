@@ -6,7 +6,7 @@
   const categories = { music:'同频共振的音乐', moments:'满怀期待的相遇', wishes:'关于你', free:'系一只心愿气球',artwork:'手写信与手绘', tour:'满怀期待的相遇' };
   const formatDate = date => date ? new Date(date).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}) : '';
   const publicationLabels={all:'全部',ready:'待公开',published:'已公开',withdrawn:'已下架',private:'不公开'};
-  let publication='all';
+  let publication='all',category='',session=null;
   let status = 'pending', nextOffset = null, generation = 0, currentAction = null, actionBusy = false;
   const records = new Map();
   async function api(path, options = {}) {
@@ -16,14 +16,15 @@
     if (!response.ok) throw Object.assign(Error(data.error || '操作失败，请稍后重试。'), { status:response.status }); return data;
   }
   async function init() {
-    $('#adminError').textContent = ''; $('#adminRetry').hidden = true;
+    $('#adminError').textContent = ''; $('#adminAuthActions').hidden = true;
     try {
-      const session = await api('/api/admin/session');
+      session = await api('/api/admin/session');
+      if(session.mustChange){location.assign('/login.html?change=1');return;}
       $('#adminIdentity').textContent = `${session.email} · ${session.role === 'owner' ? '主管理员' : '审核员'}`;
-      $('#adminLocal').hidden = !session.local; $('#adminLogout').hidden = !!session.local;
-      $('#adminContent').hidden = false; $('#adminTeam').hidden = session.role !== 'owner'; $('#adminExportPanel').hidden = session.role !== 'owner';
-      await load(true); if (session.role === 'owner') await team();
-    } catch(e) { $('#adminIdentity').textContent = '尚未登录或无管理权限'; $('#adminContent').hidden = true; $('#adminError').textContent = e.message; $('#adminRetry').hidden = false; }
+      $('#adminLocal').hidden = !session.local; $('#adminLogout').hidden = session.method==='local';
+      $('#adminContent').hidden = false; $('#adminTeam').hidden = session.role !== 'owner'; $('#adminExportPanel').hidden = session.role !== 'owner'; $('#adminPdfPanel').hidden=session.role!=='owner';$('#adminContent').classList.toggle('reviewer-layout',session.role!=='owner');$('#adminChangePassword').hidden=session.method!=='password';
+      await load(true); if (session.role === 'owner') {await team();await accounts();}
+    } catch(e) { $('#adminIdentity').textContent = '尚未登录或无管理权限'; $('#adminContent').hidden = true; $('#adminError').textContent = e.message; $('#adminAuthActions').hidden = false; }
   }
   function updateStage() {
     $('#adminPublicationFilters').hidden=status!=='approved';
@@ -39,7 +40,7 @@
     if (reset) { $('#adminList').replaceChildren(); records.clear(); }
     $('#adminEmpty').textContent = '正在读取…'; $('#adminError').textContent = ''; $('#adminMore').disabled = true;
     try {
-      const data = await api(`/api/admin/letters?status=${status}&publication=${publication}&offset=${offset}`);
+      const data = await api(`/api/admin/letters?status=${status}&publication=${publication}&category=${encodeURIComponent(category)}&offset=${offset}`);
       if (seq !== generation) return;
       if(data.counts) {
         document.querySelectorAll('[data-count]').forEach(node=>node.textContent=data.counts[node.dataset.count]||0);
@@ -61,6 +62,8 @@
   }
   $('#adminFilters').onclick = event => { const button = event.target.closest('[data-status]'); if (!button) return; status = button.dataset.status; publication='all'; $('#adminFilters').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed',String(b === button))); load(true); };
   $('#adminPublicationFilters').onclick=event=>{const button=event.target.closest('[data-publication]');if(!button)return;publication=button.dataset.publication;load(true);};
+  $('#adminCategory').onchange=()=>{category=$('#adminCategory').value;load(true);};
+  $('#adminLogout').onclick=async event=>{event.preventDefault();try{await api('/api/auth/logout',{method:'POST',body:'{}'});location.assign(session?.method==='access'?'/cdn-cgi/access/logout':'/login.html');}catch(e){$('#adminError').textContent=e.message;}};
   $('#adminRefresh').onclick = () => load(true); $('#adminMore').onclick = () => load(false); $('#adminRetry').onclick = init;
   $('#adminList').onclick = async event => {
     const button = event.target.closest('button'), card = event.target.closest('[data-id]'); if (!button || !card) return;
@@ -87,7 +90,7 @@
     actionBusy = true; $('#adminConfirm').disabled = true; $('#adminCancel').disabled = true;
     try {
       await api(`/api/admin/letters/${currentAction.row.id}`, { method:'PATCH', body:JSON.stringify({ status:currentAction.status, version:currentAction.row.version, reason:$('#adminReason').value, published:currentAction.published }) });
-      $('#adminActionDialog').close(); await load(true);
+      $('#adminActionDialog').close(); document.dispatchEvent(new Event('letters-moderated')); await load(true);
     } catch(e) { $('#adminActionError').textContent = e.message; if (e.status === 409) await load(true); }
     finally { actionBusy = false; $('#adminConfirm').disabled = false; $('#adminCancel').disabled = false; }
   };
@@ -108,6 +111,21 @@
     button.disabled = true; $('#adminTeamError').textContent = '';
     try { await api('/api/admin/reviewers',{method:'POST',body:JSON.stringify({email:button.dataset.email,active:Number(button.dataset.active)})}); await team(); }
     catch(e) { $('#adminTeamError').textContent = e.message; button.disabled = false; }
+  };
+  async function accounts() {
+    const data=await api('/api/admin/accounts');
+    $('#adminAccountList').innerHTML=data.accounts.length?data.accounts.map(row=>`<div class="admin-account-row"><div><strong>${escape(row.username)}</strong><small>${escape(row.email)} · ${row.active?(row.must_change?'首次登录待改密':'已启用'):'已停用'}</small></div><div class="admin-account-actions"><button class="letter-secondary" data-account-email="${escape(row.email)}" data-username="${escape(row.username)}" data-account-action="edit">${row.active?'重设密码':'重设并启用'}</button>${row.email!==session.email?`<button class="letter-secondary" data-account-email="${escape(row.email)}" data-account-action="disable" ${row.active?'':'disabled'}>停用账号</button>`:''}</div></div>`).join(''):'<p class="letter-help">还没有创建账号密码。可以先为自己设置一个。</p>';
+  }
+  $('#adminAccountForm').onsubmit=async event=>{
+    event.preventDefault();const button=event.submitter;button.disabled=true;$('#adminAccountError').textContent='';$('#adminAccountStatus').textContent='';
+    try{const result=await api('/api/admin/accounts',{method:'POST',body:JSON.stringify({action:'save',email:$('#accountEmail').value,username:$('#accountUsername').value,password:$('#accountPassword').value})});$('#accountPassword').value='';if(result.loginRequired){location.assign('/login.html');return;}$('#adminAccountStatus').textContent='账号已保存。请将账号和初始密码单独告知本人。';await accounts();}
+    catch(e){$('#adminAccountError').textContent=e.message;}finally{button.disabled=false;}
+  };
+  $('#adminAccountList').onclick=async event=>{
+    const button=event.target.closest('[data-account-action]');if(!button)return;
+    if(button.dataset.accountAction==='edit'){$('#accountEmail').value=button.dataset.accountEmail;$('#accountUsername').value=button.dataset.username;$('#accountPassword').value='';$('#accountPassword').focus();return;}
+    if(!confirm(`停用 ${button.dataset.accountEmail} 的账号密码登录？其已登录会话也会立即失效。`))return;
+    button.disabled=true;$('#adminAccountError').textContent='';try{await api('/api/admin/accounts',{method:'POST',body:JSON.stringify({action:'disable',email:button.dataset.accountEmail})});await accounts();}catch(e){$('#adminAccountError').textContent=e.message;button.disabled=false;}
   };
   $('#adminExport').onclick = async () => {
     $('#adminExport').disabled = true;
