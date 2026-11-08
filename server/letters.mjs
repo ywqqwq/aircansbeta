@@ -108,7 +108,7 @@ async function submit(request, env, local) {
   let bytes = null, type = null;
   if (images.length) {
     const file = images[0];
-    if (typeof file === 'string' || !file.size || file.size > MAX_IMAGE) throw error(400, '高清图片须为 8 MB 以内的 JPG、PNG 或 WebP。');
+    if (typeof file === 'string' || !file.size || file.size > (artwork?MAX_IMAGE:512*1024)) throw error(400, artwork?'高清图片须为 8 MB 以内的 JPG、PNG 或 WebP。':'手写签名须为 0.5 MB 以内的 JPG、PNG 或 WebP，请裁剪后上传。');
     bytes = new Uint8Array(await file.arrayBuffer()); type = imageType(bytes);
     if (!type || file.type !== type) throw error(400, '照片格式无效，请使用 JPG、PNG 或 WebP。');
   }

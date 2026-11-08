@@ -1,16 +1,17 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>寄语工作台 · 艾热 Air</title><link rel="stylesheet" href="/letters.css?v=20261108-8"><link rel="stylesheet" href="/admin/admin.css?v=20261108-8"><script defer src="/admin/admin.js?v=20261108-8"></script><script type="module" src="/admin/export.js?v=20261108-8"></script><script type="module" src="/admin/pdf-export.js?v=20261108-8"></script></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>寄语工作台 · 艾热 Air</title><link rel="stylesheet" href="/letters.css?v=20261108-9"><link rel="stylesheet" href="/admin/admin.css?v=20261108-9"><script defer src="/admin/admin.js?v=20261108-9"></script><script type="module" src="/admin/export.js?v=20261108-9"></script><script type="module" src="/admin/pdf-export.js?v=20261108-9"></script></head>
 <body class="letters-admin"><main class="admin-shell">
 <header class="admin-top"><div class="admin-brand"><img src="/assets/letters/logo-heart.svg" alt="" width="40" height="40"><div><span class="letter-kicker">A LETTER TO AIR</span><h1>寄语工作台</h1></div></div><div class="admin-user"><small id="adminIdentity">正在验证身份…</small><div><a href="/#messages">查看寄语墙 ↗</a><a href="/login.html?change=1" id="adminChangePassword" hidden>修改密码</a><a href="/cdn-cgi/access/logout" id="adminLogout">退出登录</a></div></div></header>
 <p class="letter-note" id="adminLocal" hidden>本地预览 · 测试数据仅保存在这台电脑。</p>
 <p class="letter-error" id="adminError" role="alert"></p><div class="letter-actions" id="adminAuthActions" hidden><a class="letter-primary" href="/login.html">账号密码登录</a><button class="letter-secondary" id="adminRetry">重新加载</button></div>
 <div id="adminContent" class="admin-layout" hidden>
-<div class="admin-left">
+<nav class="admin-stages" id="adminFilters" aria-label="收录审核阶段">
+<button data-status="pending" aria-pressed="true">待收录 <span data-count="pending">—</span></button><button data-status="approved" aria-pressed="false">已收录 <span data-count="approved">—</span></button><button data-status="rejected" aria-pressed="false">不收录 <span data-count="rejected">—</span></button><button data-status="hidden" aria-pressed="false" id="adminLegacy" hidden>历史下架 <span data-count="hidden">—</span></button>
+<button id="adminPdfTab" data-view="pdf" aria-pressed="false" hidden>PDF</button></nav>
+<div class="admin-left" id="adminReviewView">
 <section class="admin-review-panel" aria-label="投稿审核">
 <div class="admin-panel-heading"><h2>投稿审核</h2><button class="letter-secondary" id="adminRefresh">刷新 ↻</button></div>
-<nav class="admin-stages" id="adminFilters" aria-label="收录审核阶段">
-<button data-status="pending" aria-pressed="true">待审核 <span data-count="pending">—</span></button><button data-status="approved" aria-pressed="false">已收录 <span data-count="approved">—</span></button><button data-status="rejected" aria-pressed="false">不收录 <span data-count="rejected">—</span></button><button data-status="hidden" aria-pressed="false" id="adminLegacy" hidden>历史下架 <span data-count="hidden">—</span></button>
-</nav>
+
 <div class="admin-filter-row"><label class="sr-only" for="adminCategory">章节</label><select id="adminCategory"><option value="">全部章节</option><option value="music">同频共振的音乐</option><option value="moments">满怀期待的相遇</option><option value="wishes">关于你</option><option value="free">系一只心愿气球</option><option value="artwork">手写信与手绘</option></select><span class="letter-help" id="adminCount" role="status"></span></div>
 <div class="admin-publication-filters" id="adminPublicationFilters" aria-label="公开状态" hidden><button class="letter-filter" data-publication="all" aria-pressed="true">全部</button><button class="letter-filter" data-publication="ready" aria-pressed="false">待公开</button><button class="letter-filter" data-publication="published" aria-pressed="false">已公开</button><button class="letter-filter" data-publication="withdrawn" aria-pressed="false">已下架</button><button class="letter-filter" data-publication="private" aria-pressed="false">不公开</button></div>
 <div class="admin-list-scroll"><div class="admin-list" id="adminList"></div><p class="letter-empty" id="adminEmpty"></p><button class="letter-secondary" id="adminMore" hidden>加载更多 ↓</button></div>

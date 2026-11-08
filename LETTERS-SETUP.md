@@ -215,3 +215,10 @@ ZIP 使用网站存储的投稿图片（上传时已压缩），不是上传前�
 密码使用每账号随机盐 + PBKDF2-SHA256（100,000 次，适配 Workers 的单次迭代限制）+ 数据库外的 HMAC pepper；未保存明文。优先使用 Secret `AUTH_PASSWORD_PEPPER`，未提供时使用已配置的 `RATE_LIMIT_SALT`，并做认证用途域隔离。创建首个账号前可设置独立随机 pepper；已有账号后请勿随意更改所用 pepper，否则需通过邮箱入口为账号重设密码。会话 token 以 SHA-256 摘要保存于 D1，浏览器使用 Secure / HttpOnly / SameSite=Strict Cookie。登录按来源与账号分别限流，状态变更校验 Origin 与自定义请求头。
 
 参考：[Cloudflare Web Crypto](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/)；[Workers PBKDF2 限制](https://github.com/cloudflare/workerd/issues/1346)；[OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)。100,000 次低于 OWASP 单独使用 PBKDF2 的推荐工作因子，因平台上限使用额外服务端 pepper、长密码和在线限流；后续可迁移到专用身份服务。
+
+## 2026-11-08：分页面审核、章节目录与签名限制
+
+- 后台改为“待收录 / 已收录 / 不收录 / PDF”手动切换，PDF 不再与审核列表并排。PDF 页仍仅主管理员可用；切换页面保留已生成预览，审核变动后提示重新生成。
+- PDF 采用封面 → 章节目录 → 分章正文。顺序为同频共振的音乐、满怀期待的相遇、关于你、系一只心愿气球、手写信与手绘；历史 tour 归入相遇章节。章内按投稿时间排列，目录显示含续页和图片页的实际页码范围，与 PDF 阅读器一致。
+- 四个文字章节仅提供可选“手写签名”，原始选图和服务端接收文件均不超过 512 KiB（界面标注 0.5 MB），超限提示先裁剪。切换作品与文字类型时清除已选图，避免沿用不符合限制的作品图。
+- 手写信与手绘仍使用原有作品图片规则（原始选图 12 MB，保存清晰版最大 8 MB），历史图片、寄语及导出不受新签名限制影响。无需数据库迁移或新增配置。

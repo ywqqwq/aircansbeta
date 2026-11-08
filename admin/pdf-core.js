@@ -5,6 +5,30 @@ export function selectPdfLetters(snapshot,scope) {
   if (!Object.hasOwn(PDF_SCOPES,scope) || !Array.isArray(snapshot.letters)) throw new Error('导出范围或寄语数据无效。');
   return snapshot.letters.filter(row=>scope==='all'||row.status==='approved'&&(scope==='collected'||row.visibility==='public'&&row.published===1));
 }
+export const PDF_CHAPTERS=[
+  {key:'music',title:'同频共振的音乐'},
+  {key:'moments',title:'满怀期待的相遇'},
+  {key:'wishes',title:'关于你'},
+  {key:'free',title:'系一只心愿气球'},
+  {key:'artwork',title:'手写信与手绘'}
+];
+export function planPdfBook(rows,measure) {
+  const chapters=PDF_CHAPTERS.map(chapter=>({...chapter,entries:[]}));
+  for(const row of rows){
+    const key=row.category==='tour'?'moments':row.category;
+    let chapter=chapters.find(chapter=>chapter.key===key);
+    if(!chapter){chapter=chapters.find(chapter=>chapter.key==='other');if(!chapter){chapter={key:'other',title:'其他寄语',entries:[]};chapters.push(chapter);}}
+    chapter.entries.push({row,pages:layoutLetter(wrapText(row.message,measure,PAGE_WIDTH-2*MARGIN),!!row.image_key)});
+  }
+  let nextPage=3; // Cover and contents use physical pages 1 and 2.
+  for(const chapter of chapters){
+    chapter.entries.sort((a,b)=>String(a.row.created_at||'').localeCompare(String(b.row.created_at||''))||String(a.row.id||'').localeCompare(String(b.row.id||'')));
+    chapter.startPage=chapter.entries.length?nextPage:null;
+    for(const entry of chapter.entries){entry.startPage=nextPage;nextPage+=entry.pages.length;}
+    chapter.endPage=chapter.entries.length?nextPage-1:null;
+  }
+  return {chapters,entries:chapters.flatMap(chapter=>chapter.entries),totalPages:nextPage-1};
+}
 export function wrapText(text,measure,maxWidth) {
   const segmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter('zh',{granularity:'grapheme'}):null;
   const lines=[];

@@ -1,4 +1,4 @@
-import {buildLetterPdf} from './pdf-render.js?v=20261108-8';
+import {buildLetterPdf} from './pdf-render.js?v=20261108-9';
 const $=selector=>document.querySelector(selector);
 const start=$('#adminExportPdf'),scope=$('#adminPdfScope'),cancel=$('#adminPdfCancel'),status=$('#adminPdfStatus'),error=$('#adminPdfError'),links=$('#adminPdfLinks');
 let controller=null,downloadURL='',pageURL='',pages=[],page=0,revision=0;
@@ -38,7 +38,7 @@ start.onclick=async()=>{
     $('#adminPdfDownload').href=downloadURL;$('#adminPdfDownload').download=`aircans-letters-${chosen}-${snapshot.exportedAt.slice(0,10)}.pdf`;$('#adminPdfPreview').href=downloadURL;
     $('#adminPdfTitle').textContent=chosen==='all'?'全部投稿备份':chosen==='public'?'已公开寄语合集':'已收录寄语合集';
     $('#adminPdfTotal').textContent=`${result.pages} 页`;$('#adminPdfPlaceholder').hidden=true;$('#adminPdfPageImage').hidden=false;$('#adminPdfNavigation').hidden=false;links.hidden=false;showPage(0);
-    status.textContent=`${result.count} 份投稿 · ${result.pages} 页（含封面） · ${(result.blob.size/1024/1024).toFixed(1)} MB`;start.textContent='重新生成';
+    status.textContent=`${result.count} 份投稿 · ${result.pages} 页（含封面与目录） · ${(result.blob.size/1024/1024).toFixed(1)} MB`;start.textContent='重新生成';
   }catch(e){clearPreview();status.textContent=e.name==='AbortError'?'已取消生成。':'';if(e.name!=='AbortError')error.textContent=e.message;}
   finally{controller=null;busy(false);}
 };

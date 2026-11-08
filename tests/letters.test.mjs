@@ -396,9 +396,9 @@ async function dualPhotoPost(fields={},high=png,preview=png,key=crypto.randomUUI
 }
 test('high quality and preview bytes are stored separately, idempotent, served by size, and both protected by moderation',async t=>{
   const {env,images}=fixture(t),high=new Uint8Array(2*1024*1024);high.set(png);const key=crypto.randomUUID();
-  const {id}=await body(await handleRequest(await dualPhotoPost({},high,png,key),env,owner),201);
-  const again=await body(await handleRequest(await dualPhotoPost({},high,png,key),env,owner));assert.equal(again.id,id);assert.equal(images.size,2);
-  await body(await handleRequest(await dualPhotoPost({},high,new Uint8Array([...png,1]),key),env,owner),409);
+  const {id}=await body(await handleRequest(await dualPhotoPost({category:'artwork'},high,png,key),env,owner),201);
+  const again=await body(await handleRequest(await dualPhotoPost({category:'artwork'},high,png,key),env,owner));assert.equal(again.id,id);assert.equal(images.size,2);
+  await body(await handleRequest(await dualPhotoPost({category:'artwork'},high,new Uint8Array([...png,1]),key),env,owner),409);
   for(const size of ['', '?size=preview']) assert.equal((await handleRequest(get(`/api/images/${id}${size}`),env)).status,404);
   const adminImage=await handleRequest(get(`/api/admin/images/${id}`),env,owner);assert.equal((await adminImage.arrayBuffer()).byteLength,high.length);
   await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',published:true,version:1}),env,owner));
@@ -455,4 +455,18 @@ test('publication history upgrade distinguishes previously withdrawn rows withou
   await ensureLetterSchema(db);await ensureLetterSchema(db);
   assert.deepEqual((await db.prepare('SELECT id,status,published,ever_published FROM letters ORDER BY id').all()).results.map(row=>({...row})),[{id:'live',status:'approved',published:1,ever_published:1},{id:'past',status:'approved',published:0,ever_published:1},{id:'ready',status:'approved',published:0,ever_published:0}]);
   assert.equal((await db.prepare('SELECT count(*) n FROM audit_log').first()).n,1);
+});
+
+
+test('signature limit is enforced at 0.5 MB for all text chapters while artwork retains larger uploads',async t=>{
+  const exact=new Uint8Array(512*1024);exact.set(png);
+  const over=new Uint8Array(512*1024+1);over.set(png);
+  for(const category of ['music','moments','wishes','free']){
+    const {env,images}=fixture(t);
+    await body(await handleRequest(post({category},exact),env,owner),201);
+    const rejected=await body(await handleRequest(post({category},over),env,owner),400);
+    assert.match(rejected.error,/0.5 MB/);assert.equal(images.size,1);
+  }
+  const {env}=fixture(t);
+  await body(await handleRequest(post({category:'artwork'},over),env,owner),201);
 });

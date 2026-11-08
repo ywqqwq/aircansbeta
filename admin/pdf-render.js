@@ -1,4 +1,4 @@
-import {PAGE_WIDTH as W,PAGE_HEIGHT as H,MARGIN as M,TEXT_TOP,LINE_HEIGHT,CONTENT_BOTTOM,PDF_SCOPES,selectPdfLetters,wrapText,layoutLetter,ImagePdf} from './pdf-core.js?v=20261108-8';
+import {PAGE_WIDTH as W,PAGE_HEIGHT as H,MARGIN as M,TEXT_TOP,LINE_HEIGHT,CONTENT_BOTTOM,PDF_SCOPES,selectPdfLetters,planPdfBook,ImagePdf} from './pdf-core.js?v=20261108-9';
 const categories={music:'同频共振的音乐',moments:'满怀期待的相遇',wishes:'关于你',tour:'满怀期待的相遇',free:'系一只心愿气球',artwork:'手写信与手绘'};
 const statuses={pending:'待审核',approved:'已收录',rejected:'不收录',hidden:'已下架'};
 const font='"PingFang SC","Microsoft YaHei",system-ui,sans-serif';
@@ -15,6 +15,8 @@ export async function buildLetterPdf(snapshot,scope,{fetchPhoto,signal,onProgres
   signal?.throwIfAborted();await document.fonts.ready;
   const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;
   const ctx=canvas.getContext('2d');if(!ctx)throw new Error('当前浏览器无法生成 PDF，请换用电脑浏览器重试。');
+  ctx.font=`400 34px ${font}`;
+  const book=planPdfBook(rows,value=>ctx.measureText(value).width);
   const pdf=new ImagePdf(),previewPages=[];let pageNo=0;
   function text(value,x,y,size=30,color='#294f62',weight=400) {ctx.fillStyle=color;ctx.font=`${weight} ${size}px ${font}`;ctx.fillText(value,x,y);}
   function base() {
@@ -38,15 +40,23 @@ export async function buildLetterPdf(snapshot,scope,{fetchPhoto,signal,onProgres
     if(scope==='all') {text('管理员留存版',M,1600,28,'#477f9a');text('含非公开及未通过审核的内容，请妥善保存。',M,1660,27,'#477f9a');}
     else text('每一份心意，都值得被认真收藏。',M,1660,28,'#587887');
     await savePage();
-    for(const [index,row] of rows.entries()) {
+    base();text('章节目录',M,330,64,'#294f62',600);text('CONTENTS',M,405,24,'#6a91a5');
+    book.chapters.forEach((chapter,index)=>{
+      const y=610+index*165;
+      text(String(index+1).padStart(2,'0'),M,y,30,'#6a91a5');text(chapter.title,M+85,y,38,'#294f62',500);
+      ctx.textAlign='right';text(chapter.startPage===null?'暂无收录':chapter.startPage===chapter.endPage?`${chapter.startPage}`:`${chapter.startPage} – ${chapter.endPage}`,W-M,y,28,'#587887');ctx.textAlign='left';
+      ctx.strokeStyle='#e0ebf0';ctx.beginPath();ctx.moveTo(M,y+48);ctx.lineTo(W-M,y+48);ctx.stroke();
+    });
+    text('页码与 PDF 阅读器一致，含封面及本目录。',M,1740,26,'#587887');
+    await savePage();
+    for(const [index,entry] of book.entries.entries()) {
+      const {row,pages}=entry;
       signal?.throwIfAborted();onProgress(index,rows.length,pageNo);
       let photo=null;
       if(row.image_key) {
         try {photo=await decodePhoto(await fetchPhoto(row.id,signal),signal);}
         catch(e) {signal?.throwIfAborted();throw new Error(`第 ${index+1} 封寄语的图片无法读取，未生成缺图 PDF。${e.message}`);}
       }
-      ctx.font=`400 34px ${font}`;
-      const lines=wrapText(row.message,value=>ctx.measureText(value).width,W-2*M), pages=layoutLetter(lines,!!photo);
       const name=row.name_mode==='anonymous'?'热气球':row.nickname;
       for(const [continuation,page] of pages.entries()) {
         base();text(`${String(index+1).padStart(3,'0')} / ${categories[row.category]||'粉丝寄语'}${continuation?' · 续页':''}`,M,220,26,'#477f9a');
@@ -67,6 +77,6 @@ export async function buildLetterPdf(snapshot,scope,{fetchPhoto,signal,onProgres
       if(photo)photo.src='';
       onProgress(index+1,rows.length,pageNo);
     }
-    signal?.throwIfAborted();return {blob:pdf.finish(),count:rows.length,pages:pageNo,previewPages};
+    signal?.throwIfAborted();return {blob:pdf.finish(),count:rows.length,pages:pageNo,previewPages,chapters:book.chapters.map(({key,title,startPage,endPage})=>({key,title,startPage,endPage}))};
   } finally {canvas.width=0;canvas.height=0;}
 }

@@ -2,7 +2,7 @@
   'use strict';
   const $ = selector => document.querySelector(selector);
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
-  const labels = { pending:'待审核', approved:'已收录', rejected:'不收录', hidden:'历史下架' };
+  const labels = { pending:'待收录', approved:'已收录', rejected:'不收录', hidden:'历史下架' };
   const categories = { music:'同频共振的音乐', moments:'满怀期待的相遇', wishes:'关于你', free:'系一只心愿气球',artwork:'手写信与手绘', tour:'满怀期待的相遇' };
   const formatDate = date => date ? new Date(date).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}) : '';
   const publicationLabels={all:'全部',ready:'待公开',published:'已公开',withdrawn:'已下架',private:'不公开'};
@@ -22,7 +22,7 @@
       if(session.mustChange){location.assign('/login.html?change=1');return;}
       $('#adminIdentity').textContent = `${session.email} · ${session.role === 'owner' ? '主管理员' : '审核员'}`;
       $('#adminLocal').hidden = !session.local; $('#adminLogout').hidden = session.method==='local';
-      $('#adminContent').hidden = false; $('#adminTeam').hidden = session.role !== 'owner'; $('#adminExportPanel').hidden = session.role !== 'owner'; $('#adminPdfPanel').hidden=session.role!=='owner';$('#adminContent').classList.toggle('reviewer-layout',session.role!=='owner');$('#adminChangePassword').hidden=session.method!=='password';
+      $('#adminContent').hidden = false; $('#adminTeam').hidden = session.role !== 'owner'; $('#adminExportPanel').hidden = session.role !== 'owner'; $('#adminPdfTab').hidden=session.role!=='owner';$('#adminContent').classList.toggle('reviewer-layout',session.role!=='owner');$('#adminChangePassword').hidden=session.method!=='password';
       await load(true); if (session.role === 'owner') {await team();await accounts();}
     } catch(e) { $('#adminIdentity').textContent = '尚未登录或无管理权限'; $('#adminContent').hidden = true; $('#adminError').textContent = e.message; $('#adminAuthActions').hidden = false; }
   }
@@ -60,7 +60,13 @@
     } catch(e) { if (seq === generation) { $('#adminEmpty').textContent = ''; $('#adminError').textContent = e.message; $('#adminMore').hidden = true; } }
     finally { if (seq === generation) $('#adminMore').disabled = false; }
   }
-  $('#adminFilters').onclick = event => { const button = event.target.closest('[data-status]'); if (!button) return; status = button.dataset.status; publication='all'; $('#adminFilters').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed',String(b === button))); load(true); };
+  $('#adminFilters').onclick = event => {
+    const button=event.target.closest('button');if(!button)return;
+    const pdf=button.dataset.view==='pdf';if(pdf&&session?.role!=='owner')return;
+    $('#adminReviewView').hidden=pdf;$('#adminPdfPanel').hidden=!pdf;
+    $('#adminFilters').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+    if(!pdf&&button.dataset.status){status=button.dataset.status;publication='all';load(true);}
+  };
   $('#adminPublicationFilters').onclick=event=>{const button=event.target.closest('[data-publication]');if(!button)return;publication=button.dataset.publication;load(true);};
   $('#adminCategory').onchange=()=>{category=$('#adminCategory').value;load(true);};
   $('#adminLogout').onclick=async event=>{event.preventDefault();try{await api('/api/auth/logout',{method:'POST',body:'{}'});location.assign(session?.method==='access'?'/cdn-cgi/access/logout':'/login.html');}catch(e){$('#adminError').textContent=e.message;}};

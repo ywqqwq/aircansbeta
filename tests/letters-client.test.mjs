@@ -149,3 +149,17 @@ test('compact region input resolves names/codes, clears stale values and rejects
   await c.node('#letterForm').onsubmit({preventDefault(){}});assert.equal(c.submissions[0].region,'GB');
   c.node('#letterRegionGroup').value='';c.node('#letterRegionGroup').onchange();assert.equal(c.node('#letterRegion').value,'');assert.equal(c.node('#letterRegionDetails').hidden,true);
 });
+
+
+test('signature selection rejects oversized source before decoding and switches helper text for artwork',async t=>{
+  const c=client(t);await c.enter();
+  assert.match(c.node('#letterPhotoLabel').innerHTML,/手写签名/);
+  assert.doesNotMatch(c.node('#letterPhotoLabel').innerHTML,/照片/);
+  assert.match(c.node('#letterPhotoHelp').textContent,/0.5 MB/);
+  c.node('#letterPhoto').files=[new Blob([new Uint8Array(512*1024+1)],{type:'image/png'})];
+  await c.node('#letterPhoto').onchange();
+  assert.match(c.node('#letterPhotoStatus').textContent,/0.5 MB/);
+  assert.equal(c.node('#letterPhoto').value,'');
+  await c.enter('artwork');assert.match(c.node('#letterPhotoHelp').textContent,/12 MB/);
+  await c.enter('music');assert.match(c.node('#letterPhotoHelp').textContent,/0.5 MB/);
+});

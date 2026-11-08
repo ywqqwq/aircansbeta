@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {selectPdfLetters,wrapText,layoutLetter,ImagePdf,TEXT_TOP,LINE_HEIGHT,CONTENT_BOTTOM} from '../admin/pdf-core.js';
+import {selectPdfLetters,planPdfBook,wrapText,layoutLetter,ImagePdf,TEXT_TOP,LINE_HEIGHT,CONTENT_BOTTOM} from '../admin/pdf-core.js';
 test('PDF scope includes all submissions by default, public scope requires both approval and permission',()=>{
   const letters=['pending','approved','rejected','hidden'].flatMap(status=>['public','private'].map(visibility=>({status,visibility,booklet_consent:1,published:1})));
   assert.equal(selectPdfLetters({letters},'all').length,8);
@@ -46,7 +46,7 @@ test('rendered PDF masks anonymous names and refuses missing images or cancellat
   const snapshot={exportedAt:'2026-11-07',letters:[row]};
   const result=await buildLetterPdf(snapshot,'public',{fetchPhoto:()=>assert.fail('no photo'),preview:true});
   assert.equal(result.previewPages.length,result.pages);for(const page of result.previewPages){assert.equal(page.type,'image/jpeg');assert.ok(Buffer.from(await result.blob.arrayBuffer()).includes(Buffer.from(await page.arrayBuffer())));}
-  assert.equal(result.count,1);assert.equal(result.pages,2);assert.ok(drawn.includes('热气球'));assert.ok(!drawn.some(s=>s.includes(row.nickname)));
+  assert.equal(result.count,1);assert.equal(result.pages,3);assert.ok(drawn.includes('热气球'));assert.ok(!drawn.some(s=>s.includes(row.nickname)));
   await assert.rejects(buildLetterPdf({...snapshot,letters:[{...row,image_key:'missing'}]},'all',{fetchPhoto:async()=>{throw new Error('404');}}),/未生成缺图 PDF/);
   const controller=new AbortController();controller.abort();
   await assert.rejects(buildLetterPdf(snapshot,'all',{signal:controller.signal,fetchPhoto(){}}),{name:'AbortError'});
@@ -55,4 +55,17 @@ test('rendered PDF masks anonymous names and refuses missing images or cancellat
 test('collected PDF includes private and withdrawn collection without a separate booklet flag',()=>{
   const rows=[{status:'approved',visibility:'private',published:0,booklet_consent:0},{status:'approved',visibility:'public',published:0,booklet_consent:0},{status:'pending',visibility:'public',published:0},{status:'rejected'}];
   assert.deepEqual(selectPdfLetters({letters:rows},'collected'),rows.slice(0,2));assert.deepEqual(selectPdfLetters({letters:rows},'public'),[]);
+});
+
+
+test('book groups chapters in editorial order and computes physical page ranges including continuations',()=>{
+  const row=(id,category,message='短寄语',image_key=null)=>({id,category,message,image_key,created_at:'2026-11-08'});
+  const rows=[row('art','artwork','', 'photo'),row('free','free'),row('tour','tour'),row('wishes','wishes'),row('long','music',Array(27).fill('一行').join('\n')),row('moment','moments'),row('photo','music',Array(25).fill('一行').join('\n'),'photo')];
+  const book=planPdfBook(rows,s=>s.length*34);
+  assert.deepEqual(book.entries.map(e=>e.row.id),['long','photo','moment','tour','wishes','free','art']);
+  assert.deepEqual(book.chapters.map(c=>[c.startPage,c.endPage]),[[3,6],[7,8],[9,9],[10,10],[11,11]]);
+  assert.equal(book.totalPages,11);assert.equal(book.entries.at(-1).pages[0].photo,true);
+  const sparse=planPdfBook([row('one','wishes')],s=>s.length*34);
+  assert.deepEqual(sparse.chapters.map(c=>c.startPage),[null,null,3,null,null]);
+  assert.equal(sparse.totalPages,3);assert.equal(rows[0].id,'art');
 });

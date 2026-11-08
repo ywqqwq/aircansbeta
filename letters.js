@@ -37,7 +37,7 @@
     <div class="letter-flow-card" data-letter-step="write" hidden><div class="letter-step-heading"><span class="letter-kicker" id="letterWriteKicker">第二步 · 写下寄语</span><h2 tabindex="-1" id="letterWriteTitle">把心里的话告诉他</h2><p id="letterCategoryLabel"></p></div><form class="letter-form" id="letterForm"><fieldset id="letterFields">
       <div class="letter-field" id="letterNicknameField"><label id="letterNicknameLabel" for="letterNickname">昵称 <b>*</b></label><input id="letterNickname" type="text" autocomplete="nickname" required maxlength="60" placeholder="填写你的昵称" aria-describedby="letterNicknameHelp"><div class="letter-help" id="letterNicknameHelp">最多 30 字，可以使用网名。选择匿名展示时，昵称仅管理员可见。</div></div>
       <div class="letter-field" id="letterMessageField"><label id="letterMessageLabel" for="letterMessage">粉丝寄语 <b>*</b></label><div class="letter-prompts" id="letterPromptBox"><strong>还不知道从何说起？</strong><p>这些提示词也许能给你一些灵感，挑喜欢的话题写就好。</p><ul id="letterPrompts"></ul></div><textarea id="letterMessage" required placeholder="把想对他说的话写在这里……" aria-describedby="letterCount"></textarea><span class="letter-count" id="letterCount" aria-live="polite">0/1000 字</span></div>
-      <div class="letter-field" id="letterPhotoField"><label id="letterPhotoLabel" for="letterPhoto">照片 / 手写签名 <span class="letter-help">可选 · 1 张</span></label><div class="letter-upload"><div class="letter-upload-row"><span class="letter-upload-icon" aria-hidden="true">↥</span><div class="letter-upload-copy"><strong id="letterPhotoTitle">添加照片或签名图片</strong><small>支持 JPG / PNG / WebP；每次 1 张，最多 12 MB、4000 万像素。保留像素尺寸，生成清晰版与预览图</small></div><button class="letter-pick" id="letterPickPhoto" type="button">选择图片</button><input id="letterPhoto" type="file" accept="image/jpeg,image/png,image/webp" hidden></div><img id="letterPhotoPreview" alt="已选择的图片" hidden><button class="letter-link" id="letterRemovePhoto" type="button" hidden>移除图片</button><p id="letterPhotoStatus" role="status"></p></div></div>
+      <div class="letter-field" id="letterPhotoField"><label id="letterPhotoLabel" for="letterPhoto">手写签名 <span class="letter-help">可选 · 1 张</span></label><div class="letter-upload"><div class="letter-upload-row"><span class="letter-upload-icon" aria-hidden="true">↥</span><div class="letter-upload-copy"><strong id="letterPhotoTitle">添加手写签名图片</strong><small id="letterPhotoHelp">支持 JPG / PNG / WebP；最多 0.5 MB，请裁剪后上传签名</small></div><button class="letter-pick" id="letterPickPhoto" type="button">选择图片</button><input id="letterPhoto" type="file" accept="image/jpeg,image/png,image/webp" hidden></div><img id="letterPhotoPreview" alt="已选择的图片" hidden><button class="letter-link" id="letterRemovePhoto" type="button" hidden>移除图片</button><p id="letterPhotoStatus" role="status"></p></div></div>
       <div class="letter-sharing" aria-label="公开与署名设置"><label class="letter-toggle"><input id="letterPublic" type="checkbox" aria-describedby="letterVisibilityHelp"><span id="letterPublicLabel">将留言公开到平台</span></label><p class="letter-help" id="letterVisibilityHelp">允许管理员审核后公开留言和图片</p><div id="letterAnonymousChoice" hidden><label class="letter-toggle"><input id="letterUseAnonymous" type="checkbox"><span>匿名展示为「热气球」</span></label></div>
       <p class="letter-help" id="letterAnonymousHint" hidden>公开时署名为「热气球」，填写的昵称或 ID 仅管理员可见。</p>
       </div>
@@ -102,8 +102,9 @@
     $('#letterMessageLabel').innerHTML=art?'附言 <span class="letter-help">选填</span>':'粉丝寄语 <b>*</b>';
     $('#letterMessage').required=!art;$('#letterMessage').placeholder=art?'可以介绍这封信或这幅画，也可以留空……':'把想对他说的话写在这里……';
     $('#letterPromptBox').hidden=art;
-    $('#letterPhotoLabel').innerHTML=art?'作品图片 <b>*</b> <span class="letter-help">1 张</span>':'照片 / 手写签名 <span class="letter-help">可选 · 1 张</span>';
-    $('#letterPhotoTitle').textContent=art?'上传清晰、完整的手写信或手绘':'添加照片或签名图片';
+    $('#letterPhotoLabel').innerHTML=art?'作品图片 <b>*</b> <span class="letter-help">1 张</span>':'手写签名 <span class="letter-help">可选 · 1 张</span>';
+    $('#letterPhotoTitle').textContent=art?'上传清晰、完整的手写信或手绘':'添加手写签名图片';
+    $('#letterPhotoHelp').textContent=art?'支持 JPG / PNG / WebP；每次 1 张，最多 12 MB、4000 万像素。保留像素尺寸，生成清晰版与预览图':'支持 JPG / PNG / WebP；最多 0.5 MB，请裁剪后上传签名';
     $('#letterPublicLabel').textContent=art?'将作品公开到平台':'将留言公开到平台';
     $('#letterSubmit').textContent=art?'提交作品　 ↗':'提交寄语　 ↗';
     updatePreferences();
@@ -159,6 +160,7 @@
     if (!isArtwork() && $('#letterRegionGroup').value && $('#letterRegionSearch').value.trim() && !$('#letterRegion').value) throw Error('请从建议中选择完整的所在地，或将所在地留空。');
     if (imageBusy) throw Error('照片正在处理，请稍等。');
     if (isArtwork() && !photo) throw Error('请上传一张手写信或手绘图片。');
+    if (!isArtwork() && photo?.size>0.5*1024*1024) throw Error('手写签名不能超过 0.5 MB，请裁剪后再上传。');
   }
   $('#letterWriteAgain').onclick = () => { $('#letterSuccessDialog').close(); setStep('category'); };
   $('#letterPickPhoto').onclick = () => $('#letterPhoto').click();
@@ -167,6 +169,7 @@
   $('#letterBrowse').onclick = () => $('#letterWall').scrollIntoView({ behavior: 'smooth' });
   root.querySelectorAll('[data-step]').forEach(button => button.onclick = () => { if (!submitting) setStep(button.dataset.step); });
   root.querySelectorAll('.letter-category').forEach(button => button.onclick = () => {
+    if((category==='artwork')!==(button.dataset.category==='artwork')){imageGeneration++;imageBusy=false;clearPhoto();$('#letterPhoto').value='';refreshSubmit();}
     category = button.dataset.category; changed();
     root.querySelectorAll('.letter-category').forEach(b => { const selected = b === button; b.setAttribute('aria-pressed', String(selected)); b.querySelector('.check').textContent = selected ? '✓ 已选择' : '选择此章节'; });
     $('#letterContinue').disabled = false;
@@ -188,7 +191,8 @@
     let image, inputURL;
     try {
       if (!['image/jpeg','image/png','image/webp'].includes(file.type)) throw Error('请使用 JPG、PNG 或 WebP 图片。');
-      if (file.size > 12 * 1024 * 1024) throw Error('原始照片不能超过 12 MB，请先缩小后再选择。');
+      const artwork=isArtwork();
+      if (file.size > (artwork?12:0.5) * 1024 * 1024) throw Error(artwork?'作品图片不能超过 12 MB，请先缩小后再选择。':'手写签名不能超过 0.5 MB，请裁剪后再上传。');
       inputURL = URL.createObjectURL(file); image = new Image(); image.src = inputURL; await image.decode();
       if (image.naturalWidth * image.naturalHeight > 40000000) throw Error('照片尺寸过大，请先缩小后再选择。');
       async function encodeImage(maxEdge,maxBytes,qualities) {
@@ -201,7 +205,7 @@
         throw Error('图片内容较大，无法在保留清晰度的情况下保存，请稍微缩小后重试。');
       }
       // Preserve source pixel dimensions for printing; re-encoding removes source metadata.
-      const high=await encodeImage(Infinity,8*1024*1024,[.96,.92,.88]);
+      const high=await encodeImage(Infinity,(artwork?8:0.5)*1024*1024,[.96,.92,.88]);
       const preview=await encodeImage(900,256*1024,[.82,.72,.6,.45]);
       if (generation !== imageGeneration) return;
       photo = high; previewPhoto=preview; photoURL = URL.createObjectURL(preview);
