@@ -4,8 +4,9 @@ import { ensureLetterSchema } from './schema.mjs';
 
 const CATEGORIES = ['music', 'moments', 'wishes', 'free', 'tour', 'artwork'];
 const STATUSES = ['pending', 'approved', 'rejected', 'hidden'];
-const MAX_IMAGE = 1024 * 1024;
-const MAX_BODY = MAX_IMAGE + 16000;
+const MAX_IMAGE = 8 * 1024 * 1024;
+const MAX_PREVIEW = 256 * 1024;
+const MAX_BODY = MAX_IMAGE + MAX_PREVIEW + 16000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const encode = new TextEncoder();
 export const error = (status, message) => Object.assign(new Error(message), { status });
@@ -88,6 +89,7 @@ async function submit(request, env, local) {
   const visibility = str('visibility'), nameMode = str('nameMode');
   if (!['public','private'].includes(visibility)) throw error(400, '请选择是否公开展示寄语。');
   if (!['nickname','anonymous'].includes(nameMode)) throw error(400, '请选择昵称或匿名署名。');
+  const bookletConsent = str('bookletConsent') === 'yes' ? 1 : 0;
   const descriptor = '', region = artwork ? '' : str('region');
   if (!validRegion(region)) throw error(400, '请从列表中选择所在地，或保持不填写。');
   // Keep the submitted nickname for moderators; mask it only in public responses.
@@ -103,12 +105,24 @@ async function submit(request, env, local) {
   let bytes = null, type = null;
   if (images.length) {
     const file = images[0];
-    if (typeof file === 'string' || !file.size || file.size > MAX_IMAGE) throw error(400, '照片须为 1 MB 以内的 JPG、PNG 或 WebP。');
+    if (typeof file === 'string' || !file.size || file.size > MAX_IMAGE) throw error(400, '高清图片须为 8 MB 以内的 JPG、PNG 或 WebP。');
     bytes = new Uint8Array(await file.arrayBuffer()); type = imageType(bytes);
     if (!type || file.type !== type) throw error(400, '照片格式无效，请使用 JPG、PNG 或 WebP。');
   }
+  const previews = form.getAll('preview');
+  if (previews.length > 1 || (previews.length && !bytes)) throw error(400, '预览图必须对应一张作品图片。');
+  let previewBytes=null, previewType=null;
+  if(previews.length) {
+    const file=previews[0];
+    if(typeof file==='string'||!file.size||file.size>MAX_PREVIEW) throw error(400, '预览图不能超过 256 KB。');
+    previewBytes=new Uint8Array(await file.arrayBuffer());previewType=imageType(previewBytes);
+    if(!previewType||file.type!==previewType) throw error(400, '预览图格式无效。');
+  }
+  if(bytes?.length>1024*1024&&!previewBytes) throw error(400,'高清图需要配套预览图，请刷新页面后重新上传。');
   const fingerprintParts = [nickname, message, category, visibility, nameMode, descriptor, bytes ? await digest(bytes) : null];
   if (region) fingerprintParts.push(region);
+  if (previewBytes) fingerprintParts.push(await digest(previewBytes));
+  if (bookletConsent) fingerprintParts.push("booklet-v1");
   const fingerprint = await digest(JSON.stringify(fingerprintParts));
   const previous = await env.DB.prepare('SELECT id,fingerprint,created_at FROM letters WHERE request_key = ?').bind(requestKey).first();
   if (previous) {
@@ -125,13 +139,15 @@ async function submit(request, env, local) {
   }
   const createdAt = new Date().toISOString();
   const id = crypto.randomUUID(), key = bytes ? `letters/${id}` : null;
-  if (bytes) await env.PHOTOS.put(key, bytes, { httpMetadata: { contentType: type } });
+  const previewKey=previewBytes?`letters/${id}-preview`:null;
   try {
-    await env.DB.prepare('INSERT INTO letters(id,request_key,fingerprint,nickname,message,category,image_key,image_type,created_at,visibility,name_mode,anonymous_descriptor,consent_version,region,submission_type) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,requestKey,fingerprint,nickname,message,storageCategory,key,type,createdAt,visibility,nameMode,descriptor,'2026-11-08-submit-v6',region,artwork ? 'artwork' : 'letter').run();
+    if (bytes) await env.PHOTOS.put(key, bytes, { httpMetadata: { contentType: type } });
+    if (previewBytes) await env.PHOTOS.put(previewKey, previewBytes, { httpMetadata: { contentType: previewType } });
+    await env.DB.prepare('INSERT INTO letters(id,request_key,fingerprint,nickname,message,category,image_key,image_type,created_at,visibility,name_mode,anonymous_descriptor,consent_version,region,submission_type,published,booklet_consent,preview_key,preview_type) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,requestKey,fingerprint,nickname,message,storageCategory,key,type,createdAt,visibility,nameMode,descriptor,bookletConsent?'2026-11-08-booklet-v1':'2026-11-08-submit-v6',region,artwork ? 'artwork' : 'letter',0,bookletConsent,previewKey,previewType).run();
   } catch(e) {
     // A DB acknowledgement can be lost after commit. Do not remove an image that has an owning row.
     const existing = await env.DB.prepare('SELECT id,fingerprint,created_at FROM letters WHERE request_key = ?').bind(requestKey).first();
-    if (key && existing?.id !== id) await env.PHOTOS.delete(key);
+    if (existing?.id !== id) { if(key) await env.PHOTOS.delete(key); if(previewKey) await env.PHOTOS.delete(previewKey); }
     if (existing?.fingerprint === fingerprint) return json({ id: existing.id, created_at: existing.created_at, received: true });
     if (String(e).includes('LETTER_CAPACITY')) throw error(409, '本轮寄语已收满，暂时停止接收。');
     throw e;
@@ -145,7 +161,7 @@ async function list(url, env, isAdmin) {
   if (category && !CATEGORIES.includes(category)) throw error(400, '章节无效。');
   const offset = Number(url.searchParams.get('offset') || 0);
   if (!Number.isInteger(offset) || offset < 0 || offset > 1000) throw error(400, '页码无效。');
-  let where = `status = ?${isAdmin ? '' : " AND visibility = 'public'"}`;
+  let where = `status = ?${isAdmin ? '' : " AND visibility = 'public' AND COALESCE(published,1) = 1"}`;
   const args=[status];
   if(category==='artwork') where+=" AND submission_type = 'artwork'";
   else if(category) {
@@ -153,10 +169,10 @@ async function list(url, env, isAdmin) {
     if(category==='moments')where+=" AND category IN ('moments','tour')";
     else {where+=' AND category = ?';args.push(category);}
   }
-  const fields = 'id,' + (isAdmin ? 'nickname' : "CASE WHEN name_mode = 'anonymous' THEN '热气球' ELSE nickname END AS nickname") + ',message,category,created_at,image_key,region,submission_type' + (isAdmin ? ',status,reviewed_at,reviewed_by,reason,version,visibility,name_mode,anonymous_descriptor' : '');
+  const fields = 'id,' + (isAdmin ? 'nickname' : "CASE WHEN name_mode = 'anonymous' THEN '热气球' ELSE nickname END AS nickname") + ',message,category,created_at,image_key,region,submission_type' + (isAdmin ? ',status,reviewed_at,reviewed_by,reason,version,visibility,name_mode,anonymous_descriptor,COALESCE(published,1) AS published,booklet_consent' : '');
   const { results } = await env.DB.prepare(`SELECT ${fields} FROM letters WHERE ${where} ORDER BY created_at DESC,id DESC LIMIT 12 OFFSET ?`).bind(...args, offset).all();
   const { total } = await env.DB.prepare(`SELECT count(*) AS total FROM letters WHERE ${where}`).bind(...args).first();
-  return json({ letters: results.map(({ image_key, ...row }) => ({ ...row, category: row.submission_type === 'artwork' ? 'artwork' : row.category === 'tour' ? 'moments' : row.category, region_label: regionLabel(row.region), imageUrl: image_key ? `/api/${isAdmin ? 'admin/' : ''}images/${row.id}` : null })), total, nextOffset: offset + results.length < total ? offset + results.length : null });
+  return json({ letters: results.map(({ image_key, ...row }) => ({ ...row, category: row.submission_type === 'artwork' ? 'artwork' : row.category === 'tour' ? 'moments' : row.category, region_label: regionLabel(row.region), imageUrl: image_key ? `/api/${isAdmin ? 'admin/' : ''}images/${row.id}?size=preview` : null, fullImageUrl: image_key ? `/api/${isAdmin ? 'admin/' : ''}images/${row.id}` : null })), total, nextOffset: offset + results.length < total ? offset + results.length : null });
 }
 export async function handleRequest(request, env, local = null) {
   try {
@@ -165,7 +181,7 @@ export async function handleRequest(request, env, local = null) {
     await ensureLetterSchema(env.DB);
     if (path === '/api/config' && method === 'GET') {
       const challenge = turnstileConfig(env, local);
-      return json({ local: !!local, siteKey: challenge.siteKey, turnstileRequired: challenge.required, available: !!env.RATE_LIMIT_SALT, maxLetters: 1000, maxMessageLength: 1000, chapters: ['music','moments','wishes','free','artwork'], regions });
+      return json({ local: !!local, siteKey: challenge.siteKey, turnstileRequired: challenge.required, available: !!env.RATE_LIMIT_SALT, maxLetters: 1000, maxMessageLength: 1000, imageVariants: true, moderationVersion: 2, chapters: ['music','moments','wishes','free','artwork'], regions });
     }
     if (path === '/api/letters' && method === 'GET') return await list(url, env, false);
     if (path === '/api/letters' && method === 'POST') return await submit(request, env, local);
@@ -179,23 +195,33 @@ export async function handleRequest(request, env, local = null) {
     if (path === '/api/admin/letters' && method === 'GET') return await list(url, env, true);
     const image = path.match(/^\/api\/(?:admin\/)?images\/([a-f0-9-]+)$/);
     if (image && ['GET','HEAD'].includes(method)) {
-      const row = await env.DB.prepare('SELECT image_key,image_type,status,visibility FROM letters WHERE id = ?').bind(image[1]).first();
-      if (!row?.image_key || (!isAdmin && (row.status !== 'approved' || row.visibility !== 'public'))) throw error(404, '图片不存在。');
-      const object = await env.PHOTOS.get(row.image_key);
+      const row = await env.DB.prepare('SELECT image_key,image_type,preview_key,preview_type,status,visibility,published,booklet_consent FROM letters WHERE id = ?').bind(image[1]).first();
+      if (!row?.image_key || (!isAdmin && (row.status !== 'approved' || row.visibility !== 'public' || row.published === 0))) throw error(404, '图片不存在。');
+      const exportScope=url.searchParams.get('scope');
+      if(isAdmin&&['collected','public'].includes(exportScope)&&(row.status!=='approved'||row.booklet_consent!==1||exportScope==='public'&&(row.visibility!=='public'||row.published===0)))throw error(409,'投稿收录或公开状态已改变，请重新导出。');
+      const usePreview=url.searchParams.get('size')==='preview'&&row.preview_key;
+      const object = await env.PHOTOS.get(usePreview?row.preview_key:row.image_key);
       if (!object) throw error(404, '图片不存在。');
-      return new Response(method === 'HEAD' ? null : object.body, { headers: { 'Content-Type': row.image_type, 'Cache-Control': 'no-store, max-age=0', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" } });
+      return new Response(method === 'HEAD' ? null : object.body, { headers: { 'Content-Type': usePreview?row.preview_type:row.image_type, 'Cache-Control': 'no-store, max-age=0', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" } });
     }
     const moderation = path.match(/^\/api\/admin\/letters\/([a-f0-9-]+)$/);
     if (moderation && method === 'PATCH') {
       const data = await readJSON(request);
-      const row = await env.DB.prepare('SELECT status,version FROM letters WHERE id = ?').bind(moderation[1]).first();
+      const row = await env.DB.prepare('SELECT status,version,visibility,published,booklet_consent FROM letters WHERE id = ?').bind(moderation[1]).first();
       if (!row) throw error(404, '寄语不存在。');
       if (row.version !== data.version) throw error(409, '这条寄语已被其他管理员处理，请刷新列表。');
-      const transitions = { pending: ['approved','rejected'], approved: ['hidden'], rejected: ['pending'], hidden: ['pending'] };
+      const transitions = { pending: ['approved','rejected'], approved: ['approved','hidden','rejected'], rejected: ['pending'], hidden: ['pending'] };
       if (!transitions[row.status].includes(data.status)) throw error(400, '不支持此审核操作。');
+      if(data.status==='approved'&&typeof data.published!=='boolean') throw error(400,'请选择收录并公开或仅收录。请刷新后台后重试。');
+      if(data.status==='approved'&&data.published&&row.visibility!=='public') throw error(400,'投稿人选择了不公开，不能公开此投稿。');
+      if(data.confirmBookletConsent!=null&&typeof data.confirmBookletConsent!=='boolean') throw error(400,'入册用途确认无效。');
+      const published=data.status==='approved'&&data.published?1:0;
+      const bookletConsent=row.booklet_consent||data.confirmBookletConsent===true?1:0;
       const reason = typeof data.reason === 'string' ? data.reason.trim() : '';
       if (Array.from(reason).length > 200) throw error(400, '处理原因最多 200 字。');
-      const result = await env.DB.prepare('UPDATE letters SET status=?,reviewed_at=?,reviewed_by=?,reason=?,version=version+1 WHERE id=? AND version=?').bind(data.status,new Date().toISOString(),actor.email,reason,moderation[1],data.version).run();
+      const decision=data.status==='approved'?(published?'收录并公开':'仅收录，不公开'):data.status==='rejected'?'不收录':data.status==='pending'?'重新审核':'下架';
+      const auditReason=`${decision}${data.confirmBookletConsent===true?'；已向投稿人确认入册用途':''}${reason?'。'+reason:''}`;
+      const result = await env.DB.prepare('UPDATE letters SET status=?,published=?,booklet_consent=?,reviewed_at=?,reviewed_by=?,reason=?,version=version+1 WHERE id=? AND version=?').bind(data.status,published,bookletConsent,new Date().toISOString(),actor.email,auditReason,moderation[1],data.version).run();
       if (!result.meta.changes) throw error(409, '这条寄语已被其他管理员处理，请刷新列表。');
       return json({ ok: true });
     }
@@ -214,8 +240,11 @@ export async function handleRequest(request, env, local = null) {
     }
     if (path === '/api/admin/export' && method === 'GET') {
       if (actor.role !== 'owner') throw error(403, '仅主管理员可以导出数据。');
-      const rows = await env.DB.prepare('SELECT id,nickname,message,category,status,created_at,reviewed_at,reviewed_by,reason,image_key,visibility,name_mode,anonymous_descriptor,region,submission_type FROM letters ORDER BY created_at').all();
-      return json({ exportedAt: new Date().toISOString(), letters: rows.results.map(row=>({...row,category:row.submission_type==='artwork'?'artwork':row.category==='tour'?'moments':row.category,region_label:regionLabel(row.region)})) });
+      const scope=url.searchParams.get('scope')||'all';
+      if(!['all','collected','public'].includes(scope))throw error(400,'导出范围无效。');
+      const where=scope==='all'?'':` WHERE status='approved' AND booklet_consent=1${scope==='public'?" AND visibility='public' AND COALESCE(published,1)=1":""}`;
+      const rows = await env.DB.prepare(`SELECT id,nickname,message,category,status,created_at,reviewed_at,reviewed_by,reason,image_key,visibility,name_mode,anonymous_descriptor,region,submission_type,COALESCE(published,1) AS published,booklet_consent FROM letters${where} ORDER BY category,created_at,id`).all();
+      return json({ scope, exportedAt: new Date().toISOString(), letters: rows.results.map(row=>({...row,category:row.submission_type==='artwork'?'artwork':row.category==='tour'?'moments':row.category,region_label:regionLabel(row.region)})) });
     }
     throw error(404, '接口不存在。');
   } catch(e) {

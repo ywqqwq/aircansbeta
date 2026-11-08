@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {selectPdfLetters,wrapText,layoutLetter,ImagePdf,TEXT_TOP,LINE_HEIGHT,CONTENT_BOTTOM} from '../admin/pdf-core.js';
 test('PDF scope includes all submissions by default, public scope requires both approval and permission',()=>{
-  const letters=['pending','approved','rejected','hidden'].flatMap(status=>['public','private'].map(visibility=>({status,visibility})));
+  const letters=['pending','approved','rejected','hidden'].flatMap(status=>['public','private'].map(visibility=>({status,visibility,booklet_consent:1,published:1})));
   assert.equal(selectPdfLetters({letters},'all').length,8);
-  assert.deepEqual(selectPdfLetters({letters},'public'),[{status:'approved',visibility:'public'}]);
+  assert.deepEqual(selectPdfLetters({letters},'public'),[{status:'approved',visibility:'public',booklet_consent:1,published:1}]);
   assert.throws(()=>selectPdfLetters({letters},'approved'),/无效/);
 });
 test('PDF wrapping preserves full text, explicit line breaks and emoji graphemes',()=>{
@@ -42,7 +42,7 @@ test('rendered PDF masks anonymous names and refuses missing images or cancellat
   const original=globalThis.document;
   globalThis.document={fonts:{ready:Promise.resolve()},createElement:()=>({getContext:()=>ctx,toBlob:callback=>callback(new Blob([new Uint8Array([255,216,255,217])],{type:'image/jpeg'}))})};
   t.after(()=>{if(original)globalThis.document=original;else delete globalThis.document;});
-  const row={id:'anonymous',nickname:'不能出现在PDF的原昵称',message:'谢谢你的音乐🎈',category:'music',name_mode:'anonymous',visibility:'public',status:'approved',created_at:'2026-11-07'};
+  const row={id:'anonymous',nickname:'不能出现在PDF的原昵称',message:'谢谢你的音乐🎈',category:'music',name_mode:'anonymous',visibility:'public',status:'approved',booklet_consent:1,published:1,created_at:'2026-11-07'};
   const snapshot={exportedAt:'2026-11-07',letters:[row]};
   const result=await buildLetterPdf(snapshot,'public',{fetchPhoto:()=>assert.fail('no photo')});
   assert.equal(result.count,1);assert.equal(result.pages,2);assert.ok(drawn.includes('热气球'));assert.ok(!drawn.some(s=>s.includes(row.nickname)));

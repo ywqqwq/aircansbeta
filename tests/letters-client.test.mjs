@@ -67,7 +67,7 @@ test('production without Turnstile does not load/render a widget and accepts req
   c.node('#letterNickname').value='后台可见昵称';
   await c.node('#letterForm').onsubmit({preventDefault(){}});
   assert.equal(c.submissions.length,1);assert.equal(c.submissions[0].nickname,'后台可见昵称');
-  assert.equal(c.submissions[0].nameMode,'anonymous');assert.equal(c.submissions[0].turnstile,'');
+  assert.equal(c.submissions[0].bookletConsent,'yes');assert.equal(c.submissions[0].nameMode,'anonymous');assert.equal(c.submissions[0].turnstile,'');
 });
 
 test('invalid sitekey fails with a useful message before calling Turnstile and can recover',async t=>{

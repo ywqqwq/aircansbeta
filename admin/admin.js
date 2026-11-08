@@ -2,7 +2,7 @@
   'use strict';
   const $ = selector => document.querySelector(selector);
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
-  const labels = { pending:'待审核', approved:'已通过', rejected:'已拒绝', hidden:'已下架' };
+  const labels = { pending:'待审核', approved:'已收录', rejected:'不收录', hidden:'历史下架' };
   const categories = { music:'同频共振的音乐', moments:'满怀期待的相遇', wishes:'关于你', free:'系一只心愿气球',artwork:'手写信与手绘', tour:'满怀期待的相遇' };
   const formatDate = date => date ? new Date(date).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}) : '';
   let status = 'pending', nextOffset = null, generation = 0, currentAction = null, actionBusy = false;
@@ -36,8 +36,8 @@
       for (const row of data.letters) {
         records.set(row.id, row);
         const article = document.createElement('article'); article.className = 'admin-card'; article.dataset.id = row.id;
-        const buttons = row.status === 'pending' ? [['approved',row.visibility === 'private' ? '通过并收录' : '通过并公开'],['rejected','拒绝']] : row.status === 'approved' ? [['hidden','下架']] : [['pending','重新审核']];
-        article.innerHTML = `<div class="admin-card-head"><h3>${row.category==='artwork'?'ID · ':''}${escape(row.nickname)}</h3><small>${categories[row.category]} · ${formatDate(row.created_at)}（北京时间）${row.region_label?` · 所在地：${escape(row.region_label)}（自选）`:""}</small></div><p class="admin-privacy">${row.visibility === 'private' ? '仅管理员可见 · 审核通过也不公开' : '允许审核后公开'} · ${row.name_mode === 'anonymous' ? '公开署名：热气球（上方昵称仅管理员可见）' : '公开署名：填写的昵称'}</p><p class="admin-message">${row.message?escape(row.message):'未填写附言'}</p>${row.imageUrl ? `<button class="letter-photo-button" data-photo="${escape(row.imageUrl)}" aria-label="查看 ${escape(row.nickname)} 的照片"><img src="${escape(row.imageUrl)}" alt="投稿照片" loading="lazy"></button>` : ''}${row.reviewed_by ? `<p class="admin-reason">${escape(row.reviewed_by)} · ${formatDate(row.reviewed_at)}${row.reason ? `<br>${escape(row.reason)}` : ''}</p>` : ''}<div class="letter-actions">${buttons.map(([action,label], i) => `<button class="${i === 0 ? 'letter-primary' : 'letter-secondary'}" data-action="${action}">${label}</button>`).join('')}<button class="letter-link" data-history>操作记录</button></div><div class="admin-history" hidden></div>`;
+        const buttons = row.status==='pending' ? [...(row.visibility==='public'?[['publish','收录并公开']]:[]),['collect',row.visibility==='public'?'仅收录，不公开':'收录'],['rejected','不收录']] : row.status==='approved' ? [...(row.visibility==='public'?[row.published?['collect','取消公开，保留收录']:['publish','公开展示']]:[]),...(!row.booklet_consent?[['consent','确认入册用途']]:[]),['rejected','改为不收录']] : [['pending','重新审核']];
+        article.innerHTML = `<div class="admin-card-head"><h3>${row.category==='artwork'?'ID · ':''}${escape(row.nickname)}</h3><small>${categories[row.category]} · ${formatDate(row.created_at)}（北京时间）${row.region_label?` · 所在地：${escape(row.region_label)}（自选）`:""}</small></div><p class="admin-privacy"><strong>${row.status==='approved'?(row.visibility==='public'&&row.published?'已公开 · 已收录':'未公开 · 已收录'):labels[row.status]}</strong> · ${row.booklet_consent?'已确认用于小册子':'旧投稿：入册用途待确认，暂不进入素材包'}<br>${row.visibility === 'private' ? '不在网站公开 · 收录与入册用途另行确认' : '允许审核后公开'} · ${row.name_mode === 'anonymous' ? '公开署名：热气球（上方昵称仅管理员可见）' : '公开署名：填写的昵称'}</p><p class="admin-message">${row.message?escape(row.message):'未填写附言'}</p>${row.imageUrl ? `<button class="letter-photo-button" data-photo="${escape(row.fullImageUrl||row.imageUrl)}" aria-label="查看 ${escape(row.nickname)} 的照片"><img src="${escape(row.imageUrl)}" alt="投稿照片" loading="lazy"></button>` : ''}${row.reviewed_by ? `<p class="admin-reason">${escape(row.reviewed_by)} · ${formatDate(row.reviewed_at)}${row.reason ? `<br>${escape(row.reason)}` : ''}</p>` : ''}<div class="letter-actions">${buttons.map(([action,label], i) => `<button class="${i === 0 ? 'letter-primary' : 'letter-secondary'}" data-action="${action}">${label}</button>`).join('')}<button class="letter-link" data-history>操作记录</button></div><div class="admin-history" hidden></div>`;
         $('#adminList').append(article);
       }
       nextOffset = data.nextOffset; $('#adminMore').hidden = nextOffset === null;
@@ -57,9 +57,12 @@
       return;
     }
     if (button.dataset.action) {
-      currentAction = { row, status:button.dataset.action };
+      const action=button.dataset.action;
+      currentAction = { row, status:['publish','collect','consent'].includes(action)?'approved':action, published:action==='publish'||action==='consent'&&row.visibility==='public'&&row.published===1, action };
       $('#adminActionTitle').textContent = button.textContent;
-      $('#adminActionDescription').textContent = button.dataset.action === 'approved' ? (row.visibility === 'private' ? `确认收录「${row.nickname}」的寄语？投稿者选择了不公开，文字和照片仍仅管理员可见。` : `确认以「${row.name_mode === 'anonymous' ? '热气球' : row.nickname}」署名公开文字和照片？`) : `将「${row.nickname}」的寄语设为${labels[button.dataset.action]}。`;
+      $('#adminActionDescription').textContent = action==='publish' ? `收录并以「${row.name_mode==='anonymous'?'热气球':row.nickname}」署名公开文字和图片。` : action==='collect' ? '收录此投稿，但不在网站公开。已确认入册用途的内容会进入已收录素材包。' : action==='consent' ? '仅在已经向投稿人确认同意用于小册子后勾选。不会改变当前公开状态。' : action==='rejected' ? '不收录到小册子，并停止网站展示。投稿仍保留在后台，可以重新审核。' : '移回待审核，停止网站展示及入册导出。';
+      $('#adminBookletConsentRow').hidden=!!row.booklet_consent||currentAction.status!=='approved';
+      $('#adminBookletConsent').checked=false;
       $('#adminReason').value = ''; $('#adminActionError').textContent = ''; $('#adminActionDialog').showModal();
     }
   };
@@ -67,9 +70,10 @@
   $('#adminActionDialog').addEventListener('cancel', event => { if (actionBusy) event.preventDefault(); });
   $('#adminActionForm').onsubmit = async event => {
     event.preventDefault(); if (!currentAction || actionBusy) return;
+    if(currentAction.action==='consent'&&!$('#adminBookletConsent').checked){$('#adminActionError').textContent='请在取得投稿人同意后勾选确认。';return;}
     actionBusy = true; $('#adminConfirm').disabled = true; $('#adminCancel').disabled = true;
     try {
-      await api(`/api/admin/letters/${currentAction.row.id}`, { method:'PATCH', body:JSON.stringify({ status:currentAction.status, version:currentAction.row.version, reason:$('#adminReason').value }) });
+      await api(`/api/admin/letters/${currentAction.row.id}`, { method:'PATCH', body:JSON.stringify({ status:currentAction.status, version:currentAction.row.version, reason:$('#adminReason').value, published:currentAction.published, confirmBookletConsent:!$('#adminBookletConsentRow').hidden&&$('#adminBookletConsent').checked }) });
       $('#adminActionDialog').close(); await load(true);
     } catch(e) { $('#adminActionError').textContent = e.message; if (e.status === 409) await load(true); }
     finally { actionBusy = false; $('#adminConfirm').disabled = false; $('#adminCancel').disabled = false; }

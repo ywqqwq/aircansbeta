@@ -1,10 +1,10 @@
-import {buildLetterPdf} from './pdf-render.js?v=20261108-2';
+import {buildLetterPdf} from './pdf-render.js?v=20261108-3';
 const $=selector=>document.querySelector(selector);
 const start=$('#adminExportPdf'),scope=$('#adminPdfScope'),cancel=$('#adminPdfCancel'),status=$('#adminPdfStatus'),error=$('#adminPdfError'),links=$('#adminPdfLinks');
 let controller=null,downloadURL='';
 function busy(value) {
   for(const button of document.querySelectorAll('#adminExportPanel button,#adminExportParts button')) button.disabled=value;
-  scope.disabled=value;cancel.hidden=!value;cancel.disabled=false;
+  scope.disabled=value;$('#adminZipScope').disabled=value;cancel.hidden=!value;cancel.disabled=false;
 }
 async function read(url,signal,type) {
   const res=await fetch(url,{credentials:'same-origin',cache:'no-store',signal});
@@ -16,10 +16,10 @@ start.onclick=async()=>{
   const chosen=scope.value;controller=new AbortController();busy(true);error.textContent='';status.textContent='正在读取寄语，准备 PDF…';links.hidden=true;
   if(downloadURL)URL.revokeObjectURL(downloadURL);downloadURL='';
   try {
-    const snapshot=await (await read('/api/admin/export',controller.signal,'application/json')).json();
+    const snapshot=await (await read(`/api/admin/export?scope=${chosen}`,controller.signal,'application/json')).json();
     const result=await buildLetterPdf(snapshot,chosen,{
       signal:controller.signal,
-      fetchPhoto:async(id,signal)=>(await read(`/api/admin/images/${encodeURIComponent(id)}`,signal)).blob(),
+      fetchPhoto:async(id,signal)=>(await read(`/api/admin/images/${encodeURIComponent(id)}?scope=${chosen}`,signal)).blob(),
       onProgress(done,total,pages){status.textContent=`正在整理 ${done} / ${total} 封寄语，已生成 ${pages} 页。请保持页面打开…`;}
     });
     controller.signal.throwIfAborted();downloadURL=URL.createObjectURL(result.blob);

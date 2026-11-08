@@ -37,7 +37,7 @@ test('pending text/photo remain private; approval publishes; hiding removes both
   assert.equal((await handleRequest(get(`/api/admin/images/${receipt.id}`),env,owner)).status,200);
   const pending = await body(await handleRequest(get('/api/admin/letters'),env,owner));
   assert.equal(pending.letters[0].status,'pending');
-  await body(await handleRequest(mutation(`/api/admin/letters/${receipt.id}`,{status:'approved',version:1}),env,owner));
+  await body(await handleRequest(mutation(`/api/admin/letters/${receipt.id}`,{status:'approved',published:true,version:1}),env,owner));
   const publicList = await body(await handleRequest(get('/api/letters?status=pending'),env));
   assert.equal(publicList.total,1);
   for (const key of ['reviewed_by','reason','request_key','image_key','fingerprint','version']) assert.equal(key in publicList.letters[0],false);
@@ -83,18 +83,18 @@ test('cross-site submission and moderation fail; missing production configuratio
   await body(await handleRequest(post(),{...env,RATE_LIMIT_SALT:''}),503);
   const cfg=await body(await handleRequest(get('/api/config'),{...env,RATE_LIMIT_SALT:''})); assert.equal(cfg.available,false);
   await body(await handleRequest(get('/api/admin/letters'),env),503);
-  await body(await handleRequest(mutation('/api/admin/letters/123',{status:'approved',version:1},'PATCH',{Origin:'https://evil.test'}),env,owner),403);
+  await body(await handleRequest(mutation('/api/admin/letters/123',{status:'approved',published:true,version:1},'PATCH',{Origin:'https://evil.test'}),env,owner),403);
   await body(await handleRequest(mutation('/api/admin/letters/123',{},'PATCH',{'X-Air-Admin':'0'}),env,owner),403);
 });
 test('two moderators cannot overwrite one another and rejected/hidden rows require re-review',async t => {
   const {env}=fixture(t); const {id}=await body(await handleRequest(post({},null),env,owner),201);
   const results=await Promise.all([
-    handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',version:1}),env,owner),
+    handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',published:true,version:1}),env,owner),
     handleRequest(mutation(`/api/admin/letters/${id}`,{status:'rejected',version:1}),env,owner)
   ]);
   assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
   assert.equal((await env.DB.prepare('SELECT count(*) n FROM audit_log').first()).n,1);
-  await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'rejected',version:2}),env,owner),400);
+  await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',published:true,version:1}),env,owner),409);
 });
 test('owner grants/revokes reviewer; reviewers cannot manage membership or export',async t => {
   const {env}=fixture(t),friend={email:'friend@example.com'};
@@ -188,7 +188,7 @@ test('new free/tour chapters support submission, moderation and public filtering
   for (const category of ['free','tour']) {
     const {id}=await body(await handleRequest(post({category},null),env,owner),201);
     assert.equal((await body(await handleRequest(get(`/api/letters?category=${category}`),env))).total,0);
-    await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',version:1}),env,owner));
+    await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',published:true,version:1}),env,owner));
     const result=await body(await handleRequest(get(`/api/letters?category=${category}`),env));
     assert.equal(result.total,1); assert.equal(result.letters[0].category,category==='tour'?'moments':category);
   }
@@ -208,7 +208,7 @@ test('category migration preserves previous letters, photos, audit history and t
 test('private text and image stay private after approval, including spoofed public filters and admin payload',async t => {
   const {env}=fixture(t);
   const {id}=await body(await handleRequest(post({visibility:'private'}),env,owner),201);
-  await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',version:1,visibility:'public'}),env,owner));
+  await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',published:false,version:1,visibility:'public'}),env,owner));
   const list=await body(await handleRequest(get('/api/letters?visibility=private&status=approved'),env));
   assert.equal(list.total,0); assert.equal(list.nextOffset,null); assert.deepEqual(list.letters,[]);
   for(const method of ['GET','HEAD']) assert.equal((await handleRequest(new Request(`${origin}/api/images/${id}`,{method}),env)).status,404);
@@ -229,7 +229,7 @@ test('nicknames are required and visible to moderators, but anonymous public out
   const pending=await body(await handleRequest(get('/api/admin/letters'),env,owner));
   assert.equal(pending.letters[0].nickname,'仅管理员看到的名字');
   await body(await handleRequest(post({nameMode:'anonymous',nickname:'不同昵称'},null,key),env,owner),409);
-  await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',version:1}),env,owner));
+  await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',published:true,version:1}),env,owner));
   const publicList=await body(await handleRequest(get('/api/letters'),env));
   assert.equal(publicList.letters[0].nickname,'热气球');
   assert.equal(JSON.stringify(publicList).includes('仅管理员看到的名字'),false);
@@ -265,7 +265,7 @@ test('dashboard bootstrap matches migrated columns and supports private anonymou
   assert.deepEqual((await fresh.prepare('SELECT name FROM d1_migrations ORDER BY id').all()).results.map(r=>r.name),['0001_letters.sql','0002_letter_categories.sql','0003_letter_privacy.sql']);
   env.DB=fresh;
   const {id}=await body(await handleRequest(post({visibility:'private',nameMode:'anonymous',category:'tour',nickname:'私有昵称'},null),env,owner),201);
-  await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',version:1}),env,owner));
+  await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',published:false,version:1}),env,owner));
   assert.equal((await body(await handleRequest(get('/api/letters'),env))).total,0);
   assert.equal((await fresh.prepare('SELECT nickname FROM letters WHERE id=?').bind(id).first()).nickname,'私有昵称');
   assert.equal((await fresh.prepare('SELECT count(*) n FROM audit_log WHERE letter_id=?').bind(id).first()).n,1);
@@ -293,7 +293,7 @@ test('1000-character multiline submission keeps optional region, stable server t
   const pending=(await body(await handleRequest(get('/api/admin/letters'),env,owner))).letters[0];
   assert.equal(pending.message,message);assert.equal(pending.region,'CN-SH');assert.equal(pending.region_label,'上海');
   assert.equal((await body(await handleRequest(get('/api/letters'),env))).total,0);
-  await body(await handleRequest(mutation(`/api/admin/letters/${receipt.id}`,{status:'approved',version:1}),env,owner));
+  await body(await handleRequest(mutation(`/api/admin/letters/${receipt.id}`,{status:'approved',published:true,version:1}),env,owner));
   const published=(await body(await handleRequest(get('/api/letters'),env))).letters[0];
   assert.equal(published.region_label,'上海');assert.equal(published.created_at,receipt.created_at);
   const exported=(await body(await handleRequest(get('/api/admin/export'),env,owner))).letters[0];assert.equal(exported.region_label,'上海');
@@ -326,7 +326,7 @@ test('artwork requires ID and one valid image, permits empty caption, and remain
   assert.equal(images.size,1);
   const pending=(await body(await handleRequest(get('/api/admin/letters?category=artwork'),env,owner))).letters[0];
   assert.equal(pending.category,'artwork');assert.equal(pending.submission_type,'artwork');assert.equal(pending.message,'');assert.equal(pending.nickname,'artist_id');assert.equal(pending.region,'');
-  await body(await handleRequest(mutation(`/api/admin/letters/${receipt.id}`,{status:'approved',version:1}),env,owner));
+  await body(await handleRequest(mutation(`/api/admin/letters/${receipt.id}`,{status:'approved',published:false,version:1}),env,owner));
   assert.equal((await body(await handleRequest(get('/api/letters?category=artwork'),env))).total,0);
   assert.equal((await handleRequest(get(`/api/images/${receipt.id}`),env)).status,404);
   assert.equal((await handleRequest(get(`/api/admin/images/${receipt.id}`),env,owner)).status,200);
@@ -339,7 +339,7 @@ test('public artwork obeys anonymous moderation and cannot appear in the free-te
   const {id}=await body(await handleRequest(post(fields,png,key),env,owner),201);
   assert.equal((await body(await handleRequest(post(fields,png,key),env,owner))).id,id);
   assert.equal((await body(await handleRequest(get('/api/letters?category=artwork'),env))).total,0);
-  await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',version:1}),env,owner));
+  await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',published:true,version:1}),env,owner));
   const result=await body(await handleRequest(get('/api/letters?category=artwork'),env));
   assert.equal(result.total,1);assert.equal(result.letters[0].nickname,'热气球');assert.equal(result.letters[0].message,'送给你的画');assert.equal(result.letters[0].category,'artwork');
   assert.equal((await body(await handleRequest(get('/api/letters?category=free'),env))).total,0);
@@ -352,11 +352,75 @@ test('legacy moments and tour merge in display/filtering while retaining origina
   const {env}=fixture(t);
   for(const category of ['moments','tour','free']){
     const {id}=await body(await handleRequest(post({category},null),env,owner),201);
-    await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',version:1}),env,owner));
+    await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',published:true,version:1}),env,owner));
   }
   const merged=await body(await handleRequest(get('/api/letters?category=moments'),env));
   assert.equal(merged.total,2);assert.ok(merged.letters.every(row=>row.category==='moments'));
   assert.equal((await env.DB.prepare("SELECT count(*) n FROM letters WHERE category='tour'").first()).n,1);
   assert.equal((await env.DB.prepare('SELECT count(*) n FROM audit_log').first()).n,3);
   assert.equal((await body(await handleRequest(get('/api/letters?category=free'),env))).total,1);
+});
+
+test('collection is independent of publication, private consent cannot be overridden, and exports include only collected consenting submissions',async t=>{
+  const {env}=fixture(t);
+  const a=await body(await handleRequest(post({bookletConsent:'yes'}),env,owner),201);
+  const b=await body(await handleRequest(post({bookletConsent:'yes',visibility:'private'}),env,owner),201);
+  const old=await body(await handleRequest(post({visibility:'private'}),env,owner),201);
+  await body(await handleRequest(mutation(`/api/admin/letters/${a.id}`,{status:'approved',published:false,version:1}),env,owner));
+  await body(await handleRequest(mutation(`/api/admin/letters/${b.id}`,{status:'approved',published:true,version:1}),env,owner),400);
+  await body(await handleRequest(mutation(`/api/admin/letters/${b.id}`,{status:'approved',published:false,version:1}),env,owner));
+  await body(await handleRequest(mutation(`/api/admin/letters/${old.id}`,{status:'approved',published:false,version:1}),env,owner));
+  assert.equal((await body(await handleRequest(get('/api/letters'),env))).total,0);
+  const collected=await body(await handleRequest(get('/api/admin/export?scope=collected'),env,owner));
+  assert.deepEqual(new Set(collected.letters.map(r=>r.id)),new Set([a.id,b.id]));
+  assert.equal((await body(await handleRequest(get('/api/admin/export?scope=public'),env,owner))).letters.length,0);
+  await body(await handleRequest(mutation(`/api/admin/letters/${a.id}`,{status:'approved',published:true,version:2}),env,owner));
+  assert.equal((await body(await handleRequest(get('/api/letters'),env))).total,1);
+  await body(await handleRequest(mutation(`/api/admin/letters/${a.id}`,{status:'approved',published:false,version:3}),env,owner));
+  assert.equal((await body(await handleRequest(get('/api/letters'),env))).total,0);
+  for(const suffix of ['', '?size=preview']) assert.equal((await handleRequest(get(`/api/images/${a.id}${suffix}`),env)).status,404);
+  assert.equal((await body(await handleRequest(get('/api/admin/export?scope=collected'),env,owner))).letters.length,2);
+  const history=(await body(await handleRequest(get(`/api/admin/letters/${a.id}/history`),env,owner))).results;
+  assert.equal(history.length,3);assert.match(history[0].reason,/1 → 0/);
+  await body(await handleRequest(mutation(`/api/admin/letters/${old.id}`,{status:'approved',published:false,confirmBookletConsent:true,version:2}),env,owner));
+  assert.equal((await body(await handleRequest(get('/api/admin/export?scope=collected'),env,owner))).letters.length,3);
+  await body(await handleRequest(mutation(`/api/admin/letters/${a.id}`,{status:'rejected',version:4}),env,owner));
+  assert.equal((await body(await handleRequest(get('/api/admin/export?scope=collected'),env,owner))).letters.length,2);
+  assert.equal((await handleRequest(get(`/api/admin/images/${a.id}?scope=collected`),env,owner)).status,409);
+  assert.equal((await body(await handleRequest(get('/api/admin/export'),env,owner))).letters.length,3);
+});
+async function dualPhotoPost(fields={},high=png,preview=png,key=crypto.randomUUID()) {
+  const request=post({bookletConsent:'yes',...fields},high,key),form=await request.formData();
+  if(preview)form.append('preview',new Blob([preview],{type:'image/png'}),'preview.png');
+  return new Request(`${origin}/api/letters`,{method:'POST',headers:{Origin:origin},body:form});
+}
+test('high quality and preview bytes are stored separately, idempotent, served by size, and both protected by moderation',async t=>{
+  const {env,images}=fixture(t),high=new Uint8Array(2*1024*1024);high.set(png);const key=crypto.randomUUID();
+  const {id}=await body(await handleRequest(await dualPhotoPost({},high,png,key),env,owner),201);
+  const again=await body(await handleRequest(await dualPhotoPost({},high,png,key),env,owner));assert.equal(again.id,id);assert.equal(images.size,2);
+  await body(await handleRequest(await dualPhotoPost({},high,new Uint8Array([...png,1]),key),env,owner),409);
+  for(const size of ['', '?size=preview']) assert.equal((await handleRequest(get(`/api/images/${id}${size}`),env)).status,404);
+  const adminImage=await handleRequest(get(`/api/admin/images/${id}`),env,owner);assert.equal((await adminImage.arrayBuffer()).byteLength,high.length);
+  await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'approved',published:true,version:1}),env,owner));
+  const list=await body(await handleRequest(get('/api/letters'),env));assert.match(list.letters[0].imageUrl,/size=preview/);assert.equal(list.letters[0].fullImageUrl,`/api/images/${id}`);
+  assert.deepEqual(new Uint8Array(await (await handleRequest(get(list.letters[0].imageUrl),env)).arrayBuffer()),png);
+  assert.equal((await (await handleRequest(get(list.letters[0].fullImageUrl),env)).arrayBuffer()).byteLength,high.length);
+  await body(await handleRequest(mutation(`/api/admin/letters/${id}`,{status:'rejected',version:2}),env,owner));
+  for(const size of ['', '?size=preview']) assert.equal((await handleRequest(get(`/api/images/${id}${size}`),env)).status,404);
+});
+test('preview validation and a failed second upload leave no orphan original',async t=>{
+  const {env,images}=fixture(t);
+  await body(await handleRequest(await dualPhotoPost({},png,new Uint8Array(256*1024+1)),env,owner),400);
+  await body(await handleRequest(await dualPhotoPost({},png,new TextEncoder().encode('bad preview')),env,owner),400);
+  await body(await handleRequest(await dualPhotoPost({},null,png),env,owner),400);
+  const put=env.PHOTOS.put;env.PHOTOS.put=async(key,value)=>{if(key.endsWith('-preview'))throw Error('simulated storage failure');await put(key,value);};
+  await body(await handleRequest(await dualPhotoPost(),env,owner),500);assert.equal(images.size,0);
+  assert.equal((await env.DB.prepare('SELECT count(*) n FROM letters').first()).n,0);
+});
+test('upgrading existing approved public and private rows preserves visibility without assuming booklet permission',async t=>{
+  const {env}=fixture(t);
+  for(const visibility of ['public','private'])await env.DB.prepare("INSERT INTO letters(id,request_key,fingerprint,nickname,message,category,created_at,status,visibility) VALUES (?,?,?,'旧投稿','保留原文','music','2026-11-07','approved',?)").bind(visibility,visibility,visibility,visibility).run();
+  const visible=await body(await handleRequest(get('/api/letters'),env));assert.equal(visible.total,1);assert.equal(visible.letters[0].id,'public');
+  assert.equal((await body(await handleRequest(get('/api/admin/export?scope=collected'),env,owner))).letters.length,0);
+  assert.equal((await env.DB.prepare('SELECT count(*) n FROM audit_log').first()).n,0);
 });

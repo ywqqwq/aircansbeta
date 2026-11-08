@@ -26,7 +26,7 @@ export function createD1(filename, schema, migrations = []) {
 export async function createR2(directory) {
   await mkdir(directory, { recursive:true });
   const filename = key => {
-    if (!/^letters\/[0-9a-f-]+$/.test(key)) throw Error('Invalid object key');
+    if (!/^letters\/[0-9a-f-]+(?:-preview)?$/.test(key)) throw Error('Invalid object key');
     return join(directory, key.replace('/', '-'));
   };
   return {

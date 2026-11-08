@@ -1,9 +1,9 @@
-import {PAGE_WIDTH as W,PAGE_HEIGHT as H,MARGIN as M,TEXT_TOP,LINE_HEIGHT,CONTENT_BOTTOM,PDF_SCOPES,selectPdfLetters,wrapText,layoutLetter,ImagePdf} from './pdf-core.js?v=20261108-2';
+import {PAGE_WIDTH as W,PAGE_HEIGHT as H,MARGIN as M,TEXT_TOP,LINE_HEIGHT,CONTENT_BOTTOM,PDF_SCOPES,selectPdfLetters,wrapText,layoutLetter,ImagePdf} from './pdf-core.js?v=20261108-3';
 const categories={music:'同频共振的音乐',moments:'满怀期待的相遇',wishes:'关于你',tour:'满怀期待的相遇',free:'系一只心愿气球',artwork:'手写信与手绘'};
-const statuses={pending:'待审核',approved:'已通过',rejected:'已拒绝',hidden:'已下架'};
+const statuses={pending:'待审核',approved:'已收录',rejected:'不收录',hidden:'已下架'};
 const font='"PingFang SC","Microsoft YaHei",system-ui,sans-serif';
 async function decodePhoto(blob,signal) {
-  if(!['image/jpeg','image/png','image/webp'].includes(blob.type)||blob.size>1024*1024||!blob.size) throw new Error('图片读取失败，请重新登录后重试。');
+  if(!['image/jpeg','image/png','image/webp'].includes(blob.type)||blob.size>8*1024*1024||!blob.size) throw new Error('图片读取失败，请重新登录后重试。');
   const url=URL.createObjectURL(blob), image=new Image();
   const abort=()=>{image.src='';};signal?.addEventListener('abort',abort,{once:true});
   try {signal?.throwIfAborted();image.src=url;await image.decode();signal?.throwIfAborted();return image;}

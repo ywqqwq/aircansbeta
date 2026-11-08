@@ -1,9 +1,9 @@
-import {BATCH_SIZE,buildArchive} from './zip.js?v=20261108-2';
+import {BATCH_SIZE,buildArchive} from './zip.js?v=20261108-3';
 const $=selector=>document.querySelector(selector);
 const start=$('#adminExportZip'), cancel=$('#adminExportCancel'), status=$('#adminExportStatus'), error=$('#adminExportError'), parts=$('#adminExportParts');
 let snapshot=null, controller=null;
 function busy(value) {
-  start.disabled=value;cancel.hidden=!value;
+  start.disabled=value;cancel.hidden=!value;$('#adminZipScope').disabled=value;
   document.querySelector('#adminExportPdf').disabled=value;document.querySelector('#adminPdfScope').disabled=value;
   for (const button of parts.querySelectorAll('button')) button.disabled=value;
 }
@@ -18,14 +18,14 @@ async function downloadPart(part,button) {
     const blob=await buildArchive(snapshot,part,{
       signal:controller.signal,
       async fetchImage(id,signal) {
-        const res=await response(`/api/admin/images/${encodeURIComponent(id)}`,signal);
+        const res=await response(`/api/admin/images/${encodeURIComponent(id)}?scope=${snapshot.scope||"all"}`,signal);
         return {type:res.headers.get('content-type')?.split(';')[0],bytes:new Uint8Array(await res.arrayBuffer())};
       },
       onProgress(done,total){status.textContent=`正在打包第 ${part+1} 包：${done} / ${total} 条，请保持页面打开…`;}
     });
     controller.signal.throwIfAborted();
     const url=URL.createObjectURL(blob), a=document.createElement('a');a.href=url;
-    a.download=`aircans-letters-${snapshot.exportedAt.slice(0,10)}-part-${part+1}.zip`;
+    a.download=`aircans-${snapshot.scope||"all"}-${snapshot.exportedAt.slice(0,10)}-part-${part+1}.zip`;
     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
     button.textContent=`第 ${part+1} 包 · 再次下载`;
     status.textContent=`第 ${part+1} 包已生成并发起下载，请在浏览器下载列表确认保存。解压后打开 index.html，即可查看文字和对应图片。`;
@@ -35,10 +35,10 @@ async function downloadPart(part,button) {
   } finally {busy(false);controller=null;}
 }
 start.onclick=async()=>{
-  controller=new AbortController();busy(true);error.textContent='';status.textContent='正在读取所有寄语…';
+  controller=new AbortController();busy(true);error.textContent='';status.textContent='正在读取所选范围的寄语…';
   let autoButton=null;
   try {
-    const res=await response('/api/admin/export',controller.signal);
+    const res=await response(`/api/admin/export?scope=${$('#adminZipScope').value}`,controller.signal);
     if (!res.headers.get('content-type')?.includes('application/json')) throw new Error('登录已过期，请重新登录管理员后台。');
     snapshot=await res.json();
     if (!Array.isArray(snapshot.letters)) throw new Error('寄语记录读取失败，请重试。');

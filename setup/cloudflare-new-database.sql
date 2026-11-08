@@ -60,6 +60,10 @@ CREATE TABLE rate_limits (
   key TEXT PRIMARY KEY, count INTEGER NOT NULL, expires_at INTEGER NOT NULL
 );
 
+ALTER TABLE letters ADD COLUMN published INTEGER CHECK(published IN (0,1));
+ALTER TABLE letters ADD COLUMN booklet_consent INTEGER NOT NULL DEFAULT 0 CHECK(booklet_consent IN (0,1));
+ALTER TABLE letters ADD COLUMN preview_key TEXT;
+ALTER TABLE letters ADD COLUMN preview_type TEXT;
 ALTER TABLE letters ADD COLUMN region TEXT NOT NULL DEFAULT '';
 ALTER TABLE letters ADD COLUMN submission_type TEXT NOT NULL DEFAULT 'letter' CHECK(submission_type IN ('letter','artwork'));
 CREATE INDEX letters_public_date ON letters(status,visibility,created_at DESC,id DESC);

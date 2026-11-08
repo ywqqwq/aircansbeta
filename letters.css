@@ -266,3 +266,10 @@ body:has(#letterSuccessDialog[open]){overflow:hidden}
 @media(max-width:700px){.letter-form select{font-size:16px}.letter-detail{padding:28px 22px}.letter-detail h2{font-size:21px}.letter-meta{font-size:11px}}
 
 .letter-artwork-section{border-top:1px solid var(--letter-line);padding-top:23px;margin-top:24px}.letter-artwork-section>.letter-kicker{margin:0 0 12px}.letter-artwork-choice{width:100%;background:#edf7fc}.letter-card .letter-card-chapter{font-size:12px;color:#477f9a;margin:0 0 12px;letter-spacing:.04em}.letter-prompts[hidden],#letterRegionField[hidden]{display:none!important}
+
+/* Artwork is the content: show the complete aspect ratio, with full size on click. */
+.letter-card.letter-artwork-card img{display:block;width:100%;height:auto;max-height:none;object-fit:contain}
+.letter-artwork-card .letter-photo-button{margin:14px 0}
+.letter-booklet-notice{padding:16px 18px;background:#e7f3fa;border:1px solid #c3dfea;border-radius:12px;color:#365e74;font-size:14px;line-height:1.8}
+.admin-consent{display:block;padding:14px;background:#e7f3fa;border-radius:10px;margin:16px 0;font-size:14px;line-height:1.7}.admin-consent input{width:auto;display:inline-block;margin-right:8px}
+#adminZipScope{max-width:100%;padding:12px;border:1px solid #c3dfea;border-radius:10px;background:#fff;color:#365e74;font:inherit}
