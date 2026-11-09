@@ -2,10 +2,11 @@ const journeyEdits=window.AIR_JOURNEY_EDITS;
 const data=window.AIR_BOOT_DATA;
 const {singles,vlogs,radios=[]}=window.AIR_ADDITIONS;
 const interviews=window.AIR_INTERVIEWS;
-const allRecords=[...data,...singles,...vlogs,...interviews];
+const galas=window.AIR_GALAS;
+const allRecords=[...data,...singles,...vlogs,...interviews,...galas];
 const parseItemId=value=>/^\d+$/.test(value)?Number(value):value;
 let singleCategory='故土与血脉';
-const singleCategories=['故土与血脉','远山与回响','月亮与情书','自我与思辨'];
+const singleCategories=['故土与血脉','远山与回响','月亮与情书','指尖与弹唱','自我与思辨'];
 const $=selector=>document.querySelector(selector);
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Keep book-title marks for display; normalize only when matching records.
@@ -30,6 +31,7 @@ for(const parent of groups){parent.subgroups=[];if(parent.record.id===25)parent.
 for(const radio of radios){const record={...radio,time:'',paragraphs:[radio.description,...radio.paragraphs]};const g={record,year:radio.sectionLabel||'补充',kind:'作品',children:[],subgroups:[],chapter:radio.chapter};groups.push(g);context.set(record.id,g);}
 for(const r of [...singles,...vlogs])context.set(r.id,{record:r,year:r.year,kind:r.type==='VLOG'?'VLOG':'作品',children:[]});
 for(const r of interviews)context.set(r.id,{record:r,year:r.year,kind:'访谈',children:[]});
+for(const r of galas)context.set(r.id,{record:r,year:r.year,kind:'舞台',children:[]});
 function relatedInterviews(g){const title=titleKey(g.record.title);return interviews.filter(r=>r.work&&(title===titleKey(r.work)||title.startsWith(titleKey(r.work))))}
 function relatedVlogs(g){return vlogs.filter(v=>titleKey(v.program)===titleKey(g.record.title))}
 function dateKey(g){if(g.record.type==='电台')return Infinity;if(g.record.sortOrder)return g.record.sortOrder;const m=g.record.time.match(/((?:19|20)\d{2})年(?:(\d{1,2})月)?(?:(\d{1,2})日)?/);return m?Number(m[1])*10000+Number(m[2]||0)*100+Number(m[3]||0):Infinity}
@@ -112,7 +114,7 @@ const historyStack=[];
 function previewId(r){if(!['舞台','VLOG','访谈'].includes(context.get(r.id)?.kind)||!r.url)return null;try{const url=new URL(r.url);if(!['www.bilibili.com','bilibili.com'].includes(url.hostname))return null;return url.pathname.match(/^\/video\/(BV[a-zA-Z0-9]{10})(?:\/|$)/)?.[1]||null}catch{return null}}
 function coverFor(r){return r.cover||window.AIR_STAGE_COVERS?.[previewId(r)]?.cover||null}
 function cardCoverFor(r){return r.cardCover||window.AIR_STAGE_COVERS?.[previewId(r)]?.cardCover||coverFor(r)}
-function videoMarkup(r){const bvid=previewId(r);if(!bvid)return '';const cover=coverFor(r);return `<div class="video-preview" id="videoPreview">${cover?`<img class="video-poster" src="${escapeHtml(cover)}" alt="${escapeHtml(cleanTitle(r.title))}封面">`:''}<iframe title="${escapeHtml(cleanTitle(r.title))} · B站播放器" src="https://player.bilibili.com/player.html?bvid=${bvid}&autoplay=0&danmaku=0&poster=1" allow="fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><p class="video-help">无法播放？<a href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer">前往 B站 ↗</a></p>`}
+function videoMarkup(r){const bvid=previewId(r);if(!bvid)return '';const cover=coverFor(r),part=Number(new URL(r.url).searchParams.get('p')),page=Number.isSafeInteger(part)&&part>0?part:1;return `<div class="video-preview" id="videoPreview">${cover?`<img class="video-poster" src="${escapeHtml(cover)}" alt="${escapeHtml(cleanTitle(r.title))}封面">`:''}<iframe title="${escapeHtml(cleanTitle(r.title))} · B站播放器" src="https://player.bilibili.com/player.html?bvid=${bvid}&page=${page}&autoplay=0&danmaku=0&poster=1" allow="fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><p class="video-help">无法播放？<a href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer">前往 B站 ↗</a></p>`}
 function prepareVideo(r){$('#detail').classList.toggle('media-dialog',!!previewId(r))}
 function openItem(id,options={}){
  const r=allRecords.find(record=>record.id===id);if(!r)return;if(!options.preview){const url=resourceUrl(r);if(url)window.open(url,'_blank','noopener,noreferrer');return;}
@@ -133,9 +135,20 @@ function toggleSave(id){if(saved.has(id)){saved.delete(id);toast('已取消收�
 function updateCount(){$('#savedCount').textContent=saved.size;$('#collectionButton').setAttribute('aria-pressed',String(onlySaved))}
 function getRecords(){let rows=onlySaved?allRecords.filter(r=>saved.has(r.id)):singles.filter(r=>r.category===singleCategory);if(query)rows=rows.filter(r=>[r.title,r.description,r.stage,r.category,r.platform].join(' ').toLowerCase().includes(query.toLowerCase()));return rows}
 function singleCoverFor(r){const image=window.AIR_SINGLE_COVERS?.[r.id];return image?.thumbnail||image?.cover||null}
-function renderRecords(){const rows=getRecords();$('#resultCount').textContent=`${onlySaved?'收藏 · ':''}${rows.length} 条记录`;$('#records').innerHTML=rows.slice(0,limit).map((r,i)=>`<article class="record">${resourceLink(r,'record-open',`<div class="album-art cover${i%4}" aria-hidden="true">${singleCoverFor(r)?`<img class="single-cover" src="${escapeHtml(singleCoverFor(r))}" alt="" width="160" height="160" decoding="async" loading="eager">`:''}</div><h3>${escapeHtml(cleanTitle(r.title))}</h3><p>${escapeHtml(r.category||r.platform||'往事')} · ${escapeHtml(context.get(r.id).year)}</p>`)}${songNoteMarkup(r)}<button class="save ${saved.has(r.id)?'saved':''}" data-save="${r.id}" aria-label="${saved.has(r.id)?'取消收藏':'收藏'} ${escapeHtml(r.title)}" aria-pressed="${saved.has(r.id)}">${saved.has(r.id)?'♥':'♡'}</button></article>`).join('');$('#loadMore').hidden=rows.length<=limit;$('#emptyState').hidden=rows.length>0;document.querySelectorAll('[data-save]').forEach(button=>button.onclick=()=>toggleSave(parseItemId(button.dataset.save)))}
+function renderRecords(){
+ const rows=getRecords();
+ $('#resultCount').textContent=`${onlySaved?'收藏 · ':''}${rows.length} 条记录`;
+ $('#records').innerHTML=rows.slice(0,limit).map((r,i)=>{
+  const isVideo=r.category==='指尖与弹唱',cover=singleCoverFor(r);
+  const play=isVideo?'<span class="record-video-play"><svg viewBox="0 0 16 16" width="12" height="12" focusable="false"><path d="M5 3.5 12 8l-7 4.5Z" fill="currentColor"/></svg></span>':'';
+  const meta=isVideo?`${escapeHtml(r.platform)} ↗` : escapeHtml(r.category||r.platform||'往事');
+  return `<article class="record${isVideo?' record-video':''}">${resourceLink(r,'record-open',`<div class="album-art cover${i%4}" aria-hidden="true">${cover?`<img class="single-cover" src="${escapeHtml(cover)}" alt="" width="160" height="160" decoding="async" loading="eager">`:''}${play}</div><h3>${escapeHtml(cleanTitle(r.title))}</h3><p>${meta} · ${escapeHtml(context.get(r.id).year)}</p>`)}${songNoteMarkup(r)}<button class="save ${saved.has(r.id)?'saved':''}" data-save="${r.id}" aria-label="${saved.has(r.id)?'取消收藏':'收藏'} ${escapeHtml(r.title)}" aria-pressed="${saved.has(r.id)}">${saved.has(r.id)?'♥':'♡'}</button></article>`;
+ }).join('');
+ $('#loadMore').hidden=rows.length<=limit;$('#emptyState').hidden=rows.length>0;
+ document.querySelectorAll('[data-save]').forEach(button=>button.onclick=()=>toggleSave(parseItemId(button.dataset.save)));
+}
 function renderFilters(){
- $('#filters').innerHTML=singleCategories.map((name,index)=>`<button class="song-chapter ${name===singleCategory&&!onlySaved?'active':''}" data-category="${name}" aria-pressed="${name===singleCategory&&!onlySaved}"><span class="song-chapter-number">0${index+1}</span><span class="song-chapter-name">${name}</span><span class="song-chapter-count">${singles.filter(r=>r.category===name).length} 首</span><span class="song-chapter-line" aria-hidden="true"></span></button>`).join('');
+ $('#filters').innerHTML=singleCategories.map((name,index)=>`<button class="song-chapter ${name===singleCategory&&!onlySaved?'active':''}" data-category="${name}" aria-pressed="${name===singleCategory&&!onlySaved}"><span class="song-chapter-number">0${index+1}</span><span class="song-chapter-name">${name}</span><span class="song-chapter-count">${singles.filter(r=>r.category===name).length} ${name==='指尖与弹唱'?'段视频':'首'}</span><span class="song-chapter-line" aria-hidden="true"></span></button>`).join('');
  document.querySelectorAll('[data-category]').forEach(button=>button.onclick=()=>{singleCategory=button.dataset.category;onlySaved=false;limit=8;updateCount();renderFilters();renderRecords()});
 }
 
@@ -154,8 +167,14 @@ for(const selector of ['#vlogSearch','#vlogProgram','#vlogYear'])$(selector).add
 $('#vlogMore').onclick=()=>{vlogLimit+=12;renderVlogs()};
 
 const stages=window.AIR_BOOT_STAGES;
-let stageLimit=6;
-function renderStages(){const year=$('#stageYear').value,program=$('#stageProgram').value;const all=stages.filter(r=>(year==='all'||r.year===year)&&(program==='all'||r.show===program)).sort((a,b)=>Number(b.year)-Number(a.year)||stages.indexOf(a)-stages.indexOf(b));$('#stageCount').textContent=`${all.length} 个舞台`;$('#stageEmpty').hidden=all.length>0;const rows=all.slice(0,stageLimit);window.AIR_WARM_VIDEO_COVERS?.(rows.slice(0,3),true);$('#stageCards').innerHTML=rows.map((r,index)=>{const cover=cardCoverFor(r),visual=`<div class="stage-visual">${cover?`<img class="stage-cover" src="${escapeHtml(cover)}" alt="${escapeHtml(cleanTitle(r.title))}舞台封面" decoding="async" loading="${index<3?'eager':'lazy'}" fetchpriority="${index<2?'high':'auto'}">`:''}<span class="play">${previewId(r)?'▷':'↗'}</span><small>${escapeHtml(r.year)} · ${escapeHtml(r.time)}</small>${previewId(r)?'<span class="preview-badge">站内预览</span>':r.platform?`<span class="preview-badge">${escapeHtml(r.platform)} ↗</span>`:''}</div>`;return `<article class="stage-card">${previewId(r)?`<button class="stage-preview-button" data-preview="${r.id}" aria-label="预览${escapeHtml(cleanTitle(r.title))}">${visual}</button>`:resourceLink(r,'stage-preview-button',visual)}<h3>${resourceLink(r,'stage-title',escapeHtml(r.title)+' ↗')}</h3><p>${escapeHtml(r.show)}</p>${alternateLinksMarkup(r,true)}</article>`}).join('');$('#stageMore').hidden=all.length<=stageLimit;bindOpen($('#stageCards'))}
+let stageLimit=6,stageCategory='all';
+function updateStagePrograms(){
+ const select=$('#stageProgram'),previous=select.value,year=$('#stageYear').value;
+ const shows=[...new Set(stages.filter(r=>(stageCategory==='all'||r.category===stageCategory)&&(year==='all'||r.year===year)).sort(window.AIR_STAGE_ORDER).map(r=>r.show))];
+ select.innerHTML='<option value="all">全部节目 / 演出</option>'+shows.map(show=>`<option value="${escapeHtml(show)}">${escapeHtml(show)}</option>`).join('');
+ select.value=shows.includes(previous)?previous:'all';
+}
+function renderStages(){const year=$('#stageYear').value,program=$('#stageProgram').value;const all=stages.filter(r=>(stageCategory==='all'||r.category===stageCategory)&&(year==='all'||r.year===year)&&(program==='all'||r.show===program)).sort(window.AIR_STAGE_ORDER);$('#stageCount').textContent=`${all.length} 个舞台`;$('#stageEmpty').hidden=all.length>0;const rows=all.slice(0,stageLimit);window.AIR_WARM_VIDEO_COVERS?.(rows.slice(0,3),true);$('#stageCards').innerHTML=rows.map((r,index)=>{const cover=cardCoverFor(r),visual=`<div class="stage-visual${cover?'':' stage-without-cover'}">${cover?`<img class="stage-cover" src="${escapeHtml(cover)}" alt="${escapeHtml(cleanTitle(r.title))}舞台封面" decoding="async" loading="${index<3?'eager':'lazy'}" fetchpriority="${index<2?'high':'auto'}">`:`<span class="stage-cover-label">${escapeHtml(r.show)}</span>`}<span class="play">${previewId(r)?'▷':'↗'}</span><small>${escapeHtml(r.date?r.time:[r.year,r.time].filter(Boolean).join(' · '))}</small>${previewId(r)?'<span class="preview-badge">站内预览</span>':r.platform?`<span class="preview-badge">${escapeHtml(r.platform)} ↗</span>`:''}</div>`;return `<article class="stage-card">${previewId(r)?`<button class="stage-preview-button" data-preview="${r.id}" aria-label="预览${escapeHtml(cleanTitle(r.title))}">${visual}</button>`:resourceLink(r,'stage-preview-button',visual)}<h3>${resourceLink(r,'stage-title',escapeHtml(r.title)+' ↗')}</h3><p>${escapeHtml(r.show)}</p>${alternateLinksMarkup(r,true)}</article>`}).join('');$('#stageMore').hidden=all.length<=stageLimit;bindOpen($('#stageCards'))}
 function bindOpen(root){root.querySelectorAll('[data-preview]').forEach(button=>button.onclick=()=>openItem(parseItemId(button.dataset.preview),{preview:true}))}
 let interviewType='全部',interviewLimit=12;
 const interviewTypes=['全部','视频','播客','图文'];
@@ -214,8 +233,14 @@ function scrollToMusic(){if(document.body.dataset.route!=='music')location.hash=
 $('#search').addEventListener('input',event=>{query=event.target.value.trim();limit=8;renderRecords()});$('#loadMore').onclick=()=>{limit+=12;renderRecords()};$('#collectionButton').onclick=()=>{onlySaved=!onlySaved;query='';$('#search').value='';limit=8;updateCount();renderFilters();renderRecords();scrollToMusic()};
 $('#stageMore').onclick=()=>{stageLimit+=9;renderStages()};
 $('#stageYear').innerHTML+=[...new Set(stages.map(r=>r.year))].filter(year=>year!=='待补').sort().reverse().map(year=>`<option value="${year}">${year}</option>`).join('');
-$('#stageProgram').innerHTML+=[...new Set(stages.map(r=>r.show))].reverse().map(show=>`<option value="${escapeHtml(show)}">${escapeHtml(show)}</option>`).join('');
-for(const selector of ['#stageYear','#stageProgram'])$(selector).onchange=()=>{stageLimit=6;renderStages()};
+updateStagePrograms();
+$('#stageYear').onchange=()=>{stageLimit=6;updateStagePrograms();renderStages()};
+$('#stageProgram').onchange=()=>{stageLimit=6;renderStages()};
+$('#stageCategories').querySelectorAll('button').forEach(button=>button.onclick=()=>{
+ stageCategory=button.dataset.stageCategory;stageLimit=6;$('#stageProgram').value='all';
+ $('#stageCategories').querySelectorAll('button').forEach(item=>{const active=item===button;item.classList.toggle('active',active);item.setAttribute('aria-pressed',String(active))});
+ updateStagePrograms();renderStages();
+});
 $('.close').onclick=()=>$('#detail').close();$('#detail').addEventListener('click',event=>{if(event.target===$('#detail')){const rect=$('#detail').getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)$('#detail').close()}});
 $('#detail').addEventListener('close',()=>{$('#detail').querySelectorAll('iframe').forEach(frame=>frame.remove());$('#detail').classList.remove('media-dialog')});
 const scrollPositions=new Map();let routeKey='';

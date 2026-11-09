@@ -14,10 +14,14 @@
   if(!parent||!stageRoots.has(parent.id)||!record.url)continue;
   if(record.id!==30&&(parent.id===30||record.id===parent.id))continue;
   const year=parent.era||parent.time.match(/(?:19|20)\d{2}/)?.[0]||'待补';
-  stages.push({...record,year,show:parent.title});
+  const dateParts=parent.time.match(/(\d{4})年(?:(\d{1,2})月)?(?:(\d{1,2})日)?/);
+  const eventDate=dateParts?`${dateParts[1]}-${(dateParts[2]||'01').padStart(2,'0')}-${(dateParts[3]||'01').padStart(2,'0')}`:`${year}-01-01`;
+  stages.push({...record,year,show:parent.title,eventDate,category:[118,120,124].includes(parent.id)?'gala':'variety'});
  }
+ stages.push(...window.AIR_GALAS);
+ window.AIR_STAGE_ORDER=(a,b)=>Number(b.year)-Number(a.year)||(b.date||b.eventDate).localeCompare(a.date||a.eventDate);
  window.AIR_BOOT_STAGES=stages;
- function firstStages(){return [...stages].sort((a,b)=>Number(b.year)-Number(a.year)).slice(0,3)}
+ function firstStages(){return [...stages].sort(window.AIR_STAGE_ORDER).slice(0,3)}
  const requested=new Map();
  function warmSources(sources,firstScreen=false){
   // Optional previews should not consume extra data on constrained connections.
