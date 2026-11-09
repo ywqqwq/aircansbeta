@@ -281,7 +281,7 @@
       for (const [key,value] of Object.entries({ nickname: $('#letterNickname').value.trim(), nameMode: nameMode(), region: isArtwork() ? '' : $('#letterRegion').value, visibility: visibility(), message: $('#letterMessage').value.trim(), category, requestKey, turnstile:token, website:$('#letterWebsite').value })) body.append(key,value);
       if (photo) body.append('image',photo,'photo.jpg');
       if (previewPhoto) body.append('preview',previewPhoto,'preview.jpg');
-      const result = await api('/api/letters', { method:'POST',body,signal:AbortSignal.timeout(45000) });
+      const result = await api('/api/letters', { method:'POST',body,signal:AbortSignal.timeout(120000) });
       $('#letterSuccessHeading').textContent=$('#letterSuccessTitle').textContent=isArtwork()?'作品提交成功':'寄语提交成功';
 
       createReceipt({ id: result.id, nickname: nameMode() === 'anonymous' ? '热气球' : $('#letterNickname').value.trim(), message: $('#letterMessage').value.trim(), category: title(category), created_at: result.created_at, region: isArtwork() ? '' : (config.regions || []).find(row=>row.value===$('#letterRegion').value)?.label || '' });
