@@ -49,19 +49,19 @@ window.AIR_GALAS = [
   },
   {
     "id": "gala-9",
-    "title": "《千里万里》",
+    "title": "《第一回合、乌云中+星球坠落、千里万里》",
     "show": "CCTV-4央视综艺频道《君品共鉴声宴东方音乐盛典》",
     "date": "2025-11-08",
     "time": "2025.11.08",
     "year": "2025",
-    "url": "https://www.bilibili.com/video/BV1zfcczREBM",
-    "platform": "哔哩哔哩",
+    "url": "https://weibo.com/6617283883/QqZUynIaz",
+    "platform": "微博",
     "type": "现场",
     "category": "gala",
     "sourceRow": 9,
-    "cover": "assets/gala/gala-9.jpg",
-    "cardCover": "assets/gala/gala-9-card.webp",
-    "coverSourceUrl": "https://i2.hdslb.com/bfs/archive/abee42e9873844a329ca9ef51c41dab3837dbb7f.jpg"
+    "cover": "assets/gala/gala-9-user.png",
+    "cardCover": "assets/gala/gala-9-user.png",
+    "coverSourceNote": "用户提供的封面图片"
   },
   {
     "id": "gala-11",
@@ -241,19 +241,19 @@ window.AIR_GALAS = [
   },
   {
     "id": "gala-33",
-    "title": "《INTRO梦》",
+    "title": "小型专场个人音乐会纯享版含歌曲间互动",
     "show": "抖音城市生活节-无夜不长沙演唱会",
     "date": "2024-07-06",
     "time": "2024.07.06",
     "year": "2024",
-    "url": "https://v.douyin.com/RVZa1DcgZno",
-    "platform": "抖音",
+    "url": "https://weibo.com/6617283883/Omz7DcoXF",
+    "platform": "微博",
     "type": "现场",
     "category": "gala",
     "sourceRow": 33,
-    "cover": "assets/gala/gala-33.jpg",
-    "cardCover": "assets/gala/gala-33-card.webp",
-    "coverSourceUrl": "https://p3-pc.douyinpic.com/image-cut-tos-priv/8d47890abb54ca5899de3d891adbe105~tplv-dy-resize-origshort-autoq-75:1080.jpeg"
+    "cover": "assets/gala/gala-33-user.png",
+    "cardCover": "assets/gala/gala-33-user.png",
+    "coverSourceNote": "用户提供的封面图片"
   },
   {
     "id": "gala-35",
@@ -318,6 +318,22 @@ window.AIR_GALAS = [
     "cover": "assets/gala/gala-41.jpg",
     "cardCover": "assets/gala/gala-41-card.webp",
     "coverSourceUrl": "https://p3-pc.douyinpic.com/image-cut-tos-priv/914139bafcf21666a2e775d949d46a86~tplv-dy-resize-origshort-autoq-75:1080.jpeg"
+  },
+  {
+    "id": "gala-42",
+    "title": "《热爱调频物语》",
+    "show": "2024年抖音直播年度嘉年华",
+    "date": "2024-04-13",
+    "time": "2024.04.13",
+    "year": "2024",
+    "url": "https://weibo.com/6617283883/O9zWLqUlR",
+    "platform": "微博",
+    "type": "现场",
+    "category": "gala",
+    "sourceRow": 42,
+    "cover": "assets/gala/gala-42-user.png",
+    "cardCover": "assets/gala/gala-42-user.png",
+    "coverSourceNote": "用户提供的封面图片"
   },
   {
     "id": "gala-43",
@@ -386,7 +402,7 @@ window.AIR_GALAS = [
   {
     "id": "gala-51",
     "title": "《百川归海》",
-    "show": "启航2024中央广电视总台跨年视会",
+    "show": "启航2024中央广播电视总台跨年视会",
     "date": "2023-12-31",
     "time": "2023.12.31",
     "year": "2023",
@@ -451,7 +467,7 @@ window.AIR_GALAS = [
   {
     "id": "gala-59",
     "title": "《甜蜜的旋律》",
-    "show": "中央广相电视总台七夕特别节目《如七而遇 漫歌今夕》",
+    "show": "中央广播电视总台七夕特别节目《如七而遇 漫歌今夕》",
     "date": "2023-08-22",
     "time": "2023.08.22",
     "year": "2023",
