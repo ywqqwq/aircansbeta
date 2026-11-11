@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { publicFiles } from './public-files.mjs';
+import './build-lyrics-engine.mjs';
 
 const root = fileURLToPath(new URL('../',import.meta.url)), output = join(root,'.site');
 await mkdir(output,{recursive:true});

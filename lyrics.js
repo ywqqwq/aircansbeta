@@ -4,10 +4,33 @@
   if (!root || !trigger) return;
   // Opening the search must not depend on a successful index-script download.
   let api = null, client = null;
+  let enginePromise = null, engineAttempt = 0;
+  function loadEngine() {
+    if (window.AirLyricsSearch) return Promise.resolve(window.AirLyricsSearch);
+    if (enginePromise) return enginePromise;
+    enginePromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      const attempt = ++engineAttempt;
+      script.src = 'lyrics-engine.js?v=20261112-loader1' + (attempt > 1 ? '&retry=' + attempt : '');
+      script.async = true;
+      const finish = error => {
+        clearTimeout(timeout);
+        script.onload = script.onerror = null;
+        script.remove();
+        if (error) reject(error); else resolve(window.AirLyricsSearch);
+      };
+      const timeout = setTimeout(() => finish(Error('搜索组件加载超时，请重试。')), 12000);
+      script.onload = () => finish(window.AirLyricsSearch ? null : Error('搜索组件未能启动，请重试。'));
+      script.onerror = () => finish(Error('搜索组件加载失败，请检查网络后重试。'));
+      document.head.append(script);
+    }).catch(error => { enginePromise = null; throw error; });
+    return enginePromise;
+  }
   const $ = selector => root.querySelector(selector);
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   let catalog = null, rows = [], limit = 12, generation = 0, timer = null, publicText = null, returnPosition = null;
   function render() {
+    if (!api) return;
     const query = $('#lyricsSearch').value.trim(), key = api.normalize(query);
     $('#lyricsCount').textContent = key ? `找到 ${rows.length} 首歌` : '';
     $('#lyricsToolbar').hidden = !key;
@@ -24,23 +47,18 @@
   async function search() {
     clearTimeout(timer);
     if (!root.open) return;
-    if (!client && window.AirLyricsSearch) {
-      api = window.AirLyricsSearch;
-      client = api.createClient();
-    }
-    if (!client) {
-      $('#lyricsStatus').textContent = '';
-      $('#lyricsError').textContent = '搜索还未加载完成，请稍后重试；若仍失败，请刷新页面。';
-      $('#lyricsError').hidden = false;
-      $('#lyricsRetry').hidden = false;
-      return;
-    }
     const current = ++generation, query = $('#lyricsSearch').value, group = $('#lyricsAlbum').value;
     $('#lyricsError').hidden = true; $('#lyricsRetry').hidden = true;
     root.setAttribute('aria-busy', 'true');
     if (catalog) { rows = api.normalize(query) ? api.metadataResults(catalog, query, group) : []; render(); }
-    $('#lyricsStatus').textContent = api.normalize(query).length >= 2 ? '正在查找歌词…' : catalog ? '' : '正在读取歌曲资料…';
+    $('#lyricsStatus').textContent = client ? '正在查找歌曲…' : '正在加载搜索…';
     try {
+      if (!client) {
+        const loaded = await loadEngine();
+        if (current !== generation) return;
+        api = loaded;
+        client = api.createClient();
+      }
       const result = await client.search(query, group);
       if (current !== generation) return;
       catalog = result.catalog; rows = api.normalize(query) ? result.rows : [];
@@ -54,10 +72,11 @@
       if (!publicText && rows.some(track => track.lyricMatch && track.hasPublicText)) {
         try { publicText = await client.publicLines(); if (current === generation) render(); } catch { /* 歌名结果可继续使用。 */ }
       }
-    } catch {
+    } catch (error) {
       if (current !== generation) return;
       $('#lyricsStatus').textContent = '';
-      $('#lyricsError').textContent = '歌曲资料暂时未加载，请重试。'; $('#lyricsError').hidden = false; $('#lyricsRetry').hidden = false;
+      $('#lyricsError').textContent = client ? '歌曲资料暂时未加载，请重试。' : error.message;
+      $('#lyricsError').hidden = false; $('#lyricsRetry').hidden = false;
     } finally { if (current === generation) { root.setAttribute('aria-busy', 'false'); render(); } }
   }
   function open() {
@@ -103,8 +122,6 @@
   $('#lyricsClear').addEventListener('click', () => { $('#lyricsSearch').value = ''; limit = 12; search(); $('#lyricsSearch').focus(); });
   $('#lyricsRetry').addEventListener('click', search);
   $('#lyricsMore').addEventListener('click', () => { limit += 12; render(); });
-  const engineScript = document.querySelector('script[src^="lyrics-search.js"]');
-  if (engineScript) engineScript.addEventListener('load', () => { if (root.open) search(); });
   document.addEventListener('air:open-lyrics', open);
   if (document.body.dataset.openLyrics === 'true') open();
 })();

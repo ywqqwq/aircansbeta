@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {runInNewContext} from 'node:vm';
-
+import {runInNewContext,createContext,runInContext} from 'node:vm';
+import {webcrypto} from 'node:crypto';
 const source=await readFile(new URL('../lyrics.js',import.meta.url),'utf8');
+const bundle=await readFile(new URL('../lyrics-engine.js',import.meta.url),'utf8');
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
 function page() {
-  const elements=new Map();
+  const elements=new Map(),scripts=[];
   const element=id=>{
     if(elements.has(id))return elements.get(id);
     const listeners=new Map(),attributes=new Map();
@@ -19,40 +21,64 @@ function page() {
     elements.set(id,el);return el;
   };
   element('lyricsAlbum').value='all';element('lyricsAlbum').options=[{}];
-  const document={getElementById:element,querySelector:()=>element('engine'),
-    createElement:()=>({}),addEventListener(){},
+  const document={getElementById:element,head:{append(script){scripts.push(script);}},
+    createElement:()=>({remove(){}}),addEventListener(){},
     body:{dataset:{},classList:{add(){},remove(){}}}};
   const window={scrollX:0,scrollY:150,scrollTo(){}};
   runInNewContext(source,{document,window,location:{hash:'#journey'},setTimeout,clearTimeout});
-  return {element,window};
+  return {element,window,scripts};
 }
-test('entry opens and explains a missing dependency instead of leaving the button inert',()=>{
-  const {element}=page();
+function fakeEngine(window,receive=()=>{}) {
+  window.AirLyricsSearch={normalize:s=>s,metadataResults:()=>[],createClient:()=>({
+    async search(query){receive(query);return {catalog:{groups:[]},rows:[],lyricError:null};}})};
+}
+test('missing engine shows a recoverable error and the search dialog can still close',async()=>{
+  const {element,scripts}=page();
   element('lyricsToggle').fire('click');
   assert.equal(element('lyricsDialog').open,true);
-  assert.equal(element('lyricsToggle').getAttribute('aria-expanded'),'true');
+  assert.equal(scripts.length,1);
+  scripts[0].onerror();await tick();
   assert.equal(element('lyricsError').hidden,false);
-  assert.match(element('lyricsError').textContent,/重试/);
+  assert.match(element('lyricsError').textContent,/加载失败/);
   assert.equal(element('lyricsRetry').hidden,false);
   element('lyricsClose').fire('click');
-  assert.equal(element('lyricsDialog').open,false);
   assert.equal(element('lyricsToggle').getAttribute('aria-expanded'),'false');
 });
-test('an engine arriving after the entry was opened resumes the current search',async()=>{
-  const {element,window}=page();
+test('delayed engine loads once and searches the latest query',async()=>{
+  const {element,window,scripts}=page();
   element('lyricsToggle').fire('click');
   element('lyricsSearch').value='千里万里';
-  let received;
-  window.AirLyricsSearch={normalize:s=>s,metadataResults:()=>[],createClient:()=>({
-    async search(query){received=query;return {catalog:{groups:[]},rows:[],lyricError:null};}})};
-  await element('engine').fire('load');
-  await new Promise(resolve=>setImmediate(resolve));
+  element('lyricsForm').fire('submit',{preventDefault(){}});
+  assert.equal(scripts.length,1);
+  let received;fakeEngine(window,query=>{received=query;});
+  scripts[0].onload();await tick();
   assert.equal(received,'千里万里');
   assert.equal(element('lyricsError').hidden,true);
   assert.equal(element('lyricsDialog').getAttribute('aria-busy'),'false');
 });
-test('entry installs before deferred content scripts so unrelated downloads cannot delay the click handler',async()=>{
+test('retry downloads a fresh engine after a failed request, without reloading the page',async()=>{
+  const {element,window,scripts}=page();
+  element('lyricsToggle').fire('click');scripts[0].onerror();await tick();
+  element('lyricsSearch').value='故乡';
+  const retry=element('lyricsRetry').fire('click');
+  assert.equal(scripts.length,2);assert.match(scripts[1].src,/retry=2/);
+  let received;fakeEngine(window,query=>{received=query;});
+  scripts[1].onload();await retry;
+  assert.equal(received,'故乡');assert.equal(element('lyricsError').hidden,true);
+});
+test('self-contained browser bundle starts without page globals and finds actual lyrics',async()=>{
+  const requested=[];
+  const context=createContext({URL,TextEncoder,crypto:webcrypto,fetch:async path=>{
+    requested.push(path);return {ok:true,json:async()=>JSON.parse(await readFile(new URL('../'+path.split('?')[0],import.meta.url),'utf8'))};}});
+  runInContext(bundle,context);
+  const result=await context.AirLyricsSearch.createClient().search('如何卸下偽裝');
+  assert.ok(result.rows.some(t=>t.title==='蓝色星球'&&t.lyricMatch));
+  assert.ok(requested.every(path=>path.startsWith('lyrics-data/')));
+});
+test('page opens the entry independently and no longer queues separate engine dependencies',async()=>{
   const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
   assert.match(html,/<\/dialog>\s*<script src="lyrics\.js\?[^" ]+"><\/script>/);
-  assert.equal((html.match(/src="lyrics\.js\?/g)||[]).length,1);
+  assert.doesNotMatch(html,/<script[^>]*src="(?:lyrics-search\.js|vendor\/opencc)/);
+  const inputs=await Promise.all(['vendor/opencc-t2cn-1.4.2.js','lyrics-search.js'].map(path=>readFile(new URL('../'+path,import.meta.url),'utf8')));
+  assert.ok(bundle.endsWith(inputs.join('\n;\n')),'generated engine matches source files');
 });

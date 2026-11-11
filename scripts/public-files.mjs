@@ -1,6 +1,6 @@
 import { lyricFiles } from '../lyrics-data/files.mjs';
 export const publicFiles = [
-  ...lyricFiles, 'lyrics.css', 'lyrics-search.js', 'lyrics.js',
+  ...lyricFiles, 'lyrics.css', 'lyrics-search.js', 'lyrics.js', 'lyrics-engine.js',
   'vendor/opencc-t2cn-1.4.2.js', 'vendor/opencc-LICENSE.txt',
   "assets/gala/gala-9-user.png",
   "assets/gala/gala-33-user.png",
