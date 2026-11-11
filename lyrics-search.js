@@ -8,7 +8,11 @@
   const baseNormalize = value => String(value ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   const normalize = value => baseNormalize(toSimplified(String(value ?? '').normalize('NFKC')));
   const safeLink = value => { try { const url = new URL(value); return url.protocol === 'https:' ? url.href : null; } catch { return null; } };
-  const matches = (track, query) => [track.title, ...(track.aliases || []), track.album, ...track.artists].some(value => normalize(value).includes(query));
+  const metadataKeys = new WeakMap();
+  const matches = (track, query) => {
+    if (!metadataKeys.has(track)) metadataKeys.set(track, [track.title, ...(track.aliases || []), track.album, ...track.artists].map(normalize));
+    return metadataKeys.get(track).some(value => value.includes(query));
+  };
   function metadataResults(catalog, query = '', group = 'all') {
     const key = normalize(query);
     return catalog.tracks.filter(track => (group === 'all' || track.group === group) && (!key || matches(track, key)))
@@ -26,10 +30,20 @@
     });
     const hashText = options.hashText || digest;
     const base = options.base || 'lyrics-data/';
-    let catalogPromise = null, textPromise = null;
+    let catalogPromise = null, textPromise = null, datasetPromise = null;
     const shardPromises = new Map();
+    const lineKeys = new Map();
+    function dataset() {
+      if (!datasetPromise) datasetPromise = loadJson(base + 'search.json').then(data => {
+        if (data.schemaVersion !== 1 || !data.catalog || data.version !== data.catalog.version || !data.texts) throw Error('歌曲资料暂时不可用，请重试。');
+        if (!Array.isArray(data.catalog.tracks) || !/^[a-f0-9]{16}$/.test(data.version)) throw Error('歌曲资料格式异常。');
+        for (const track of data.catalog.tracks) if (track.hasPublicText && (!Array.isArray(data.texts[track.id]) || !data.texts[track.id].every(line => typeof line === 'string'))) throw Error('歌词文本不完整。');
+        return data;
+      });
+      return datasetPromise;
+    }
     async function catalog() {
-      if (!catalogPromise) catalogPromise = loadJson(base + 'catalog.json').then(data => {
+      if (!catalogPromise) catalogPromise = dataset().then(data => data.catalog).catch(() => loadJson(base + 'catalog.json')).then(data => {
         if (data.schemaVersion !== 1 || !/^[a-f0-9]{16}$/.test(data.version) || !Array.isArray(data.tracks)) throw Error('歌曲资料暂时不可用，请重试。');
         return data;
       }).catch(error => { catalogPromise = null; throw error; });
@@ -39,6 +53,23 @@
       const data = await catalog(), key = normalize(query);
       const metadata = metadataResults(data, query, group);
       if ([...key].length < 2) return { catalog: data, rows: metadata, lyricError: null };
+      let texts = null;
+      try { texts = await publicLines(); } catch { /* The existing hash index remains a network-failure fallback. */ }
+      if (texts && data.tracks.every(track => !track.hasLyrics || Array.isArray(texts[track.id]))) {
+        const rows = [];
+        for (const track of data.tracks) {
+          if (group !== 'all' && track.group !== group) continue;
+          if (!lineKeys.has(track.id)) lineKeys.set(track.id, [...new Set(texts[track.id] || [])].map(text => ({text, key:normalize(text)})));
+          const matchingLines = [];
+          for (const line of lineKeys.get(track.id)) if (line.key.includes(key)) {
+            matchingLines.push(line.text);
+            if (matchingLines.length === 2) break;
+          }
+          if (matchingLines.length || matches(track, key)) rows.push({...track, lyricMatch:matchingLines.length > 0, matchingLines});
+        }
+        rows.sort((a, b) => Number(normalize(b.title) === key) - Number(normalize(a.title) === key) || Number(b.lyricMatch) - Number(a.lyricMatch));
+        return { catalog:data, rows, lyricError:null };
+      }
       let positions;
       try {
         const hash = await hashText(key);
@@ -61,13 +92,21 @@
     }
     async function publicLines() {
       const data = await catalog();
-      if (!textPromise) textPromise = loadJson(base + 'user-text.json?v=' + data.version).then(text => {
+      if (!textPromise) textPromise = dataset().then(snapshot => ({version:snapshot.version,tracks:snapshot.texts})).catch(() => loadJson(base + 'user-text.json?v=' + data.version)).then(text => {
         if (text.version !== data.version) throw Error('歌词文本版本不一致');
         return text.tracks;
       }).catch(error => { textPromise = null; throw error; });
       return textPromise;
     }
-    return { catalog, search, publicLines };
+    async function prepare() {
+      const data = await catalog(), texts = await publicLines();
+      for (const track of data.tracks) {
+        matches(track, '');
+        if (!lineKeys.has(track.id)) lineKeys.set(track.id, [...new Set(texts[track.id] || [])].map(text => ({text, key:normalize(text)})));
+      }
+      return data;
+    }
+    return { catalog, search, publicLines, prepare };
   }
   function highlight(text, query) {
     const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));

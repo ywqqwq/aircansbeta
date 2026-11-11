@@ -46,7 +46,7 @@ python3 -m http.server 4175
 
 修改数据时保留已有记录的 `id`。文字使用引号包围，条目之间保留逗号；不要在文字中直接加入未转义的英文双引号。提交前预览受影响的页面。
 
-歌词搜索打开时独立加载 `lyrics-engine.js`，其中包含简繁转换字典与检索引擎。修改 `lyrics-search.js` 或转换依赖后运行 `node scripts/build-lyrics-engine.mjs`，并更新 `lyrics.js` 中的加载版本；`prepare-site.mjs` 也会自动重新生成该文件。引擎加载失败后，「重新查找」会发起新的请求。
+歌词搜索独立加载 `lyrics-engine.js`，其中包含简繁转换字典与检索引擎。页面空闲或接触搜索按钮时会提前准备；正常搜索一次读取 `lyrics-data/search.json` 中的歌曲及用户提供的歌词，之后在本机匹配并直接返回片段。原哈希索引保留为资料加载异常时的备用方式。修改 `lyrics-search.js`、转换依赖或歌词资料后运行 `node scripts/build-lyrics-engine.mjs`，并更新 `lyrics.js` 中的加载版本；`prepare-site.mjs` 也会自动重新生成引擎与合并资料。引擎加载失败后，「重新查找」会发起新的请求。
 
 ## 两个人一起维护
 

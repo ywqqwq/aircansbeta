@@ -37,13 +37,22 @@ test('missing links and missing lyric indexes still allow title search',async()=
   assert.ok(liveLinked);assert.equal(api.safeLink(liveLinked.listenUrl),'https://c6.y.qq.com/base/fcgi-bin/u?__=mt727msjqNa1');
   assert.equal(api.safeLink('javascript:alert(1)'),null);
 });
-test('catalog browsing and one-character titles do not download lyric shards',async()=>{
+test('all queries and snippets reuse one prepared dataset without per-query downloads',async()=>{
   const requested=[];const client=api.createClient({loadJson:async path=>{requested.push(path);return load(path);}});
+  await client.prepare();
   assert.equal((await client.search('')).rows.length,78);
   assert.ok((await client.search('耶')).rows.some(t=>t.title==='耶'));
   assert.equal(requested.length,1);
-  await client.search('世界');await client.search('世界');
-  assert.equal(requested.filter(p=>p.includes('/shards/')).length,1);
+  for (const query of ['世界','孤独','故乡','时间','如何卸下伪装']) {
+    const result=await client.search(query);
+    for (const track of result.rows.filter(track=>track.lyricMatch)) {
+      assert.ok(track.matchingLines.length>0&&track.matchingLines.length<=2);
+      assert.ok(track.matchingLines.every(line=>api.normalize(line).includes(api.normalize(query))));
+    }
+  }
+  await client.publicLines();
+  assert.equal(requested.length,1);
+  assert.equal(requested[0],'lyrics-data/search.json');
 });
 test('album filtering applies to both phrase matches and title matches',async()=>{
   const client=api.createClient({loadJson:load});
@@ -51,10 +60,21 @@ test('album filtering applies to both phrase matches and title matches',async()=
   assert.ok(result.rows.length);assert.ok(result.rows.every(t=>t.group==='AIR PLAN'));
   assert.equal((await client.search('','专辑外单曲')).rows.length,16);
 });
+test('local matching respects line boundaries and snapshot text exactly matches supplied text',async()=>{
+  const snapshot=await load('lyrics-data/search.json'),text=await load('lyrics-data/user-text.json');
+  assert.equal(snapshot.version,catalog.version);
+  assert.deepEqual(snapshot.catalog,catalog);assert.deepEqual(snapshot.texts,text.tracks);
+  const client=api.createClient({loadJson:load});
+  const track=catalog.tracks.find(track=>track.title==='千里万里');
+  const query='亲人呐待我欢聚物是人非没错对';
+  assert.ok(!text.tracks[track.id].some(line=>api.normalize(line).includes(query)));
+  assert.ok(!(await client.search(query)).rows.some(row=>row.id===track.id&&row.lyricMatch));
+});
 test('failed or mismatched lyric data preserves title results and can be retried',async()=>{
   let tries=0;
   const client=api.createClient({hashText:async()=> 'a'.repeat(64),loadJson:async path=>{
     if(path.includes('catalog'))return catalog;
+    if (!path.includes('/shards/')) throw Error('text offline');
     if(++tries===1)throw Error('offline');
     return{version:catalog.version,postings:{}};
   }});

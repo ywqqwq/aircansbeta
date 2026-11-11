@@ -11,7 +11,7 @@
     enginePromise = new Promise((resolve, reject) => {
       const script = document.createElement('script');
       const attempt = ++engineAttempt;
-      script.src = 'lyrics-engine.js?v=20261112-loader1' + (attempt > 1 ? '&retry=' + attempt : '');
+      script.src = 'lyrics-engine.js?v=20261112-local-search' + (attempt > 1 ? '&retry=' + attempt : '');
       script.async = true;
       const finish = error => {
         clearTimeout(timeout);
@@ -29,6 +29,15 @@
   const $ = selector => root.querySelector(selector);
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   let catalog = null, rows = [], limit = 12, generation = 0, timer = null, publicText = null, returnPosition = null;
+  async function getClient() {
+    const loaded = await loadEngine();
+    if (!client) { api = loaded; client = api.createClient(); }
+    return client;
+  }
+  let warming = null;
+  function warmSearch() {
+    if (!warming) warming = getClient().then(value => value.prepare()).catch(() => { warming = null; });
+  }
   function render() {
     if (!api) return;
     const query = $('#lyricsSearch').value.trim(), key = api.normalize(query);
@@ -37,7 +46,7 @@
     $('#lyricsResults').hidden = !key;
     $('#lyricsResults').innerHTML = rows.slice(0, limit).map(track => {
       const href = api.safeLink(track.listenUrl);
-      const lines = key.length >= 2 && track.lyricMatch && publicText?.[track.id] ? [...new Set(publicText[track.id].filter(line => api.normalize(line).includes(key)))].slice(0, 2) : [];
+      const lines = key.length >= 2 && track.lyricMatch ? track.matchingLines || (publicText?.[track.id] ? [...new Set(publicText[track.id].filter(line => api.normalize(line).includes(key)))].slice(0, 2) : []) : [];
       return `<article class="lyric-result"><div class="lyric-result-content"><h3>${escape(track.title)}</h3><p class="lyric-meta">${escape(track.album)}${track.group === '专辑外单曲' ? ' · 单曲' : ''}<span>${escape(track.artists.join(' / '))}</span></p>${lines.map(line => `<p class="lyric-match">${api.highlight(line, query)}</p>`).join('')}</div>${href ? `<a class="lyric-listen" href="${escape(href)}" target="_blank" rel="noopener noreferrer" aria-label="收听${escape(track.title)}（新标签页）">收听 ↗</a>` : ''}</article>`;
     }).join('');
     $('#lyricsEmpty').hidden = !key || rows.length > 0 || root.getAttribute('aria-busy') === 'true' || !$('#lyricsError').hidden;
@@ -54,10 +63,8 @@
     $('#lyricsStatus').textContent = client ? '正在查找歌曲…' : '正在加载搜索…';
     try {
       if (!client) {
-        const loaded = await loadEngine();
+        await getClient();
         if (current !== generation) return;
-        api = loaded;
-        client = api.createClient();
       }
       const result = await client.search(query, group);
       if (current !== generation) return;
@@ -69,7 +76,7 @@
       $('#lyricsError').hidden = !result.lyricError; $('#lyricsRetry').hidden = !result.lyricError;
       $('#lyricsStatus').textContent = '';
       render();
-      if (!publicText && rows.some(track => track.lyricMatch && track.hasPublicText)) {
+      if (!publicText && rows.some(track => track.lyricMatch && track.hasPublicText && !track.matchingLines)) {
         try { publicText = await client.publicLines(); if (current === generation) render(); } catch { /* 歌名结果可继续使用。 */ }
       }
     } catch (error) {
@@ -92,6 +99,13 @@
     search();
   }
   trigger.addEventListener('click', open);
+  trigger.addEventListener('pointerenter', warmSearch);
+  trigger.addEventListener('focus', warmSearch);
+  trigger.addEventListener('touchstart', warmSearch, {passive:true});
+  if (!window.navigator?.connection?.saveData) {
+    if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(warmSearch, {timeout:2500});
+    else window.addEventListener('load', () => setTimeout(warmSearch, 1200), {once:true});
+  }
   $('#lyricsClose').addEventListener('click', () => root.close());
   root.addEventListener('close', () => {
     generation++; clearTimeout(timer); root.setAttribute('aria-busy', 'false');
@@ -114,10 +128,10 @@
     generation++; clearTimeout(timer); limit = 12;
     $('#lyricsClear').hidden = !$('#lyricsSearch').value;
     if (event.isComposing) return;
-    timer = setTimeout(search, 180);
+    timer = setTimeout(search, 100);
   });
   $('#lyricsSearch').addEventListener('compositionstart', () => { generation++; clearTimeout(timer); });
-  $('#lyricsSearch').addEventListener('compositionend', () => { clearTimeout(timer); timer = setTimeout(search, 180); });
+  $('#lyricsSearch').addEventListener('compositionend', () => { clearTimeout(timer); timer = setTimeout(search, 100); });
   $('#lyricsAlbum').addEventListener('change', () => { limit = 12; search(); });
   $('#lyricsClear').addEventListener('click', () => { $('#lyricsSearch').value = ''; limit = 12; search(); $('#lyricsSearch').focus(); });
   $('#lyricsRetry').addEventListener('click', search);

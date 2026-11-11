@@ -24,7 +24,7 @@ function page() {
   const document={getElementById:element,head:{append(script){scripts.push(script);}},
     createElement:()=>({remove(){}}),addEventListener(){},
     body:{dataset:{},classList:{add(){},remove(){}}}};
-  const window={scrollX:0,scrollY:150,scrollTo(){}};
+  const window={scrollX:0,scrollY:150,scrollTo(){},addEventListener(){}};
   runInNewContext(source,{document,window,location:{hash:'#journey'},setTimeout,clearTimeout});
   return {element,window,scripts};
 }
@@ -65,6 +65,19 @@ test('retry downloads a fresh engine after a failed request, without reloading t
   let received;fakeEngine(window,query=>{received=query;});
   scripts[1].onload();await retry;
   assert.equal(received,'故乡');assert.equal(element('lyricsError').hidden,true);
+});
+test('touch preparation and opening share the same client and engine request',async()=>{
+  const {element,window,scripts}=page();
+  let clients=0,prepares=0;
+  window.AirLyricsSearch={normalize:s=>s,metadataResults:()=>[],createClient:()=>{
+    clients++;return {async prepare(){prepares++;},async search(){return {catalog:{groups:[]},rows:[]};}};
+  }};
+  element('lyricsToggle').fire('touchstart');
+  element('lyricsToggle').fire('pointerenter');
+  element('lyricsToggle').fire('click');
+  await tick();
+  assert.equal(clients,1);assert.equal(prepares,1);assert.equal(scripts.length,0);
+  assert.equal(element('lyricsDialog').getAttribute('aria-busy'),'false');
 });
 test('self-contained browser bundle starts without page globals and finds actual lyrics',async()=>{
   const requested=[];

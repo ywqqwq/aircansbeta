@@ -1,5 +1,8 @@
 import {readFile,writeFile} from 'node:fs/promises';
 const root=new URL('../',import.meta.url);
+const [catalog,text]=await Promise.all(['catalog.json','user-text.json'].map(path=>readFile(new URL('lyrics-data/'+path,root),'utf8').then(JSON.parse)));
+if (catalog.version!==text.version) throw Error('Catalog and lyric text versions must match.');
+await writeFile(new URL('lyrics-data/search.json',root),JSON.stringify({schemaVersion:1,version:catalog.version,catalog,texts:text.tracks})+'\n');
 // Keep the conversion dictionary and its consumer together, outside the page's
 // deferred content-script queue. The vendor source is unchanged and licensed
 // in vendor/opencc-LICENSE.txt.
