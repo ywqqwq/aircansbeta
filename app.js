@@ -248,7 +248,9 @@ if('scrollRestoration' in history)history.scrollRestoration='manual';
 const pageTitles={journey:'来时的路',music:'散落的歌',stories:'TMI 时刻',stage:'舞台',vlog:'VLOG',interviews:'访谈',messages:'歌迷寄语'};
 function renderRoute(){
  if(routeKey)scrollPositions.set(routeKey,window.scrollY);
- const [requested,requestedChapter,requestedTopic]=location.hash.slice(1).split('/');const page=Object.hasOwn(pageTitles,requested)?requested:'journey';if(!Object.hasOwn(pageTitles,requested))history.replaceState(null,'','#journey');
+ const [requested,requestedChapter,requestedTopic]=location.hash.slice(1).split('/');const legacyLyrics=requested==='lyrics';const page=Object.hasOwn(pageTitles,requested)?requested:'journey';if(!Object.hasOwn(pageTitles,requested))history.replaceState(null,'','#journey');
+ if(legacyLyrics)document.body.dataset.openLyrics='true';
+ else if($('#lyricsDialog')?.open)$('#lyricsDialog').close();
  if(page==='journey'&&requestedChapter!==undefined&&/^\d$/.test(requestedChapter))chapter=Math.min(4,Number(requestedChapter));
  routeKey=page==='journey'?`journey/${chapter}`:location.hash.slice(1);
  if(page==='vlog'){
@@ -268,6 +270,7 @@ function renderRoute(){
  document.querySelectorAll('.nav a').forEach(link=>{if(link.getAttribute('href')==='#'+page)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current')});
  if(page==='journey')renderTree();if(page==='music')renderRecords();if(page==='stage')renderStages();updateCompanion();
  requestAnimationFrame(()=>window.scrollTo({top:scrollPositions.get(routeKey)||0,behavior:'instant'}));
+ if(legacyLyrics)document.dispatchEvent(new Event('air:open-lyrics'));
 }
 window.addEventListener('hashchange',renderRoute);
 renderTree();renderFilters();renderStories();updateCount();renderRoute();updateMotion();
