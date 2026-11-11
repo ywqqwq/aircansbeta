@@ -1,8 +1,9 @@
 (() => {
   'use strict';
   const root = document.getElementById('lyricsDialog'), trigger = document.getElementById('lyricsToggle');
-  if (!root || !trigger || !window.AirLyricsSearch) return;
-  const api = window.AirLyricsSearch, client = api.createClient();
+  if (!root || !trigger) return;
+  // Opening the search must not depend on a successful index-script download.
+  let api = null, client = null;
   const $ = selector => root.querySelector(selector);
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   let catalog = null, rows = [], limit = 12, generation = 0, timer = null, publicText = null, returnPosition = null;
@@ -23,6 +24,17 @@
   async function search() {
     clearTimeout(timer);
     if (!root.open) return;
+    if (!client && window.AirLyricsSearch) {
+      api = window.AirLyricsSearch;
+      client = api.createClient();
+    }
+    if (!client) {
+      $('#lyricsStatus').textContent = '';
+      $('#lyricsError').textContent = '搜索还未加载完成，请稍后重试；若仍失败，请刷新页面。';
+      $('#lyricsError').hidden = false;
+      $('#lyricsRetry').hidden = false;
+      return;
+    }
     const current = ++generation, query = $('#lyricsSearch').value, group = $('#lyricsAlbum').value;
     $('#lyricsError').hidden = true; $('#lyricsRetry').hidden = true;
     root.setAttribute('aria-busy', 'true');
@@ -91,6 +103,8 @@
   $('#lyricsClear').addEventListener('click', () => { $('#lyricsSearch').value = ''; limit = 12; search(); $('#lyricsSearch').focus(); });
   $('#lyricsRetry').addEventListener('click', search);
   $('#lyricsMore').addEventListener('click', () => { limit += 12; render(); });
+  const engineScript = document.querySelector('script[src^="lyrics-search.js"]');
+  if (engineScript) engineScript.addEventListener('load', () => { if (root.open) search(); });
   document.addEventListener('air:open-lyrics', open);
   if (document.body.dataset.openLyrics === 'true') open();
 })();
