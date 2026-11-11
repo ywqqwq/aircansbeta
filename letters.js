@@ -378,6 +378,12 @@
   $('#letterDetail').onclose=()=>window.AirLetterImages?.clear($('#letterDetailPhoto'),$('#letterDetailImageStatus'));
   $('#letterLightbox').onclose=()=>window.AirLetterImages?.clear($('#letterLightbox img'),$('#letterLightboxStatus'));
   $('#letterDetailClose').onclick=()=>$('#letterDetail').close();
+  $('#letterDetail').onclick=event=>{
+    const dialog=$('#letterDetail');
+    if(event.target!==dialog)return;
+    const rect=dialog.getBoundingClientRect();
+    if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)dialog.close();
+  };
   $('#letterGrid').onclick = event => {
     const detail=event.target.closest('[data-letter]');
     if(detail){const row=wallRecords.get(detail.dataset.letter);if(!row)return;$('#letterDetailTitle').textContent=`来自 ${row.nickname} 的${row.category==='artwork'?'作品':'寄语'}`;$('#letterDetailMeta').textContent=formatWallDate(row.created_at);$('#letterDetailMessage').textContent=row.message;$('#letterDetailMessage').hidden=!row.message;const img=$('#letterDetailPhoto');img.hidden=!row.imageUrl;if(row.imageUrl)window.AirLetterImages.show(img,row.imageUrl,row.fullImageUrl,$('#letterDetailImageStatus'));else window.AirLetterImages.clear(img,$('#letterDetailImageStatus'));$('#letterDetail').showModal();return;}
