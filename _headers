@@ -16,9 +16,6 @@
 /lyrics-data/search.json
   Cache-Control: no-cache
 
-/lyrics-data/shards/*
-  Cache-Control: public, max-age=86400
-
 /lyrics-data/user-text.json
   Cache-Control: public, max-age=86400
 

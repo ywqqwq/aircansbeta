@@ -12,8 +12,21 @@ const read=async p=>JSON.parse(await readFile(join(sourceRoot,p),'utf8'));
 const hash=x=>createHash('sha256').update(x).digest('hex');
 const safeUrl=x=>{try{const u=new URL(x);return u.protocol==='https:'?u.href:null;}catch{return null;}};
 const sameTitle=x=>normalize(String(x||'').replace(/\s*[(（].*$/u,''));
+const artistKey=value=>String(value).normalize('NFKC').replace(/[\s\u200b\ufeff]+/gu,'').toLowerCase();
+const artistNames=new Map([
+  ['艾热','艾热AIR'],['艾热AIR','艾热AIR'],
+  ['KIGGA','KIGGA'],['派克特','派克特（PACT）'],['派克特（PACT）','派克特（PACT）']
+].map(([alias,name])=>[artistKey(alias),name]));
+function uniqueArtists(values){
+  const seen=new Set();
+  return values.map(value=>toSimplified(String(value)).trim().replace(/\s+/gu,' '))
+    .filter(Boolean).map(name=>artistNames.get(artistKey(name))||name)
+    .filter(name=>{const key=artistKey(name);if(seen.has(key))return false;seen.add(key);return true;});
+}
 const withdrawnIds=new Set((await read('用户补充/收录控制.json')).withdrawnTrackIds);
 const listenLinks=(await read('用户补充/收听链接.json')).tracks;
+const workbookCatalog=await read('网易云批量补充/收录目录.json');
+const catalogOverrides=new Map((workbookCatalog.overrides||[]).map(track=>[track.id,track]));
 const preferredUrl=value=>{
   const url=safeUrl(value);
   return url&&/^(?:163cn\.tv|music\.163\.com|y\.qq\.com|[a-z0-9-]+\.y\.qq\.com)$/u.test(new URL(url).hostname)?url:null;
@@ -24,7 +37,8 @@ for(const filename of (await readdir(join(sourceRoot,'用户补充'))).filter(x=
   const batch=await read(join('用户补充',filename));
   if(batch.suppliedBy!=='user'||!Array.isArray(batch.tracks))throw Error(`用户补充资料格式异常：${filename}`);
   for(const track of batch.tracks){
-    if(track.suppliedBy!=='user'||supplied.has(track.id)||!Array.isArray(track.lines)||!track.lines.some(x=>x.kind==='lyric'&&typeof x.text==='string'))throw Error(`用户补充歌词重复或格式异常：${track.id}`);
+    if(track.suppliedBy!=='user'||(supplied.has(track.id)&&!track.replacesProvided)||!Array.isArray(track.lines)||!track.lines.some(x=>x.kind==='lyric'&&typeof x.text==='string'))throw Error(`用户补充歌词重复或格式异常：${track.id}`);
+    if(track.replacesProvided&&!supplied.has(track.id))throw Error(`替换歌词缺少原记录：${track.id}`);
     supplied.set(track.id,track);
   }
 }
@@ -35,22 +49,20 @@ function musicInfo(track){
   const candidates=music.filter(x=>sameTitle(x.title)===sameTitle(track.title));
   const record=candidates.find(x=>normalize(x.title)===normalize(track.title))||candidates[0];
   const override=listenLinks[track.id];
-  const listenUrl=override?preferredUrl(override.url):preferredUrl(record?.url);
+  const listenUrl=override?preferredUrl(override.url):preferredUrl(track.listenUrl)||preferredUrl(record?.url);
   return {listenUrl,aliases:candidates.map(x=>x.title),record};
 }
-const catalog=[],allHashes=new Map(),texts={};
-const groups=[['AIR-艾热/AIR-艾热-检索索引.json','AIR·艾热'],['AIR-PLAN/air-plan.lyrics.json','AIR PLAN'],['幸存者的负罪感/幸存者的负罪感-检索索引.json','幸存者的负罪感'],['艾·思集/艾思集-检索索引.json','艾·思集'],['单曲/单曲检索索引.json','专辑外单曲'],['太热爱/收录目录.json','太热爱'],['现场版本/收录目录.json','现场版本']];
-function addHash(h,position){if(!allHashes.has(h))allHashes.set(h,new Set());allHashes.get(h).add(position);}
-for(const [filename,group]of groups){
-  const data=await read(filename),positions=[];
-  if(data.postings&&data.normalization?.script!=='Hans')throw Error(`请先执行 scripts/simplify-lyrics.mjs 更新简体检索索引：${filename}`);
-  for(const [i,source]of data.tracks.entries()){
-    const id=source.id||`${group}-${i+1}`,title=toSimplified(source.title);
+const catalog=[],texts={};
+const groups=[['AIR-艾热/AIR-艾热-检索索引.json','AIR·艾热'],['AIR-PLAN/air-plan.lyrics.json','AIR PLAN'],['幸存者的负罪感/幸存者的负罪感-检索索引.json','幸存者的负罪感'],['艾·思集/艾思集-检索索引.json','艾·思集'],['单曲/单曲检索索引.json','专辑外单曲'],['太热爱/收录目录.json','太热爱'],['现场版本/收录目录.json','现场版本'],['网易云批量补充/收录目录.json','专辑外单曲']];
+for(const [filename,defaultGroup]of groups){
+  const data=await read(filename);
+  for(const [i,original]of data.tracks.entries()){
+    const id=original.id||`${defaultGroup}-${i+1}`;
+    const source={...original,...catalogOverrides.get(id)},group=source.group||defaultGroup,title=toSimplified(source.title);
     if(withdrawnIds.has(id))continue;
-    const position=catalog.length;positions[i]=position;
     const sourceUrl=safeUrl(source.sourceUrl);
     const info=musicInfo({...source,sourceUrl});
-    const artists=source.artists||[source.artist||'艾热AIR',...(source.featuredArtists||[])];
+    const artists=[...(source.artists||[source.artist||'艾热AIR',...(source.featuredArtists||[])])];
     // 网站既有记录的合作署名用于补充平台未列全的演唱者。
     const description=info.record?.description||'';
     if(description.includes('艾热')&&description.length<65&&/[\/／、&]/u.test(description)){
@@ -65,40 +77,26 @@ for(const [filename,group]of groups){
     const hasPublicText=group==='AIR PLAN'||Boolean(provided);
     const noLyrics=source.lyricsStatus==='no_lyrics';
     if(noLyrics&&hasPublicText)throw Error(`无歌词状态与提供的正文冲突：${id}`);
-    const hasLyrics=!noLyrics&&(hasPublicText||source.hasLyrics===true||Object.values(data.postings||{}).some(mask=>mask&(1<<i)));
-    const entry={id,title,aliases:[...new Set([...(source.aliases||[]),...(provided?.aliases||[]),...info.aliases,source.sourceTitle||''].filter(Boolean))],album:['专辑外单曲','现场版本'].includes(group)?source.album:group,group,artists,version:source.version||'专辑版',hasLyrics,hasPublicText,...(noLyrics?{lyricsStatus:'no_lyrics'}:{}),...(provided?.scopeStatus==='accepted_excerpt'?{lyricsStatus:'accepted_excerpt'}:{}),...(info.listenUrl?{listenUrl:info.listenUrl}:{}),...(sourceUrl?{sourceUrl}:{})};
+    if(!noLyrics&&!hasPublicText)throw Error(`缺少可搜索的歌词正文：${id}`);
+    const hasLyrics=!noLyrics&&hasPublicText;
+    const entry={id,title,aliases:[...new Set([...(source.aliases||[]),...(provided?.aliases||[]),...info.aliases,source.sourceTitle||''].filter(Boolean))],album:['专辑外单曲','现场版本'].includes(group)?source.album:group,group,artists:uniqueArtists(artists),version:source.version||'专辑版',...(source.versionLabel?{versionLabel:source.versionLabel}:{}),hasLyrics,hasPublicText,...(noLyrics?{lyricsStatus:'no_lyrics'}:{}),...(provided?.scopeStatus==='accepted_excerpt'?{lyricsStatus:'accepted_excerpt'}:{}),...(info.listenUrl?{listenUrl:info.listenUrl}:{}),...(sourceUrl?{sourceUrl}:{})};
     catalog.push(entry);
     if(hasPublicText){
       const lines=(provided||source).lines.filter(x=>x.kind==='lyric').map(x=>toSimplified(x.text));
       texts[id]=lines;
-      const unique=new Set();
-      for(const line of lines){const chars=[...normalize(line)];for(let a=0;a<chars.length-1;a++){let fragment=chars[a];for(let b=a+1;b<chars.length;b++){fragment+=chars[b];unique.add(fragment);}}}
-      for(const q of unique)addHash(hash(q),position);
     }
-  }
-  // 有用户正文的歌曲以清理后的文本重建索引，避免旧索引继续命中广告或译文。
-  for(const [h,mask]of Object.entries(data.postings||{}))for(let i=0;i<data.tracks.length;i++){
-    const position=positions[i];
-    if(position!==undefined&&(mask&(1<<i))&&!catalog[position].hasPublicText&&catalog[position].hasLyrics)addHash(h,position);
   }
 }
 if([...supplied.keys()].some(id=>!usedSupplied.has(id)&&!withdrawnIds.has(id)))throw Error('补充歌词含目录中不存在的歌曲');
-if(catalog.length!==78||new Set(catalog.map(x=>x.id)).size!==78)throw Error('应收录 78 首唯一歌曲');
+if(catalog.length!==182||new Set(catalog.map(x=>x.id)).size!==182)throw Error('应收录 182 条唯一曲目/版本');
 const lyricCount=catalog.filter(x=>x.hasLyrics).length;
-if(lyricCount!==74)throw Error(`歌词索引数量异常：${lyricCount}`);
+if(lyricCount!==177)throw Error(`歌词索引数量异常：${lyricCount}`);
 const snippetCount=Object.keys(texts).length;
-const version=hash(JSON.stringify(catalog)+JSON.stringify(texts)+JSON.stringify([...allHashes].map(([k,v])=>[k,[...v]]))).slice(0,16);
-await mkdir(join(output,'shards'),{recursive:true});
-const shards=Array.from({length:256},()=>({version,postings:{}}));
-for(const [h,positions]of allHashes)shards[parseInt(h.slice(0,2),16)].postings[h.slice(2)]=[...positions].sort((a,b)=>a-b);
+const version=hash(JSON.stringify(catalog)+JSON.stringify(texts)).slice(0,16);
+await mkdir(output,{recursive:true});
 const files=['lyrics-data/catalog.json','lyrics-data/user-text.json'];
-await writeFile(join(output,'catalog.json'),JSON.stringify({schemaVersion:1,version,lyricCount,snippetCount,normalization:conversion,tracks:catalog,groups:groups.map(x=>x[1])})+'\n');
+await writeFile(join(output,'catalog.json'),JSON.stringify({schemaVersion:1,version,lyricCount,snippetCount,normalization:conversion,tracks:catalog,groups:[...new Set([...groups.map(group=>group[1]),...catalog.map(track=>track.group)])]})+'\n');
 // 公开正文仅使用用户在聊天中提供的文本；署名、译文等不进入片段。
 await writeFile(join(output,'user-text.json'),JSON.stringify({version,tracks:texts})+'\n');
-let largest=0,total=0;
-for(let i=0;i<256;i++){
-  const filename=`lyrics-data/shards/${i.toString(16).padStart(2,'0')}.json`,body=JSON.stringify(shards[i])+'\n';
-  await writeFile(join(root,filename),body);files.push(filename);total+=Buffer.byteLength(body);largest=Math.max(largest,Buffer.byteLength(body));
-}
 await writeFile(join(output,'files.mjs'),`// 由 scripts/build-lyrics-search.mjs 生成。\nexport const lyricFiles = ${JSON.stringify(files,null,2)};\n`);
-console.log(JSON.stringify({songs:catalog.length,lyricCount,snippetCount,titleOnly:catalog.length-lyricCount,hashes:allHashes.size,version,largestShardBytes:largest,totalShardBytes:total},null,2));
+console.log(JSON.stringify({songs:catalog.length,lyricCount,snippetCount,titleOnly:catalog.length-lyricCount,version},null,2));

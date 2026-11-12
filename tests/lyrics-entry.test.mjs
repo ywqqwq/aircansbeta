@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {runInNewContext,createContext,runInContext} from 'node:vm';
-import {webcrypto} from 'node:crypto';
 const source=await readFile(new URL('../lyrics.js',import.meta.url),'utf8');
 const bundle=await readFile(new URL('../lyrics-engine.js',import.meta.url),'utf8');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -79,19 +78,33 @@ test('touch preparation and opening share the same client and engine request',as
   assert.equal(clients,1);assert.equal(prepares,1);assert.equal(scripts.length,0);
   assert.equal(element('lyricsDialog').getAttribute('aria-busy'),'false');
 });
+test('single-character lyric results render the matching highlighted snippet',async()=>{
+  const {element,window}=page();
+  window.AirLyricsSearch={normalize:s=>s.trim(),metadataResults:()=>[],safeLink:()=>null,
+    highlight:()=>'<mark>爱</mark>是我的动机',createClient:()=>({async search(){
+      return {catalog:{groups:[]},rows:[{title:'用音乐安慰你',album:'AIR PLAN',artists:['艾热AIR'],lyricMatch:true,matchingLines:['爱是我的动机']}],lyricError:null};
+    }})};
+  element('lyricsSearch').value='爱';element('lyricsToggle').fire('click');await tick();
+  assert.match(element('lyricsResults').innerHTML,/<p class="lyric-match"><mark>爱<\/mark>是我的动机<\/p>/);
+  assert.equal(element('lyricsError').hidden,true);
+});
 test('self-contained browser bundle starts without page globals and finds actual lyrics',async()=>{
   const requested=[];
-  const context=createContext({URL,TextEncoder,crypto:webcrypto,fetch:async path=>{
+  const context=createContext({URL,fetch:async path=>{
     requested.push(path);return {ok:true,json:async()=>JSON.parse(await readFile(new URL('../'+path.split('?')[0],import.meta.url),'utf8'))};}});
   runInContext(bundle,context);
   const result=await context.AirLyricsSearch.createClient().search('如何卸下偽裝');
   assert.ok(result.rows.some(t=>t.title==='蓝色星球'&&t.lyricMatch));
   assert.ok(requested.every(path=>path.startsWith('lyrics-data/')));
+  const catalog=JSON.parse(await readFile(new URL('../lyrics-data/catalog.json',import.meta.url),'utf8'));
+  assert.equal(requested[0],'lyrics-data/search.json?v='+catalog.version);
 });
 test('page opens the entry independently and no longer queues separate engine dependencies',async()=>{
   const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
   assert.match(html,/<\/dialog>\s*<script src="lyrics\.js\?[^" ]+"><\/script>/);
   assert.doesNotMatch(html,/<script[^>]*src="(?:lyrics-search\.js|vendor\/opencc)/);
   const inputs=await Promise.all(['vendor/opencc-t2cn-1.4.2.js','lyrics-search.js'].map(path=>readFile(new URL('../'+path,import.meta.url),'utf8')));
+  const data=JSON.parse(await readFile(new URL('../lyrics-data/catalog.json',import.meta.url),'utf8'));
+  inputs[1]=inputs[1].replace("const DATA_VERSION = '';",`const DATA_VERSION = '${data.version}';`);
   assert.ok(bundle.endsWith(inputs.join('\n;\n')),'generated engine matches source files');
 });

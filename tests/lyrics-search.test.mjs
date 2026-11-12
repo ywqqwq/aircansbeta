@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile,stat} from 'node:fs/promises';
+import {readFile,readdir} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
-import {webcrypto} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {normalizeLyric,toSimplified} from '../scripts/lyrics-normalization.mjs';
 import {isPublicPath,publicFiles} from '../scripts/public-files.mjs';
@@ -10,15 +9,29 @@ import {isPublicPath,publicFiles} from '../scripts/public-files.mjs';
 const root=new URL('../',import.meta.url);
 const module={exports:{}};
 const require=createRequire(new URL('lyrics-search.js',root));
-runInNewContext(await readFile(new URL('lyrics-search.js',root),'utf8'),{module,require,URL,TextEncoder,crypto:webcrypto});
+runInNewContext(await readFile(new URL('lyrics-search.js',root),'utf8'),{module,require,URL});
 const api=module.exports;
 const load=async path=>JSON.parse(await readFile(new URL(path.split('?')[0],root),'utf8'));
 const catalog=await load('lyrics-data/catalog.json');
 
-test('78 collected songs are present, including four title-only tracks',()=>{
-  assert.equal(catalog.tracks.length,78);assert.equal(catalog.lyricCount,74);
-  assert.equal(new Set(catalog.tracks.map(t=>t.id)).size,78);
-  assert.deepEqual(catalog.tracks.filter(t=>!t.hasLyrics).map(t=>t.title),['引','石头','日出','尾声吗？']);
+test('182 collected songs and versions are present, including five title-only tracks',()=>{
+  assert.equal(catalog.tracks.length,182);assert.equal(catalog.lyricCount,177);
+  assert.equal(new Set(catalog.tracks.map(t=>t.id)).size,182);
+  assert.deepEqual(catalog.tracks.filter(t=>!t.hasLyrics).map(t=>t.title),['引','石头','日出','尾声吗？','LIFE LIKE THIS 2016']);
+});
+test('merged artist credits use one name per performer and retain collaborators',async()=>{
+  const client=api.createClient({loadJson:load});
+  assert.deepEqual((await client.search('父与子')).rows.find(track=>track.title==='父与子').artists,['Max马俊','艾热AIR']);
+  for(const track of catalog.tracks){
+    const keys=track.artists.map(name=>name.normalize('NFKC').replace(/\s+/gu,'').toLowerCase());
+    assert.equal(new Set(keys).size,keys.length,track.title);
+    assert.equal(track.artists.filter(name=>name==='艾热AIR').length,1,track.title);
+    assert.ok(!track.artists.some(name=>['艾热','艾热 AIR','Kigga','派克特'].includes(name)),track.title);
+  }
+  assert.deepEqual(catalog.tracks.find(track=>track.title==='无风带').artists,['陈卓璇','艾热AIR']);
+  assert.deepEqual(catalog.tracks.find(track=>track.title==='FEELING RIGHT(#STONA GANG)').artists,['艾热AIR','白路COIN','Realzat']);
+  assert.ok(catalog.tracks.find(track=>track.title==='山河').artists.includes('派克特（PACT）'));
+  assert.ok(catalog.tracks.find(track=>track.title==='放下放不下').artists.includes('KIGGA'));
 });
 test('phrases find songs across all five collections and title/lyric hits are merged',async()=>{
   const client=api.createClient({loadJson:load});
@@ -28,6 +41,24 @@ test('phrases find songs across all five collections and title/lyric hits are me
     assert.equal(new Set(result.rows.map(t=>t.id)).size,result.rows.length);
   }
   const song=await client.search('用音乐安慰你');assert.equal(song.rows.filter(t=>t.title==='用音乐安慰你').length,1);
+});
+test('single characters search lyric lines with snippets, script conversion and album filters',async()=>{
+  const client=api.createClient({loadJson:load}),texts=await client.publicLines();
+  for(const query of ['爱','家','风','愛','a','1']){
+    const key=api.normalize(query),result=await client.search(query);
+    const expected=catalog.tracks.filter(track=>(texts[track.id]||[]).some(line=>api.normalize(line).includes(key)));
+    assert.ok(expected.length,query);
+    assert.deepEqual(Array.from(result.rows.filter(row=>row.lyricMatch),row=>row.id).sort(),expected.map(track=>track.id).sort(),query);
+    for(const row of result.rows.filter(row=>row.lyricMatch)){
+      assert.ok(row.matchingLines.length>0&&row.matchingLines.length<=2);
+      assert.ok(row.matchingLines.every(line=>api.normalize(line).includes(key)));
+      assert.ok(!api.highlight(row.matchingLines[0],query).includes('<mark></mark>'));
+    }
+  }
+  const filtered=await client.search('爱','AIR PLAN');
+  assert.ok(filtered.rows.length);assert.ok(filtered.rows.every(row=>row.group==='AIR PLAN'));
+  assert.equal(api.highlight('爱是我的动机','愛'),'<mark>爱</mark>是我的动机');
+  assert.ok((await client.search(' ！ ')).rows.every(row=>!row.lyricMatch));
 });
 test('missing links and missing lyric indexes still allow title search',async()=>{
   const client=api.createClient({loadJson:load});
@@ -40,10 +71,10 @@ test('missing links and missing lyric indexes still allow title search',async()=
 test('all queries and snippets reuse one prepared dataset without per-query downloads',async()=>{
   const requested=[];const client=api.createClient({loadJson:async path=>{requested.push(path);return load(path);}});
   await client.prepare();
-  assert.equal((await client.search('')).rows.length,78);
+  assert.equal((await client.search('')).rows.length,182);
   assert.ok((await client.search('耶')).rows.some(t=>t.title==='耶'));
   assert.equal(requested.length,1);
-  for (const query of ['世界','孤独','故乡','时间','如何卸下伪装']) {
+  for (const query of ['世界','孤独','故乡','时间','如何卸下伪装','爱']) {
     const result=await client.search(query);
     for (const track of result.rows.filter(track=>track.lyricMatch)) {
       assert.ok(track.matchingLines.length>0&&track.matchingLines.length<=2);
@@ -58,7 +89,7 @@ test('album filtering applies to both phrase matches and title matches',async()=
   const client=api.createClient({loadJson:load});
   const result=await client.search('世界','AIR PLAN');
   assert.ok(result.rows.length);assert.ok(result.rows.every(t=>t.group==='AIR PLAN'));
-  assert.equal((await client.search('','专辑外单曲')).rows.length,16);
+  assert.equal((await client.search('','专辑外单曲')).rows.length,96);
 });
 test('local matching respects line boundaries and snapshot text exactly matches supplied text',async()=>{
   const snapshot=await load('lyrics-data/search.json'),text=await load('lyrics-data/user-text.json');
@@ -71,29 +102,34 @@ test('local matching respects line boundaries and snapshot text exactly matches 
   assert.ok(!(await client.search(query)).rows.some(row=>row.id===track.id&&row.lyricMatch));
 });
 test('failed or mismatched lyric data preserves title results and can be retried',async()=>{
-  let tries=0;
-  const client=api.createClient({hashText:async()=> 'a'.repeat(64),loadJson:async path=>{
+  let tries=0;const requested=[];
+  const client=api.createClient({loadJson:async path=>{
+    requested.push(path);
     if(path.includes('catalog'))return catalog;
-    if (!path.includes('/shards/')) throw Error('text offline');
+    if(path.includes('search.json'))throw Error('text offline');
     if(++tries===1)throw Error('offline');
-    return{version:catalog.version,postings:{}};
+    return load(path);
   }});
-  const failed=await client.search('石头');assert.ok(failed.lyricError);assert.ok(failed.rows.some(t=>t.title==='石头'));
-  assert.equal((await client.search('石头')).lyricError,null);assert.equal(tries,2);
-  const stale=api.createClient({hashText:async()=> 'b'.repeat(64),loadJson:async path=>path.includes('catalog')?catalog:{version:'old',postings:{}}});
+  const failed=await client.search('千里万里');assert.ok(failed.lyricError);assert.ok(failed.rows.some(t=>t.title==='千里万里'&&!t.lyricMatch));
+  const recovered=await client.search('千里万里');
+  assert.equal(recovered.lyricError,null);assert.equal(tries,2);
+  assert.ok(recovered.rows.some(t=>t.title==='千里万里'&&t.lyricMatch&&t.matchingLines.length));
+  assert.ok(!requested.some(path=>path.includes('/shards/')));
+  const stale=api.createClient({loadJson:async path=>path.includes('catalog')?catalog:{version:'old',tracks:{}}});
   assert.ok((await stale.search('石头')).lyricError);
+  const incomplete=api.createClient({loadJson:async path=>path.includes('catalog')?catalog:{version:catalog.version,tracks:{}}});
+  assert.ok((await incomplete.search('石头')).lyricError);
 });
 test('punctuation and case normalize, and highlighting escapes supplied text',()=>{
   assert.equal(api.normalize('We， LOVE！音乐'),'welove音乐');
   assert.equal(api.highlight('<我和你> 像空气','我和你'),'&lt;<mark>我和你</mark>&gt; 像空气');
   assert.equal(api.highlight('我 和 你','我和你'),'<mark>我 和 你</mark>');
 });
-test('each lookup shard stays small and packaging exposes only approved lyric files',async()=>{
-  for(let i=0;i<256;i++){
-    const path=`lyrics-data/shards/${i.toString(16).padStart(2,'0')}.json`;
-    assert.ok(publicFiles.includes(path));assert.ok(isPublicPath(path));
-    assert.ok((await stat(new URL(path,root))).size<90000);
-  }
+test('packaging exposes lyric text and metadata without hash-index files',async()=>{
+  assert.deepEqual(publicFiles.filter(path=>path.startsWith('lyrics-data/')).sort(),['lyrics-data/catalog.json','lyrics-data/search.json','lyrics-data/user-text.json']);
+  assert.ok(!(await readdir(new URL('lyrics-data/',root))).includes('shards'));
+  assert.equal(isPublicPath('lyrics-data/shards/abc.json'),false);
+  assert.equal(isPublicPath('lyrics-data/shards/ab.json'),false);
   assert.equal(isPublicPath('lyrics-data/files.mjs'),false);
   assert.equal(isPublicPath('scripts/build-lyrics-search.mjs'),false);
   assert.equal(isPublicPath('../lyrics/原始歌词.txt'),false);
@@ -101,11 +137,11 @@ test('each lookup shard stays small and packaging exposes only approved lyric fi
   assert.equal(isPublicPath('lyrics-data/user-text.json'),true);
   const text=await load('lyrics-data/user-text.json');
   assert.equal(text.version,catalog.version);
-  assert.equal(Object.keys(text.tracks).length,74);
+  assert.equal(Object.keys(text.tracks).length,177);
 });
 test('supplied songs join AIR PLAN in snippet coverage without changing the song catalog',async()=>{
   const client=api.createClient({loadJson:load}),texts=await client.publicLines();
-  assert.equal(catalog.snippetCount,74);
+  assert.equal(catalog.snippetCount,177);
   assert.deepEqual(catalog.tracks.filter(t=>t.hasPublicText).map(t=>t.id).sort(),Object.keys(texts).sort());
   for(const [query,title]of [['谁能耐心地听','小人物'],['我最万能的妈妈','巨人'],['希望这首歌能降低','现实的生活'],['无法刻意准备','无言以对'],['如何卸下伪装','蓝色星球']]){
     const track=(await client.search(query)).rows.find(t=>t.title===title);
@@ -158,9 +194,9 @@ test('all eleven duet songs have supplied snippets and multiline translations st
   assert.ok(!texts[final.id].some(line=>line.includes('哦,怜悯我')));
   for(const query of ['音乐流媒体服务','歌手周边商品','试听嘻哈说唱'])assert.equal((await client.search(query)).rows.length,0,query);
 });
-test('nine supplied singles show matching lines throughout the provided text',async()=>{
+test('previously supplied singles retain their matching lines after the selected live replacement',async()=>{
   const client=api.createClient({loadJson:load}),texts=await client.publicLines();
-  const supplied=[['千里万里',71],['喀什之声',48],['RIA',95],['你知道我的名字 (全明星街球派对郭艾伦球星曲)',62],['关了吗 (2023年秋季全国中小学消防安全公开课推广曲)',75],['飞驰新疆（QQ飞车飞驰新疆文创版本主题曲）',96],['午夜伤心电台',72],['人来疯',97],['AIR',37]];
+  const supplied=[['千里万里',71],['喀什之声',48],['RIA',95],['你知道我的名字 (全明星街球派对郭艾伦球星曲)',62],['关了吗 (2023年秋季全国中小学消防安全公开课推广曲)',75],['飞驰新疆（QQ飞车飞驰新疆文创版本主题曲）',96],['午夜伤心电台',72],['AIR',37]];
   for(const [title,lineCount]of supplied){
     const track=catalog.tracks.find(t=>t.title===title);
     assert.ok(track?.hasPublicText,title);
@@ -175,7 +211,7 @@ test('nine supplied singles show matching lines throughout the provided text',as
   assert.ok(!(await client.search('维吾尔语')).rows.some(t=>t.id===qianli.id));
   const midnight=catalog.tracks.find(t=>t.title==='午夜伤心电台');
   assert.ok(!texts[midnight.id].includes('派克特：'));
-  assert.equal(catalog.tracks.filter(t=>t.group==='专辑外单曲'&&!t.hasPublicText).length,0);
+  assert.equal(catalog.tracks.filter(t=>t.group==='专辑外单曲'&&t.hasLyrics&&!t.hasPublicText).length,0);
 });
 test('six more supplied singles match every provided line and exclude production credits',async()=>{
   const client=api.createClient({loadJson:load}),texts=await client.publicLines();
@@ -192,7 +228,7 @@ test('six more supplied singles match every provided line and exclude production
   const because=catalog.tracks.find(t=>t.title==='因为你');
   assert.ok(!texts[because.id].some(line=>line.startsWith('吉他：')||line.includes('心心向上')));
   assert.ok(!(await client.search('心心向上')).rows.some(t=>t.id===because.id));
-  assert.deepEqual(catalog.tracks.filter(t=>t.group==='专辑外单曲'&&!t.hasPublicText).map(t=>t.title),[]);
+  assert.deepEqual(catalog.tracks.filter(t=>t.group==='专辑外单曲'&&t.hasLyrics&&!t.hasPublicText).map(t=>t.title),[]);
 });
 test('eight supplied album tracks have matching text without replacing the other Invincible version',async()=>{
   const client=api.createClient({loadJson:load}),texts=await client.publicLines();
@@ -249,12 +285,12 @@ test('new EP and live songs plus Manmanlai support every supplied line while wit
     }
     assert.ok(texts[id].every(line=>!line.startsWith('编曲：')&&!line.startsWith('音乐统筹：')&&!line.startsWith('Program：')));
   }
-  for(const title of ['乌苏就要你富','PRAY FOR MYSELF']){
+  for(const title of ['PRAY FOR MYSELF']){
     assert.ok(!catalog.tracks.some(t=>t.title===title));
-    assert.equal((await client.search(title)).rows.length,0,title);
+    assert.ok(!(await client.search(title)).rows.some(track=>track.id==='air-single-rapzh-47362'),title);
   }
   assert.equal((await client.search('','太热爱')).rows.length,4);
-  assert.equal((await client.search('','现场版本')).rows.length,1);
+  assert.equal((await client.search('','现场版本')).rows.length,25);
   assert.ok((await client.search('oversize pt2')).rows.some(t=>t.id==='hot-love-oversize-pt2'));
   assert.ok(catalog.tracks.filter(t=>t.hasLyrics).every(t=>t.hasPublicText));
   assert.ok(!texts['air-single-rapzh-47361'].includes('Ershat：'));
@@ -263,8 +299,8 @@ test('new EP and live songs plus Manmanlai support every supplied line while wit
 });
 test('listening links prefer NetEase with a QQ fallback and preserve song versions',()=>{
   const linked=catalog.tracks.filter(t=>t.listenUrl);
-  assert.equal(linked.length,78);
-  assert.equal(linked.filter(t=>['163cn.tv','music.163.com'].includes(new URL(t.listenUrl).hostname)).length,76);
+  assert.equal(linked.length,182);
+  assert.equal(linked.filter(t=>['163cn.tv','music.163.com'].includes(new URL(t.listenUrl).hostname)).length,180);
   assert.deepEqual(linked.filter(t=>new URL(t.listenUrl).hostname.endsWith('y.qq.com')).map(t=>t.title),['AIR','我到新疆去']);
   assert.deepEqual(catalog.tracks.filter(t=>!t.listenUrl).map(t=>t.title),[]);
   for(const track of linked){
@@ -272,9 +308,10 @@ test('listening links prefer NetEase with a QQ fallback and preserve song versio
     assert.ok(!track.listenUrl.includes('douyin')&&!track.listenUrl.includes('joox'),track.title);
   }
   const expected={
+    'air-single-qishui-7449284964020291600':2657056210,
     'air-single-qishui-7324622657650395137':2118064744,
     'air-single-qishui-7276077975908730882':2081247803,
-    'air-single-qishui-7152046449629497346':1987823308,
+    'air-single-qishui-7152046449629497346':1980392121,
     'air-single-qishui-7283490988404295681':2097195954,
     'air-live-qianchuang-baikong-2025':2738934598,
     'hot-love-oversize-pt2':3404238776,
@@ -288,6 +325,15 @@ test('listening links prefer NetEase with a QQ fallback and preserve song versio
   };
   for(const [id,songId]of Object.entries(expected))assert.equal(catalog.tracks.find(t=>t.id===id).listenUrl,`https://music.163.com/song?id=${songId}`);
   assert.notEqual(catalog.tracks.find(t=>t.id==='aisi-15').listenUrl,catalog.tracks.find(t=>t.id==='aisi-16').listenUrl);
+});
+test('Wusu is restored from the supplied workbook and translated summaries stay out of lyric matches',async()=>{
+  const client=api.createClient({loadJson:load}),texts=await client.publicLines();
+  const track=catalog.tracks.find(track=>track.title==='乌苏就要你富');
+  assert.ok(track?.hasPublicText);
+  assert.equal(texts[track.id].length,44);
+  for(const line of new Set(texts[track.id]))assert.ok((await client.search(line)).rows.some(row=>row.id===track.id&&row.lyricMatch),line);
+  assert.ok(!(await client.search('让我们跟随着节奏起舞庆祝')).rows.some(row=>row.id===track.id));
+  assert.ok(!texts[track.id].some(line=>line.includes('歌词大意')));
 });
 test('all public lyric lines are simplified and either script finds the same songs and highlights',async()=>{
   const client=api.createClient({loadJson:load}),texts=await client.publicLines();
@@ -305,4 +351,57 @@ test('all public lyric lines are simplified and either script finds the same son
   assert.equal(api.highlight('著作权与著名作品','著作權'),'<mark>著作权</mark>与著名作品');
   assert.equal(api.highlight('硬着头皮盲目去面对','硬著頭皮'),'<mark>硬着头皮</mark>盲目去面对');
   assert.equal(isPublicPath('vendor/package.json'),false);
+});
+test('workbook batch imports the approved songs exactly and preserves the three version choices',async()=>{
+  const selected=JSON.parse(await readFile(new URL('tests/fixtures/netease-batch-selection.json',root),'utf8'));
+  const added=catalog.tracks.filter(track=>track.id.startsWith('netease-'));
+  assert.deepEqual(added.map(track=>track.id.slice(8)).sort(),selected.addedSongIds);
+  for(const id of selected.excludedSongIds)assert.ok(!catalog.tracks.some(track=>track.listenUrl===`https://music.163.com/song?id=${id}`),id);
+  const live=catalog.tracks.find(track=>track.id==='air-single-qishui-7152046449629497346');
+  assert.equal(live.title,'人来疯 (2022 Live)');assert.equal(live.versionLabel,'2022现场版');assert.equal(live.group,'现场版本');
+  assert.equal(live.listenUrl,'https://music.163.com/song?id=1980392121');
+  assert.equal(catalog.tracks.filter(track=>track.title.startsWith('人来疯')).length,1);
+  assert.equal(catalog.tracks.find(track=>track.id==='netease-2053100628').versionLabel,'录音室版');
+  assert.equal(catalog.tracks.find(track=>track.id==='netease-1922588316').versionLabel,'原版');
+  const instrumental=catalog.tracks.find(track=>track.id==='netease-410710937');
+  assert.equal(instrumental.hasLyrics,false);assert.equal(instrumental.hasPublicText,false);
+  assert.equal(catalog.groups.length,new Set(catalog.groups).size);
+});
+test('every searchable batch line has a matching snippet and credits or translations do not become lyrics',async()=>{
+  const client=api.createClient({loadJson:load}),texts=await client.publicLines();
+  const imported=catalog.tracks.filter(track=>track.id.startsWith('netease-')||track.id==='air-single-qishui-7152046449629497346');
+  for(const track of imported.filter(track=>track.hasLyrics))for(const line of new Set(texts[track.id])){
+    if([...api.normalize(line)].length<2)continue;
+    const result=(await client.search(line,track.group)).rows.find(row=>row.id===track.id);
+    assert.ok(result?.lyricMatch,`${track.title}: ${line}`);
+    assert.ok(result.matchingLines.includes(line)||result.matchingLines.some(text=>api.normalize(text).includes(api.normalize(line))));
+  }
+  for(const query of ['PGM','Auto Tune技术','品牌视觉','制片人','歌词大意','环球音乐出版有限公司']){
+    for(const row of (await client.search(query)).rows)assert.ok(!row.lyricMatch,query);
+  }
+  assert.ok(texts['netease-1325897054'].includes('和音乐一同睡去也要在音乐中醒来'));
+  assert.ok(texts['netease-3352380473'].some(line=>line.includes('胡呀呀')));
+  assert.ok(!(await client.search('不要反复纠结')).rows.some(row=>row.id==='netease-3417946083'));
+  assert.ok(!(await client.search('我们准备好了')).rows.some(row=>row.id==='air-single-qishui-7152046449629497346'));
+  assert.ok(!(await client.search('纯音乐请欣赏')).rows.some(row=>row.lyricMatch));
+});
+test('separate text files preserve lyric search when the combined download fails',async()=>{
+  const requested=[];const client=api.createClient({loadJson:async path=>{
+    requested.push(path);
+    if(path.includes('search.json'))throw Error('combined download offline');
+    return load(path);
+  }});
+  for(const id of ['netease-1922588316','netease-2165117463','netease-3417946083']){
+    const texts=await load('lyrics-data/user-text.json'),line=texts.tracks[id].find(line=>api.normalize(line).length>8);
+    assert.ok((await client.search(line)).rows.some(row=>row.id===id&&row.lyricMatch),id);
+  }
+  const local=api.createClient({loadJson:load});
+  for(const query of ['爱','風','a','1']){
+    const separate=await client.search(query),direct=await local.search(query);
+    assert.equal(separate.lyricError,null,query);
+    assert.deepEqual(Array.from(separate.rows.filter(row=>row.lyricMatch),row=>row.id).sort(),Array.from(direct.rows.filter(row=>row.lyricMatch),row=>row.id).sort(),query);
+    assert.ok(separate.rows.filter(row=>row.lyricMatch).every(row=>row.matchingLines.length));
+  }
+  assert.equal(requested.length,3);
+  assert.ok(!requested.some(path=>path.includes('/shards/')));
 });

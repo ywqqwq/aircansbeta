@@ -11,7 +11,7 @@
     enginePromise = new Promise((resolve, reject) => {
       const script = document.createElement('script');
       const attempt = ++engineAttempt;
-      script.src = 'lyrics-engine.js?v=20261112-local-search' + (attempt > 1 ? '&retry=' + attempt : '');
+      script.src = 'lyrics-engine.js?v=20261113-text-search' + (attempt > 1 ? '&retry=' + attempt : '');
       script.async = true;
       const finish = error => {
         clearTimeout(timeout);
@@ -46,8 +46,9 @@
     $('#lyricsResults').hidden = !key;
     $('#lyricsResults').innerHTML = rows.slice(0, limit).map(track => {
       const href = api.safeLink(track.listenUrl);
-      const lines = key.length >= 2 && track.lyricMatch ? track.matchingLines || (publicText?.[track.id] ? [...new Set(publicText[track.id].filter(line => api.normalize(line).includes(key)))].slice(0, 2) : []) : [];
-      return `<article class="lyric-result"><div class="lyric-result-content"><h3>${escape(track.title)}</h3><p class="lyric-meta">${escape(track.album)}${track.group === '专辑外单曲' ? ' · 单曲' : ''}<span>${escape(track.artists.join(' / '))}</span></p>${lines.map(line => `<p class="lyric-match">${api.highlight(line, query)}</p>`).join('')}</div>${href ? `<a class="lyric-listen" href="${escape(href)}" target="_blank" rel="noopener noreferrer" aria-label="收听${escape(track.title)}（新标签页）">收听 ↗</a>` : ''}</article>`;
+      const version = track.versionLabel || (track.group === '现场版本' ? track.version : '');
+      const lines = key && track.lyricMatch ? track.matchingLines || (publicText?.[track.id] ? [...new Set(publicText[track.id].filter(line => api.normalize(line).includes(key)))].slice(0, 2) : []) : [];
+      return `<article class="lyric-result"><div class="lyric-result-content"><h3>${escape(track.title)}</h3><p class="lyric-meta">${escape(track.album)}${version ? ' · ' + escape(version) : ''}<span>${escape(track.artists.join(' / '))}</span></p>${lines.map(line => `<p class="lyric-match">${api.highlight(line, query)}</p>`).join('')}</div>${href ? `<a class="lyric-listen" href="${escape(href)}" target="_blank" rel="noopener noreferrer" aria-label="收听${escape(track.title)}（新标签页）">收听 ↗</a>` : ''}</article>`;
     }).join('');
     $('#lyricsEmpty').hidden = !key || rows.length > 0 || root.getAttribute('aria-busy') === 'true' || !$('#lyricsError').hidden;
     $('#lyricsMore').hidden = !key || rows.length <= limit;
