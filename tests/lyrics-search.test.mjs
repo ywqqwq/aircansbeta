@@ -13,10 +13,11 @@ runInNewContext(await readFile(new URL('lyrics-search.js',root),'utf8'),{module,
 const api=module.exports;
 const load=async path=>JSON.parse(await readFile(new URL(path.split('?')[0],root),'utf8'));
 const catalog=await load('lyrics-data/catalog.json');
+const collaborationSelection=await load('tests/fixtures/collaboration-selection.json');
 
-test('182 collected songs and versions are present, including five title-only tracks',()=>{
-  assert.equal(catalog.tracks.length,182);assert.equal(catalog.lyricCount,177);
-  assert.equal(new Set(catalog.tracks.map(t=>t.id)).size,182);
+test('174 collected songs and versions are present, including five title-only tracks',()=>{
+  assert.equal(catalog.tracks.length,174);assert.equal(catalog.lyricCount,169);
+  assert.equal(new Set(catalog.tracks.map(t=>t.id)).size,174);
   assert.deepEqual(catalog.tracks.filter(t=>!t.hasLyrics).map(t=>t.title),['引','石头','日出','尾声吗？','LIFE LIKE THIS 2016']);
 });
 test('merged artist credits use one name per performer and retain collaborators',async()=>{
@@ -29,7 +30,7 @@ test('merged artist credits use one name per performer and retain collaborators'
     assert.ok(!track.artists.some(name=>['艾热','艾热 AIR','Kigga','派克特'].includes(name)),track.title);
   }
   assert.deepEqual(catalog.tracks.find(track=>track.title==='无风带').artists,['陈卓璇','艾热AIR']);
-  assert.deepEqual(catalog.tracks.find(track=>track.title==='FEELING RIGHT(#STONA GANG)').artists,['艾热AIR','白路COIN','Realzat']);
+  assert.deepEqual(catalog.tracks.find(track=>track.title==='Blur out(#STONA GANG)').artists,['艾热AIR','白路COIN','AceToy']);
   assert.ok(catalog.tracks.find(track=>track.title==='山河').artists.includes('派克特（PACT）'));
   assert.ok(catalog.tracks.find(track=>track.title==='放下放不下').artists.includes('KIGGA'));
 });
@@ -71,7 +72,7 @@ test('missing links and missing lyric indexes still allow title search',async()=
 test('all queries and snippets reuse one prepared dataset without per-query downloads',async()=>{
   const requested=[];const client=api.createClient({loadJson:async path=>{requested.push(path);return load(path);}});
   await client.prepare();
-  assert.equal((await client.search('')).rows.length,182);
+  assert.equal((await client.search('')).rows.length,174);
   assert.ok((await client.search('耶')).rows.some(t=>t.title==='耶'));
   assert.equal(requested.length,1);
   for (const query of ['世界','孤独','故乡','时间','如何卸下伪装','爱']) {
@@ -89,7 +90,27 @@ test('album filtering applies to both phrase matches and title matches',async()=
   const client=api.createClient({loadJson:load});
   const result=await client.search('世界','AIR PLAN');
   assert.ok(result.rows.length);assert.ok(result.rows.every(t=>t.group==='AIR PLAN'));
-  assert.equal((await client.search('','专辑外单曲')).rows.length,96);
+  assert.equal((await client.search('','专辑外单曲')).rows.length,89);
+});
+test('release-year filtering covers every track and applies to titles and lyric snippets',async()=>{
+  const client=api.createClient({loadJson:load});
+  assert.deepEqual(catalog.years,[...new Set(catalog.tracks.map(track=>track.year))].sort((a,b)=>b-a));
+  assert.ok(catalog.tracks.every(track=>Number.isInteger(track.year)));
+  for(const year of catalog.years){
+    const result=await client.search('',String(year));
+    assert.deepEqual(Array.from(result.rows,row=>row.id).sort(),catalog.tracks.filter(track=>track.year===year).map(track=>track.id).sort());
+  }
+  const zhouxuan=(await client.search('可能','2026')).rows.find(track=>track.id==='hot-love-zhouxuan');
+  assert.ok(zhouxuan?.lyricMatch);assert.ok(zhouxuan.matchingLines.some(line=>line.includes('可能')));
+  assert.ok(!(await client.search('可能','2025')).rows.some(track=>track.id==='hot-love-zhouxuan'));
+  assert.ok(api.metadataResults(catalog,'周旋','2026').some(track=>track.id==='hot-love-zhouxuan'));
+  assert.ok(!api.metadataResults(catalog,'周旋','2025').some(track=>track.id==='hot-love-zhouxuan'));
+  for(const year of ['2025','2026'])assert.ok((await client.search('爱',year)).rows.every(track=>track.year===Number(year)));
+  assert.equal(catalog.tracks.find(track=>track.id==='air-single-qishui-7152046449629497346').year,2022);
+  assert.equal(catalog.tracks.find(track=>track.id==='air-single-rapzh-78511').year,2018);
+  assert.ok(!JSON.stringify(catalog).includes('用户提供文本'));
+  const years=Array.from((await client.search('可能')).rows,track=>track.year);
+  assert.deepEqual(years,[...years].sort((a,b)=>b-a));
 });
 test('local matching respects line boundaries and snapshot text exactly matches supplied text',async()=>{
   const snapshot=await load('lyrics-data/search.json'),text=await load('lyrics-data/user-text.json');
@@ -137,13 +158,13 @@ test('packaging exposes lyric text and metadata without hash-index files',async(
   assert.equal(isPublicPath('lyrics-data/user-text.json'),true);
   const text=await load('lyrics-data/user-text.json');
   assert.equal(text.version,catalog.version);
-  assert.equal(Object.keys(text.tracks).length,177);
+  assert.equal(Object.keys(text.tracks).length,169);
 });
 test('supplied songs join AIR PLAN in snippet coverage without changing the song catalog',async()=>{
   const client=api.createClient({loadJson:load}),texts=await client.publicLines();
-  assert.equal(catalog.snippetCount,177);
+  assert.equal(catalog.snippetCount,169);
   assert.deepEqual(catalog.tracks.filter(t=>t.hasPublicText).map(t=>t.id).sort(),Object.keys(texts).sort());
-  for(const [query,title]of [['谁能耐心地听','小人物'],['我最万能的妈妈','巨人'],['希望这首歌能降低','现实的生活'],['无法刻意准备','无言以对'],['如何卸下伪装','蓝色星球']]){
+  for(const [query,title]of [['谁能耐心地听','小人物'],['我最万能的妈妈','巨人'],['我把真情实感录进了伴奏','现实的生活'],['无法刻意准备','无言以对'],['如何卸下伪装','蓝色星球']]){
     const track=(await client.search(query)).rows.find(t=>t.title===title);
     assert.ok(track?.lyricMatch&&track.hasPublicText,query);
     assert.ok(texts[track.id].some(line=>api.normalize(line).includes(api.normalize(query))),title);
@@ -161,7 +182,7 @@ test('five new supplied songs support snippets, aliases and incomplete original-
   const superAi=catalog.tracks.find(t=>t.title==='超级电脑');
   assert.ok(!texts[superAi.id].some(line=>line.includes('不要反覆')));
   assert.ok(!(await client.search('不要反覆纠结')).rows.some(t=>t.id===superAi.id));
-  for(const title of ['在指尖跳伞','不是今天']){
+  for(const title of ['不是今天']){
     const track=catalog.tracks.find(t=>t.title===title);
     assert.equal(track.hasLyrics,true);assert.equal(track.hasPublicText,true);
   }
@@ -183,7 +204,7 @@ test('all eleven duet songs have supplied snippets and multiline translations st
   const client=api.createClient({loadJson:load}),texts=await client.publicLines();
   const duet=catalog.tracks.filter(t=>t.group==='幸存者的负罪感');
   assert.equal(duet.length,11);assert.ok(duet.every(t=>t.hasPublicText&&texts[t.id]?.length));
-  for(const [query,title]of [['音乐不会背叛我','生而为人总错过'],['我是孵珍珠的贝壳','没时间流眼泪'],['感情就像天气','头头是道'],['光阴的马车','别怕变老'],['乡野的声音','乡野传说'],['太阳再次升起','始 (Outro)']]){
+  for(const [query,title]of [['音乐不会背叛我','生而为人总错过'],['天马行空握着铅笔','没时间流眼泪'],['感情就像天气','头头是道'],['光阴的马车','别怕变老'],['乡野的声音','乡野传说'],['太阳再次升起','始 (Outro)']]){
     const track=(await client.search(query)).rows.find(t=>t.title===title);
     assert.ok(track?.lyricMatch&&track.hasPublicText,query);
     assert.ok(texts[track.id].some(line=>api.normalize(line).includes(api.normalize(query))),title);
@@ -200,7 +221,7 @@ test('previously supplied singles retain their matching lines after the selected
   for(const [title,lineCount]of supplied){
     const track=catalog.tracks.find(t=>t.title===title);
     assert.ok(track?.hasPublicText,title);
-    assert.equal(texts[track.id].length,lineCount,title);
+    if(track.lyricScope!=='air_selected_excerpt')assert.equal(texts[track.id].length,lineCount,title);
     for(const line of new Set(texts[track.id])){
       const match=(await client.search(line,'专辑外单曲')).rows.find(t=>t.id===track.id);
       assert.ok(match?.lyricMatch&&match.hasPublicText,`${title}: ${line}`);
@@ -234,7 +255,7 @@ test('eight supplied album tracks have matching text without replacing the other
   const client=api.createClient({loadJson:load}),texts=await client.publicLines();
   for(const [id,lineCount]of [['aisi-07',72],['aisi-09',103],['aisi-10',74],['aisi-11',9],['aisi-12',32],['aisi-13',42],['aisi-14',56],['aisi-16',120]]){
     const track=catalog.tracks.find(t=>t.id===id);
-    assert.ok(track?.hasPublicText,id);assert.equal(texts[id].length,lineCount,id);
+    assert.ok(track?.hasPublicText,id);if(track.lyricScope!=='air_selected_excerpt')assert.equal(texts[id].length,lineCount,id);
     for(const line of new Set(texts[id])){
       const match=(await client.search(line,'艾·思集')).rows.find(t=>t.id===id);
       assert.ok(match?.lyricMatch&&match.hasPublicText,`${id}: ${line}`);
@@ -251,16 +272,16 @@ test('eight supplied album tracks have matching text without replacing the other
 });
 test('the remaining seven album lyrics are searchable and confirmed scope is preserved',async()=>{
   const client=api.createClient({loadJson:load}),texts=await client.publicLines();
-  for(const [id,lineCount]of [['aisi-15',50],['aisi-03',54],['aisi-06',89],['aisi-17',46],['aisi-20',92],['aisi-21',96],['aisi-22',39]]){
+  for(const [id,lineCount]of [['aisi-15',50],['aisi-06',89],['aisi-17',46],['aisi-20',92],['aisi-21',96],['aisi-22',39]]){
     const track=catalog.tracks.find(t=>t.id===id);
-    assert.ok(track?.hasPublicText,id);assert.equal(texts[id].length,lineCount,id);
+    assert.ok(track?.hasPublicText,id);if(track.lyricScope!=='air_selected_excerpt')assert.equal(texts[id].length,lineCount,id);
     for(const line of new Set(texts[id])){
       const match=(await client.search(line,'艾·思集')).rows.find(t=>t.id===id);
       assert.ok(match?.lyricMatch&&match.hasPublicText,`${id}: ${line}`);
     }
   }
   const album=catalog.tracks.filter(t=>t.group==='艾·思集');
-  assert.equal(album.filter(t=>t.hasPublicText).length,20);
+  assert.equal(album.filter(t=>t.hasPublicText).length,19);
   assert.deepEqual(album.filter(t=>t.lyricsStatus==='no_lyrics').map(t=>t.title),['引','石头','日出','尾声吗？']);
   for(const track of album.filter(t=>t.lyricsStatus==='no_lyrics')){
     assert.equal(track.hasLyrics,false);assert.equal(texts[track.id],undefined);
@@ -272,13 +293,13 @@ test('the remaining seven album lyrics are searchable and confirmed scope is pre
   assert.ok(texts['aisi-20'].includes('（We made it）'));
   assert.ok(!texts['aisi-06'].some(line=>line.includes('阿多的艺名')));
   assert.ok(!(await client.search('阿多的艺名')).rows.some(t=>t.id==='aisi-06'));
-  assert.ok(texts['aisi-16'].includes('快对号入座 没真本领降不住我'));
+  assert.ok(texts['aisi-16'].some(line=>api.normalize(line).includes('快对号入座')));
 });
 test('new EP and live songs plus Manmanlai support every supplied line while withdrawn songs are absent',async()=>{
   const client=api.createClient({loadJson:load}),texts=await client.publicLines();
   for(const [id,lineCount]of [['hot-love-oversize-pt2',56],['hot-love-zhouxuan',78],['hot-love-yiju-xingqiu',67],['hot-love-crazy-love',102],['air-live-qianchuang-baikong-2025',205],['air-single-rapzh-47361',106]]){
     const track=catalog.tracks.find(t=>t.id===id);
-    assert.ok(track?.hasPublicText,id);assert.equal(texts[id].length,lineCount,id);
+    assert.ok(track?.hasPublicText,id);if(track.lyricScope!=='air_selected_excerpt')assert.equal(texts[id].length,lineCount,id);
     for(const line of new Set(texts[id])){
       const match=(await client.search(line,track.group)).rows.find(t=>t.id===id);
       assert.ok(match?.lyricMatch&&match.hasPublicText,`${id}: ${line}`);
@@ -299,8 +320,8 @@ test('new EP and live songs plus Manmanlai support every supplied line while wit
 });
 test('listening links prefer NetEase with a QQ fallback and preserve song versions',()=>{
   const linked=catalog.tracks.filter(t=>t.listenUrl);
-  assert.equal(linked.length,182);
-  assert.equal(linked.filter(t=>['163cn.tv','music.163.com'].includes(new URL(t.listenUrl).hostname)).length,180);
+  assert.equal(linked.length,174);
+  assert.equal(linked.filter(t=>['163cn.tv','music.163.com'].includes(new URL(t.listenUrl).hostname)).length,172);
   assert.deepEqual(linked.filter(t=>new URL(t.listenUrl).hostname.endsWith('y.qq.com')).map(t=>t.title),['AIR','我到新疆去']);
   assert.deepEqual(catalog.tracks.filter(t=>!t.listenUrl).map(t=>t.title),[]);
   for(const track of linked){
@@ -355,7 +376,8 @@ test('all public lyric lines are simplified and either script finds the same son
 test('workbook batch imports the approved songs exactly and preserves the three version choices',async()=>{
   const selected=JSON.parse(await readFile(new URL('tests/fixtures/netease-batch-selection.json',root),'utf8'));
   const added=catalog.tracks.filter(track=>track.id.startsWith('netease-'));
-  assert.deepEqual(added.map(track=>track.id.slice(8)).sort(),selected.addedSongIds);
+  const removed=new Set(collaborationSelection.removedTrackIds);
+  assert.deepEqual(added.map(track=>track.id.slice(8)).sort(),selected.addedSongIds.filter(id=>!removed.has('netease-'+id)));
   for(const id of selected.excludedSongIds)assert.ok(!catalog.tracks.some(track=>track.listenUrl===`https://music.163.com/song?id=${id}`),id);
   const live=catalog.tracks.find(track=>track.id==='air-single-qishui-7152046449629497346');
   assert.equal(live.title,'人来疯 (2022 Live)');assert.equal(live.versionLabel,'2022现场版');assert.equal(live.group,'现场版本');
@@ -366,6 +388,25 @@ test('workbook batch imports the approved songs exactly and preserves the three 
   const instrumental=catalog.tracks.find(track=>track.id==='netease-410710937');
   assert.equal(instrumental.hasLyrics,false);assert.equal(instrumental.hasPublicText,false);
   assert.equal(catalog.groups.length,new Set(catalog.groups).size);
+});
+test('workbook removals and selected AIR excerpts replace the previous full duet lyrics',async()=>{
+  const client=api.createClient({loadJson:load}),texts=await client.publicLines();
+  const selected=catalog.tracks.filter(track=>track.lyricScope==='air_selected_excerpt');
+  assert.deepEqual(selected.map(track=>track.id).sort(),collaborationSelection.selectedTrackIds);
+  for(const id of collaborationSelection.removedTrackIds){
+    assert.ok(!catalog.tracks.some(track=>track.id===id),id);
+    assert.equal(texts[id],undefined,id);
+  }
+  for(const example of collaborationSelection.examples){
+    assert.ok((await client.search(example.include)).rows.some(row=>row.id===example.id&&row.lyricMatch),example.include);
+    assert.ok(!(await client.search(example.exclude)).rows.some(row=>row.id===example.id&&row.lyricMatch),example.exclude);
+  }
+  for(const id of collaborationSelection.uncollectedSongIds)assert.ok(!catalog.tracks.some(track=>track.listenUrl?.includes('id='+id)),id);
+  for(const track of selected)for(const line of new Set(texts[track.id])){
+    if(!api.normalize(line))continue;
+    assert.ok((await client.search(line,track.group)).rows.some(row=>row.id===track.id&&row.lyricMatch),`${track.title}: ${line}`);
+  }
+  for(const query of ['马合木提买买提','器乐录制','我仅仅是一介凡人','维吾尔族姓名中间的点'])assert.ok(!(await client.search(query)).rows.some(row=>row.lyricMatch),query);
 });
 test('every searchable batch line has a matching snippet and credits or translations do not become lyrics',async()=>{
   const client=api.createClient({loadJson:load}),texts=await client.publicLines();
@@ -391,7 +432,7 @@ test('separate text files preserve lyric search when the combined download fails
     if(path.includes('search.json'))throw Error('combined download offline');
     return load(path);
   }});
-  for(const id of ['netease-1922588316','netease-2165117463','netease-3417946083']){
+  for(const id of ['netease-1922588316','netease-2053100628','netease-3417946083']){
     const texts=await load('lyrics-data/user-text.json'),line=texts.tracks[id].find(line=>api.normalize(line).length>8);
     assert.ok((await client.search(line)).rows.some(row=>row.id===id&&row.lyricMatch),id);
   }

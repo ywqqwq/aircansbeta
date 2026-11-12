@@ -23,8 +23,11 @@ function uniqueArtists(values){
     .filter(Boolean).map(name=>artistNames.get(artistKey(name))||name)
     .filter(name=>{const key=artistKey(name);if(seen.has(key))return false;seen.add(key);return true;});
 }
-const withdrawnIds=new Set((await read('用户补充/收录控制.json')).withdrawnTrackIds);
+const collectionControl=await read('用户补充/收录控制.json');
+const withdrawnIds=new Set(collectionControl.withdrawnTrackIds);
 const listenLinks=(await read('用户补充/收听链接.json')).tracks;
+const releaseYears=(await read('用户补充/发行年份.json')).tracks;
+const cleanVersion=value=>String(value).replace(/[（(]\s*用户提供文本\s*[)）]/gu,'').trim();
 const workbookCatalog=await read('网易云批量补充/收录目录.json');
 const catalogOverrides=new Map((workbookCatalog.overrides||[]).map(track=>[track.id,track]));
 const preferredUrl=value=>{
@@ -79,7 +82,10 @@ for(const [filename,defaultGroup]of groups){
     if(noLyrics&&hasPublicText)throw Error(`无歌词状态与提供的正文冲突：${id}`);
     if(!noLyrics&&!hasPublicText)throw Error(`缺少可搜索的歌词正文：${id}`);
     const hasLyrics=!noLyrics&&hasPublicText;
-    const entry={id,title,aliases:[...new Set([...(source.aliases||[]),...(provided?.aliases||[]),...info.aliases,source.sourceTitle||''].filter(Boolean))],album:['专辑外单曲','现场版本'].includes(group)?source.album:group,group,artists:uniqueArtists(artists),version:source.version||'专辑版',...(source.versionLabel?{versionLabel:source.versionLabel}:{}),hasLyrics,hasPublicText,...(noLyrics?{lyricsStatus:'no_lyrics'}:{}),...(provided?.scopeStatus==='accepted_excerpt'?{lyricsStatus:'accepted_excerpt'}:{}),...(info.listenUrl?{listenUrl:info.listenUrl}:{}),...(sourceUrl?{sourceUrl}:{})};
+    const year=releaseYears[id]?.year;
+    if(!Number.isInteger(year)||year<1900||year>2100)throw Error(`缺少已核对的发行年份：${id}`);
+    const entry={id,title,aliases:[...new Set([...(source.aliases||[]),...(provided?.aliases||[]),...info.aliases,source.sourceTitle||''].filter(Boolean))],album:['专辑外单曲','现场版本'].includes(group)?source.album:group,group,year,artists:uniqueArtists(artists),version:cleanVersion(source.version||'专辑版'),...(source.versionLabel?{versionLabel:cleanVersion(source.versionLabel)}:{}),hasLyrics,hasPublicText,...(noLyrics?{lyricsStatus:'no_lyrics'}:{}),...(provided?.scopeStatus==='accepted_excerpt'?{lyricsStatus:'accepted_excerpt'}:{}),...(info.listenUrl?{listenUrl:info.listenUrl}:{}),...(sourceUrl?{sourceUrl}:{})};
+    if(provided?.lyricScope==='air_selected_excerpt')entry.lyricScope='air_selected_excerpt';
     catalog.push(entry);
     if(hasPublicText){
       const lines=(provided||source).lines.filter(x=>x.kind==='lyric').map(x=>toSimplified(x.text));
@@ -88,15 +94,16 @@ for(const [filename,defaultGroup]of groups){
   }
 }
 if([...supplied.keys()].some(id=>!usedSupplied.has(id)&&!withdrawnIds.has(id)))throw Error('补充歌词含目录中不存在的歌曲');
-if(catalog.length!==182||new Set(catalog.map(x=>x.id)).size!==182)throw Error('应收录 182 条唯一曲目/版本');
+const expected=collectionControl.expectedCatalogCounts||{tracks:182,lyrics:177};
+if(catalog.length!==expected.tracks||new Set(catalog.map(x=>x.id)).size!==expected.tracks)throw Error(`应收录 ${expected.tracks} 条唯一曲目/版本`);
 const lyricCount=catalog.filter(x=>x.hasLyrics).length;
-if(lyricCount!==177)throw Error(`歌词索引数量异常：${lyricCount}`);
+if(lyricCount!==expected.lyrics)throw Error(`歌词索引数量异常：${lyricCount}`);
 const snippetCount=Object.keys(texts).length;
 const version=hash(JSON.stringify(catalog)+JSON.stringify(texts)).slice(0,16);
 await mkdir(output,{recursive:true});
 const files=['lyrics-data/catalog.json','lyrics-data/user-text.json'];
-await writeFile(join(output,'catalog.json'),JSON.stringify({schemaVersion:1,version,lyricCount,snippetCount,normalization:conversion,tracks:catalog,groups:[...new Set([...groups.map(group=>group[1]),...catalog.map(track=>track.group)])]})+'\n');
-// 公开正文仅使用用户在聊天中提供的文本；署名、译文等不进入片段。
+await writeFile(join(output,'catalog.json'),JSON.stringify({schemaVersion:1,version,lyricCount,snippetCount,normalization:conversion,tracks:catalog,years:[...new Set(catalog.map(track=>track.year))].sort((a,b)=>b-a),groups:[...new Set([...groups.map(group=>group[1]),...catalog.map(track=>track.group)])]})+'\n');
+// 公开正文仅使用用户提供的文本；署名、译文等不进入片段。
 await writeFile(join(output,'user-text.json'),JSON.stringify({version,tracks:texts})+'\n');
 await writeFile(join(output,'files.mjs'),`// 由 scripts/build-lyrics-search.mjs 生成。\nexport const lyricFiles = ${JSON.stringify(files,null,2)};\n`);
 console.log(JSON.stringify({songs:catalog.length,lyricCount,snippetCount,titleOnly:catalog.length-lyricCount,version},null,2));

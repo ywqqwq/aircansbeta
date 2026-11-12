@@ -11,13 +11,15 @@
   const safeLink = value => { try { const url = new URL(value); return url.protocol === 'https:' ? url.href : null; } catch { return null; } };
   const metadataKeys = new WeakMap();
   const matches = (track, query) => {
-    if (!metadataKeys.has(track)) metadataKeys.set(track, [track.title, ...(track.aliases || []), track.album, ...track.artists].map(normalize));
+    if (!metadataKeys.has(track)) metadataKeys.set(track, [track.title, ...(track.aliases || []), track.album, track.year, ...track.artists].map(normalize));
     return metadataKeys.get(track).some(value => value.includes(query));
   };
+  const inScope = (track, scope) => scope === 'all' || (/^\d{4}$/.test(String(scope)) ? track.year === Number(scope) : track.group === scope);
+  const rank = (a, b, key) => Number(normalize(b.title) === key) - Number(normalize(a.title) === key) || Number(Boolean(b.lyricMatch)) - Number(Boolean(a.lyricMatch)) || (b.year || 0) - (a.year || 0);
   function metadataResults(catalog, query = '', group = 'all') {
     const key = normalize(query);
-    return catalog.tracks.filter(track => (group === 'all' || track.group === group) && (!key || matches(track, key)))
-      .map(track => ({ ...track, lyricMatch: false }));
+    return catalog.tracks.filter(track => inScope(track, group) && (!key || matches(track, key)))
+      .map(track => ({ ...track, lyricMatch: false })).sort((a,b)=>rank(a,b,key));
   }
   function createClient(options = {}) {
     const loadJson = options.loadJson || (async path => {
@@ -56,7 +58,7 @@
       }
       const rows = [];
       for (const track of data.tracks) {
-        if (group !== 'all' && track.group !== group) continue;
+        if (!inScope(track, group)) continue;
         if (!lineKeys.has(track.id)) lineKeys.set(track.id, [...new Set(texts[track.id] || [])].map(text => ({text, key:normalize(text)})));
         const matchingLines = [];
         for (const line of lineKeys.get(track.id)) if (line.key.includes(key)) {
@@ -65,7 +67,7 @@
         }
         if (matchingLines.length || matches(track, key)) rows.push({...track, lyricMatch:matchingLines.length > 0, matchingLines});
       }
-      rows.sort((a, b) => Number(normalize(b.title) === key) - Number(normalize(a.title) === key) || Number(b.lyricMatch) - Number(a.lyricMatch));
+      rows.sort((a,b)=>rank(a,b,key));
       return { catalog:data, rows, lyricError:null };
     }
     async function publicLines() {

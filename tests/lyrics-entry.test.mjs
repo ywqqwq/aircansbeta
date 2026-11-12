@@ -19,7 +19,7 @@ function page() {
       querySelector(selector){return element(selector.slice(1));}};
     elements.set(id,el);return el;
   };
-  element('lyricsAlbum').value='all';element('lyricsAlbum').options=[{}];
+  element('lyricsYear').value='all';element('lyricsYear').options=[{}];
   const document={getElementById:element,head:{append(script){scripts.push(script);}},
     createElement:()=>({remove(){}}),addEventListener(){},
     body:{dataset:{},classList:{add(){},remove(){}}}};
@@ -29,7 +29,7 @@ function page() {
 }
 function fakeEngine(window,receive=()=>{}) {
   window.AirLyricsSearch={normalize:s=>s,metadataResults:()=>[],createClient:()=>({
-    async search(query){receive(query);return {catalog:{groups:[]},rows:[],lyricError:null};}})};
+    async search(query){receive(query);return {catalog:{years:[]},rows:[],lyricError:null};}})};
 }
 test('missing engine shows a recoverable error and the search dialog can still close',async()=>{
   const {element,scripts}=page();
@@ -69,7 +69,7 @@ test('touch preparation and opening share the same client and engine request',as
   const {element,window,scripts}=page();
   let clients=0,prepares=0;
   window.AirLyricsSearch={normalize:s=>s,metadataResults:()=>[],createClient:()=>{
-    clients++;return {async prepare(){prepares++;},async search(){return {catalog:{groups:[]},rows:[]};}};
+    clients++;return {async prepare(){prepares++;},async search(){return {catalog:{years:[]},rows:[]};}};
   }};
   element('lyricsToggle').fire('touchstart');
   element('lyricsToggle').fire('pointerenter');
@@ -82,11 +82,26 @@ test('single-character lyric results render the matching highlighted snippet',as
   const {element,window}=page();
   window.AirLyricsSearch={normalize:s=>s.trim(),metadataResults:()=>[],safeLink:()=>null,
     highlight:()=>'<mark>爱</mark>是我的动机',createClient:()=>({async search(){
-      return {catalog:{groups:[]},rows:[{title:'用音乐安慰你',album:'AIR PLAN',artists:['艾热AIR'],lyricMatch:true,matchingLines:['爱是我的动机']}],lyricError:null};
+      return {catalog:{years:[]},rows:[{title:'用音乐安慰你',album:'AIR PLAN',year:2019,artists:['艾热AIR'],lyricScope:'air_selected_excerpt',lyricMatch:true,matchingLines:['爱是我的动机']}],lyricError:null};
     }})};
   element('lyricsSearch').value='爱';element('lyricsToggle').fire('click');await tick();
   assert.match(element('lyricsResults').innerHTML,/<p class="lyric-match"><mark>爱<\/mark>是我的动机<\/p>/);
+  assert.match(element('lyricsResults').innerHTML,/艾热唱段/);
+  assert.match(element('lyricsResults').innerHTML,/2019年/);
   assert.equal(element('lyricsError').hidden,true);
+});
+test('year selector lists release years and passes the chosen year into search',async()=>{
+  const {element,window}=page();const received=[];
+  window.AirLyricsSearch={normalize:s=>s,metadataResults:()=>[],createClient:()=>({async search(query,year){
+    received.push({query,year});return{catalog:{years:[2026,2025]},rows:[],lyricError:null};
+  }})};
+  element('lyricsToggle').fire('click');await tick();
+  assert.deepEqual(element('lyricsYear').options.slice(1).map(option=>[option.value,option.textContent]),[['2026','2026年'],['2025','2025年']]);
+  element('lyricsYear').value='2025';element('lyricsSearch').value='可能';
+  await element('lyricsYear').fire('change');
+  assert.deepEqual(received.at(-1),{query:'可能',year:'2025'});
+  const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
+  assert.match(html,/按发行年份筛选歌曲/);assert.doesNotMatch(html,/选择专辑或单曲范围/);
 });
 test('self-contained browser bundle starts without page globals and finds actual lyrics',async()=>{
   const requested=[];

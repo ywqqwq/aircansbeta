@@ -24,11 +24,11 @@
 <dialog id="lyricsDialog" class="lyrics-dialog" aria-labelledby="lyricsTitle">
 <div class="lyrics-dialog-heading"><div><h2 id="lyricsTitle">找一首歌</h2><p>记得一句，也能找到。</p></div><button id="lyricsClose" class="lyrics-close" type="button" aria-label="关闭歌词搜索">×</button></div>
 <form id="lyricsForm" class="lyrics-form" role="search" aria-label="搜索歌曲与歌词"><label class="lyrics-input"><span aria-hidden="true">⌕</span><span class="lyrics-sr-only">歌名或歌词片段</span><input id="lyricsSearch" type="search" maxlength="180" autocomplete="off" autofocus placeholder="输入歌名，或记得的一句歌词"></label><button id="lyricsClear" class="lyrics-clear" type="button" hidden>清空</button><button class="lyrics-search-action" type="submit">搜索</button></form>
-<div class="lyrics-toolbar" id="lyricsToolbar" hidden><label>范围 <select id="lyricsAlbum" aria-label="选择专辑或单曲范围"><option value="all">全部作品</option></select></label><output id="lyricsCount" aria-live="polite"></output></div>
+<div class="lyrics-toolbar" id="lyricsToolbar" hidden><label>年份 <select id="lyricsYear" aria-label="按发行年份筛选歌曲"><option value="all">全部年份</option></select></label><output id="lyricsCount" aria-live="polite"></output></div>
 <p id="lyricsStatus" class="lyrics-status" role="status"></p><p id="lyricsError" class="lyrics-error" role="alert" hidden></p><button id="lyricsRetry" type="button" class="lyrics-retry" hidden>重新查找 ↻</button>
 <div id="lyricsResults" class="lyrics-results" hidden></div><p id="lyricsEmpty" class="empty" hidden>没有找到匹配的歌，试试更短的一段。</p><button id="lyricsMore" type="button" class="load-more" hidden>更多歌曲 ↓</button>
 </dialog>
-<script src="lyrics.js?v=20261113-text-search"></script>
+<script src="lyrics.js?v=20261113-release-years"></script>
 
 <div class="submission-bottom"><a class="submission-link" href="https://www.kdocs.cn/office/d/576750285343?share_id=F0p78H5uQBWybK&amp;R=L1MvMTg=" target="_blank" rel="noopener noreferrer" aria-label="投稿，打开金山文档表单（新标签页）">投稿 <span aria-hidden="true">↗</span></a></div>
 <aside class="jelly-companion" aria-label="水母"><button id="companionJelly" aria-label="水母彩蛋"><img src="assets/jellyfish.svg" alt=""></button></aside>
