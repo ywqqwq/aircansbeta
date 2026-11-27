@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
 const source=await readFile(new URL('../letter-voice.js',import.meta.url),'utf8');
 function fixture({getUserMedia,decode}={}){
- const nodes=new Map(),recordings=[],events={},urls=new Set();let stopped=0,requests=0,changes=0,now=1000,tick;
+ const nodes=new Map(),recordings=[],previews=[],events={},urls=new Set();let stopped=0,requests=0,changes=0,now=1000,tick;
  class Clock extends Date{static now(){return now;}}
  const node=id=>{if(!nodes.has(id))nodes.set(id,{dataset:{},textContent:'',value:'',hidden:false,disabled:false,pause(){},click(){},removeAttribute(key){delete this[key];}});return nodes.get(id);};
  const acquired={getTracks:()=>[{stop(){stopped++;}}]};
@@ -14,12 +14,12 @@ function fixture({getUserMedia,decode}={}){
   start(){this.state='recording';}
   stop(){this.state='inactive';this.ondataavailable?.({data:new Blob(['audio'])});this.onstop?.();}
  }
- const window={MediaRecorder:Recorder,AudioContext:class{async decodeAudioData(bytes){return decode?decode(bytes):{duration:1};}async close(){}},addEventListener(name,fn){events[name]=fn;}};
+ const window={AirVoicePlayer:{mount(audio,durationMs){previews.push({src:audio.src,hidden:audio.hidden,durationMs});}},MediaRecorder:Recorder,AudioContext:class{async decodeAudioData(bytes){return decode?decode(bytes):{duration:1};}async close(){}},addEventListener(name,fn){events[name]=fn;}};
  const document={hidden:false,addEventListener(name,fn){events[name]=fn;}};
  const navigator={mediaDevices:{getUserMedia:()=>{requests++;return getUserMedia?getUserMedia(acquired):Promise.resolve(acquired);}}};
  runInNewContext(source,{window,document,navigator,MediaRecorder:Recorder,Blob,Date:Clock,setInterval:fn=>{tick=fn;return 1;},clearInterval(){},URL:{createObjectURL(){const url='blob:'+Math.random();urls.add(url);return url;},revokeObjectURL(url){urls.delete(url);}}});
  const controller=window.AirLetterVoice.mount({querySelector:node},()=>changes++);
- return {advance(ms){now+=ms;tick?.();},node,controller,recordings,events,document,urls,get stopped(){return stopped;},get requests(){return requests;},get changes(){return changes;}};
+ return {advance(ms){now+=ms;tick?.();},node,controller,recordings,previews,events,document,urls,get stopped(){return stopped;},get requests(){return requests;},get changes(){return changes;}};
 }
 test('mount never prompts for microphone; recording yields a preview and clear frees resources',async()=>{
  const c=fixture();assert.equal(c.requests,0);
@@ -50,4 +50,12 @@ test('recording stops automatically at 20 seconds and releases microphone',async
 });
 test('exactly 20 second upload is accepted',async()=>{
  const c=fixture({decode:async()=>({duration:20})});c.node('#letterVoiceFile').files=[new Blob(['audio'])];await c.node('#letterVoiceFile').onchange();assert.equal(c.controller.data.durationMs,20000);
+});
+
+test('recorded and uploaded previews use known duration and clear hides the shared player',async()=>{
+ const c=fixture();await c.node('#letterVoiceRecord').onclick();c.advance(8000);c.node('#letterVoiceStop').onclick();
+ assert.equal(c.previews.at(-1).durationMs,8000);assert.equal(c.previews.at(-1).hidden,false);
+ c.controller.clear();assert.equal(c.previews.at(-1).hidden,true);assert.equal(c.previews.at(-1).durationMs,0);
+ c.node('#letterVoiceFile').files=[new Blob(['audio'])];await c.node('#letterVoiceFile').onchange();
+ assert.equal(c.previews.at(-1).durationMs,1000);assert.equal(c.previews.at(-1).hidden,false);
 });
