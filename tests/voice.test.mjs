@@ -2,10 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createD1} from '../scripts/local-storage.mjs';
+import {handleRequest} from '../server/letters.mjs';
 import {handleVoice,byteRange} from '../server/voice.mjs';
 const schema=await readFile(new URL('../setup/cloudflare-voice-database.sql',import.meta.url),'utf8');
+const authSchema=await readFile(new URL('../setup/cloudflare-new-database.sql',import.meta.url),'utf8');
 const origin='https://voice-test.example.com';
-function fixture(){const db=createD1(':memory:',schema),objects=new Map();const env={VOICE_DB:db,RATE_LIMIT_SALT:'test',OWNER_EMAIL:'owner@example.com',VOICE_FILES:{async put(k,b){objects.set(k,b);},async delete(k){objects.delete(k);},async get(k,o){const bytes=objects.get(k);return bytes?{body:o?.range?bytes.slice(o.range.offset,o.range.offset+o.range.length):bytes}:null;}}};return {env,db,objects};}
+function fixture(){const db=createD1(':memory:',schema),authDB=createD1(':memory:',authSchema),objects=new Map();const closeVoice=db.close;db.close=()=>{closeVoice();authDB.close();};const env={DB:authDB,PHOTOS:{get:async()=>null},VOICE_DB:db,RATE_LIMIT_SALT:'test',OWNER_EMAIL:'owner@example.com',VOICE_FILES:{async put(k,b){objects.set(k,b);},async delete(k){objects.delete(k);},async get(k,o){const bytes=objects.get(k);return bytes?{body:o?.range?bytes.slice(o.range.offset,o.range.offset+o.range.length):bytes}:null;}}};return {env,db,objects};}
 function call(env,path,options={},owner=false){const headers=new Headers(options.headers);if(options.method==='POST'){headers.set('Origin',origin);headers.set('X-Air-Voice','1');}return handleVoice(new Request(origin+'/api/voice/'+path,{...options,headers}),env,owner?{email:env.OWNER_EMAIL}:null);}
 function form(visibility='public',key=crypto.randomUUID()){const f=new FormData();for(const [k,v]of Object.entries({nickname:'<b>测试</b>',message:'附言',durationMs:'1000',requestKey:key,visibility,nameMode:'anonymous'}))f.set(k,v);const bytes=new Uint8Array(44);bytes.set(new TextEncoder().encode('RIFF'),0);bytes.set(new TextEncoder().encode('WAVE'),8);f.set('audio',new Blob([bytes],{type:'audio/wav'}),'test.wav');return f;}
 async function review(env,id,action,version){return call(env,'admin/messages/'+id,{method:'POST',body:JSON.stringify({action,version})},true);}
@@ -15,3 +17,56 @@ test('private cannot publish; admin endpoints need identity; cross-origin blocke
 test('size, media and duration validation; rate limiting',async()=>{const {env,db,objects}=fixture();try{let f=form();f.set('durationMs','60001');assert.equal((await call(env,'messages',{method:'POST',body:f})).status,400);f=form();f.set('audio',new Blob(['<html>not audio here</html>']),'evil.html');assert.equal((await call(env,'messages',{method:'POST',body:f})).status,415);f=form();f.set('audio',new Blob([new Uint8Array(5*1024*1024+1)]),'big.wav');assert.equal((await call(env,'messages',{method:'POST',body:f})).status,400);assert.equal(objects.size,0);for(let i=0;i<7;i++)await call(env,'messages',{method:'POST',body:form()});assert.equal((await call(env,'messages',{method:'POST',body:form()})).status,429);}finally{db.close();}});
 test('database failure cleans uploaded object',async()=>{const {env,db,objects}=fixture();try{db.exec("CREATE TRIGGER fail_insert BEFORE INSERT ON voice_messages BEGIN SELECT RAISE(ABORT,'fail'); END;");assert.equal((await call(env,'messages',{method:'POST',body:form()})).status,500);assert.equal(objects.size,0);}finally{db.close();}});
 test('suffix range and malformed range',()=>{assert.deepEqual(byteRange('bytes=-10',44),{offset:34,length:10});assert.throws(()=>byteRange('bytes=1-2,4-5',44));assert.throws(()=>byteRange('bytes=-0',44));});
+
+async function accountCall(env,path,data,cookie,local){
+  return handleRequest(new Request(origin+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','X-Air-Admin':'1',...(cookie?{Cookie:cookie}:{})},body:JSON.stringify(data)}),env,local);
+}
+test('voice uses existing password login, first-password restriction, reviewer revocation and audit identity',async()=>{
+  const {env,db}=fixture();
+  try{
+    const owner={email:env.OWNER_EMAIL},email='reviewer@example.com';
+    const oldPassword='initial-test-password-12345',password='changed-test-password-67890';
+    assert.equal((await accountCall(env,'/api/admin/reviewers',{email,active:1},null,owner)).status,200);
+    assert.equal((await accountCall(env,'/api/admin/accounts',{action:'save',email,username:'voice-reviewer',password:oldPassword},null,owner)).status,200);
+    let login=await accountCall(env,'/api/auth/login',{username:'voice-reviewer',password:oldPassword});
+    let cookie=login.headers.get('set-cookie').split(';')[0];
+    assert.equal((await call(env,'admin/messages',{headers:{Cookie:cookie}})).status,403);
+    assert.equal((await accountCall(env,'/api/auth/password',{currentPassword:oldPassword,password},cookie)).status,200);
+    login=await accountCall(env,'/api/auth/login',{username:'voice-reviewer',password});
+    cookie=login.headers.get('set-cookie').split(';')[0];
+    assert.equal((await call(env,'admin/messages',{headers:{Cookie:cookie}})).status,200);
+    const {id}=await (await call(env,'messages',{method:'POST',body:form()})).json();
+    assert.equal((await call(env,'admin/audio/'+id,{headers:{Cookie:cookie}})).status,200);
+    assert.equal((await call(env,'admin/messages/'+id,{method:'POST',headers:{Cookie:cookie},body:JSON.stringify({action:'approve',version:1})})).status,200);
+    assert.equal((await call(env,'admin/messages/'+id,{method:'POST',headers:{Cookie:cookie},body:JSON.stringify({action:'publish',version:2})})).status,200);
+    const history=await (await call(env,'admin/messages/'+id+'/history',{headers:{Cookie:cookie}})).json();
+    assert.equal(history.results[0].actor,email);assert.equal(history.results[0].action,'publish');
+    await accountCall(env,'/api/admin/reviewers',{email,active:0},null,owner);
+    for(const path of ['admin/messages','admin/audio/'+id,'admin/messages/'+id+'/history'])assert.equal((await call(env,path,{headers:{Cookie:cookie}})).status,401);
+    assert.equal((await call(env,'admin/messages/'+id,{method:'POST',headers:{Cookie:cookie},body:JSON.stringify({action:'hide',version:3})})).status,401);
+  }finally{db.close();}
+});
+test('voice approval filters, history and reopening do not write to letters database',async()=>{
+ const {env,db}=fixture();try{
+  const {id}=await (await call(env,'messages',{method:'POST',body:form()})).json();
+  await review(env,id,'approve',1);
+  let data=await (await call(env,'admin/messages?status=approved&publication=ready',{},true)).json();assert.equal(data.total,1);assert.equal(data.counts.approved,1);
+  await review(env,id,'publish',2);await review(env,id,'hide',3);
+  data=await (await call(env,'admin/messages?status=approved&publication=withdrawn',{},true)).json();assert.equal(data.rows[0].ever_published,1);
+  data=await (await call(env,'admin/messages?status=approved&publication=ready',{},true)).json();assert.equal(data.total,0);
+  await review(env,id,'reject',4);await review(env,id,'pending',5);
+  data=await (await call(env,'admin/messages?status=pending',{},true)).json();assert.equal(data.total,1);assert.equal(data.rows[0].published,0);
+  assert.equal((await env.DB.prepare('SELECT count(*) AS n FROM letters').first()).n,0);
+  assert.equal((await call(env,'admin/messages?publication=invalid',{},true)).status,400);
+  assert.equal((await call(env,'admin/messages/'+id,{method:'POST',body:'null'},true)).status,400);
+ }finally{db.close();}
+});
+test('existing Access bridge session works for voice and logout invalidates playback',async()=>{
+ const {env,db}=fixture();try{
+  const response=await handleRequest(new Request(origin+'/api/auth/access'),env,{email:env.OWNER_EMAIL});
+  const cookie=response.headers.get('set-cookie').split(';')[0].replace('air_admin_local=','__Host-air_admin=');
+  assert.equal((await call(env,'admin/messages',{headers:{Cookie:cookie}})).status,200);
+  await accountCall(env,'/api/auth/logout',{},cookie);
+  assert.equal((await call(env,'admin/messages',{headers:{Cookie:cookie}})).status,401);
+ }finally{db.close();}
+});

@@ -1,4 +1,4 @@
-import { verifyAccess } from './auth.mjs';
+import { requireAdmin } from './admin-auth.mjs';
 
 const MAX_BYTES=5*1024*1024, MAX_MS=60000;
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -63,26 +63,37 @@ async function submit(request,env){
   }
   return json({ok:true,id},201);
 }
-async function admin(request,env,local){
-  const email=local?.email||await verifyAccess(request,env);
-  if(!env.OWNER_EMAIL||email!==env.OWNER_EMAIL.trim().toLowerCase())throw fail(403,'只有语音主管理员可以访问。');
-  return email;
-}
 async function list(env,url,isAdmin){
   const offset=Math.max(0,Math.min(100000,Number.parseInt(url.searchParams.get('offset')||'0',10)||0));
-  const where=isAdmin?'':' WHERE status=\'approved\' AND visibility=\'public\' AND published=1';
-  const fields=isAdmin?'id,nickname,message,duration_ms,status,visibility,name_mode,published,version,created_at,reason':"id,CASE WHEN name_mode='anonymous' THEN '热气球' ELSE nickname END AS nickname,message,duration_ms,created_at";
-  const {results}=await env.VOICE_DB.prepare(`SELECT ${fields} FROM voice_messages${where} ORDER BY created_at DESC,id DESC LIMIT 21 OFFSET ?`).bind(offset).all();
-  return json({rows:results.slice(0,20).map(row=>({...row,audioUrl:`/api/voice/${isAdmin?'admin/':''}audio/${row.id}`})),nextOffset:results.length>20?offset+20:null});
+  const ever="EXISTS(SELECT 1 FROM voice_audit_log a WHERE a.voice_id=voice_messages.id AND a.to_published=1)";
+  const filters=[],args=[];
+  if(isAdmin){
+    const status=url.searchParams.get('status'),publication=url.searchParams.get('publication')||'all';
+    if(status&&!['pending','approved','rejected','hidden'].includes(status))throw fail(400,'审核状态无效。');
+    if(status){filters.push('status=?');args.push(status);}
+    const states={all:'1=1',ready:`visibility='public' AND published=0 AND NOT ${ever}`,published:'published=1',withdrawn:`visibility='public' AND published=0 AND ${ever}`,private:"visibility='private'"};
+    if(!Object.hasOwn(states,publication))throw fail(400,'公开状态无效。');
+    if(publication!=='all')filters.push("status='approved'",states[publication]);
+  }else filters.push("status='approved'","visibility='public'",'published=1');
+  const where=filters.length?' WHERE '+filters.join(' AND '):'';
+  const fields=isAdmin?`id,nickname,message,duration_ms,status,visibility,name_mode,published,version,created_at,reason,reviewed_by,reviewed_at,${ever} AS ever_published`:"id,CASE WHEN name_mode='anonymous' THEN '热气球' ELSE nickname END AS nickname,message,duration_ms,created_at";
+  const {results}=await env.VOICE_DB.prepare(`SELECT ${fields} FROM voice_messages${where} ORDER BY created_at DESC,id DESC LIMIT 21 OFFSET ?`).bind(...args,offset).all();
+  const extra={};
+  if(isAdmin){
+    extra.total=(await env.VOICE_DB.prepare(`SELECT COUNT(*) AS n FROM voice_messages${where}`).bind(...args).first()).n;
+    extra.counts=Object.fromEntries((await env.VOICE_DB.prepare('SELECT status,COUNT(*) AS n FROM voice_messages GROUP BY status').all()).results.map(r=>[r.status,r.n]));
+  }
+  return json({...extra,rows:results.slice(0,20).map(row=>({...row,audioUrl:`/api/voice/${isAdmin?'admin/':''}audio/${row.id}`})),nextOffset:results.length>20?offset+20:null});
 }
 async function review(request,env,id,actor){
   let data;try{data=JSON.parse(new TextDecoder().decode(await bounded(request,8000)));}catch(e){if(e.status)throw e;throw fail(400,'审核格式不正确。');}
+  if(!data||typeof data!=='object'||Array.isArray(data))throw fail(400,'审核格式不正确。');
   const row=await env.VOICE_DB.prepare('SELECT * FROM voice_messages WHERE id=?').bind(id).first();
   if(!row)throw fail(404,'录音不存在。');
   if(!Number.isInteger(data.version)||data.version!==row.version)throw fail(409,'内容已更新，请刷新后重试。');
-  if(!['approve','publish','hide','reject'].includes(data.action))throw fail(400,'审核操作无效。');
+  if(!['approve','publish','hide','reject','pending'].includes(data.action))throw fail(400,'审核操作无效。');
   if(data.action==='publish'&&(row.visibility!=='public'||row.status!=='approved'))throw fail(400,'只能公开已收录且投稿者允许公开的录音。');
-  const status=data.action==='reject'?'rejected':data.action==='approve'?'approved':row.status;
+  const status=data.action==='pending'?'pending':data.action==='reject'?'rejected':data.action==='approve'?'approved':row.status;
   const published=data.action==='publish'?1:0,reason=String(data.reason||'').slice(0,500),time=new Date().toISOString();
   const result=await env.VOICE_DB.batch([
     env.VOICE_DB.prepare('INSERT INTO voice_audit_log(voice_id,actor,action,from_status,to_status,from_published,to_published,reason,created_at) SELECT id,?,?,status,?,published,?,?,? FROM voice_messages WHERE id=? AND version=?').bind(actor,data.action,status,published,reason,time,id,row.version),
@@ -119,15 +130,17 @@ export async function handleVoice(request,env,local=null){
     if(path==='/api/voice/config'&&method==='GET'){
       const absent=missing(env);let schemaReady=false;
       if(env.VOICE_DB)try{await env.VOICE_DB.prepare('SELECT id FROM voice_messages LIMIT 1').all();await env.VOICE_DB.prepare('SELECT id FROM voice_audit_log LIMIT 1').all();await env.VOICE_DB.prepare('SELECT key FROM voice_rate_limits LIMIT 1').all();schemaReady=true;}catch{}
-      return json({available:!absent.length&&schemaReady,missing:absent,schemaReady,maxBytes:MAX_BYTES,maxDurationMs:MAX_MS,adminConfigured:!!(env.OWNER_EMAIL&&env.ACCESS_TEAM_DOMAIN&&env.ACCESS_AUD)});
+      return json({available:!absent.length&&schemaReady,missing:absent,schemaReady,maxBytes:MAX_BYTES,maxDurationMs:MAX_MS,adminConfigured:!!(env.DB&&env.OWNER_EMAIL),adminUrl:'/admin/#voice'});
     }
     if(!env.VOICE_DB||!env.VOICE_FILES)throw fail(503,'语音数据库或文件存储尚未绑定。');
     const isAdmin=path.startsWith('/api/voice/admin/');let actor;
-    if(isAdmin)actor=await admin(request,env,local);
+    if(isAdmin)actor=(await requireAdmin(request,env,local)).email;
     if(path==='/api/voice/messages'&&method==='POST')return await submit(request,env);
     if((path==='/api/voice/messages'||path==='/api/voice/admin/messages')&&method==='GET')return await list(env,url,isAdmin);
     const match=path.match(/^\/api\/voice\/(?:admin\/)?audio\/([a-f0-9-]+)$/);
     if(match&&['GET','HEAD'].includes(method))return await audio(request,env,match[1],isAdmin);
+    const history=path.match(/^\/api\/voice\/admin\/messages\/([a-f0-9-]+)\/history$/);
+    if(history&&method==='GET')return json(await env.VOICE_DB.prepare('SELECT actor,action,from_status,to_status,from_published,to_published,reason,created_at FROM voice_audit_log WHERE voice_id=? ORDER BY id DESC').bind(history[1]).all());
     const edit=path.match(/^\/api\/voice\/admin\/messages\/([a-f0-9-]+)$/);
     if(edit&&method==='POST')return await review(request,env,edit[1],actor);
     throw fail(404,'接口不存在。');
