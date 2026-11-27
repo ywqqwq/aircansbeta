@@ -35,7 +35,7 @@ function client(t, settings=optional) {
     assert.equal(typeof options.sitekey,'string'); assert.ok(options.sitekey.length);
     rendered.push(options);return `widget-${rendered.length}`;
   },remove(){},reset(){}};
-  const context={window,location:{hash:'#messages'},crypto,FormData,Blob,URL,AbortSignal,atob,
+  const context={window,location:{hash:'#messages'},crypto,FormData,Blob,URL,AbortSignal,atob,Image:class{naturalWidth=10;naturalHeight=10;async decode(){}},
     setTimeout(fn,ms){const id=setTimeout(fn,ms);timers.add(id);return id;}, clearTimeout,
     document:{getElementById(){return root;},createElement:tag=>({...node(`new-${tag}`)}),head:{append(script){scripts.push(script);}}},
     fetch:async(path,options={})=>{
@@ -173,7 +173,7 @@ test('signature selection rejects oversized source before decoding and switches 
 test('voice uses the artwork-like form and submits without text/photo DB config',async t=>{
   const c=client(t,null);await c.enter('artwork');await c.enter('voice');
   assert.equal(c.node('#letterMessage').required,false);
-  assert.equal(c.node('#letterPhotoField').hidden,true);assert.equal(c.node('#letterVoiceField').hidden,false);
+  assert.equal(c.node('#letterPhotoField').hidden,false);assert.equal(c.node('#letterVoiceField').hidden,false);
   assert.equal(c.node('#letterMessageField').beforeNode,c.node('#letterVoiceField'));
   assert.equal(c.node('#letterRegionField').hidden,true);assert.match(c.node('#letterNicknameLabel').innerHTML,/ID/);
   c.node('#letterNickname').value='voice_id';c.node('#letterMessage').value='';
@@ -201,4 +201,14 @@ test('public voice wall loads independently when text/image service is unavailab
   const c=client(t,null);await flush();c.node('#letterVoiceTab').onclick();await flush();
   assert.ok(c.requests.some(r=>r.path==='/api/voice/messages?offset=0'));
   assert.equal(c.node('#letterWallError').textContent,'');assert.match(c.node('#letterEmpty').textContent,/还没有公开语音/);
+});
+
+test('voice includes an optional signature using the same image picker and consent',async t=>{
+ const c=client(t);await c.enter('voice');c.setAudio();c.node('#letterNickname').value='签名测试';
+ const canvas=c.node('new-canvas');canvas.getContext=()=>({fillRect(){},drawImage(){}});canvas.toBlob=callback=>callback(new Blob(['image-bytes'],{type:'image/jpeg'}));
+ c.node('#letterPhoto').files=[new Blob(['source-image'],{type:'image/png'})];await c.node('#letterPhoto').onchange();
+ assert.equal(c.node('#letterPhotoPreview').hidden,false);
+ await c.node('#letterForm').onsubmit({preventDefault(){}});
+ assert.equal(c.submissions.length,1);assert.ok(c.submissions[0].signature);assert.ok(c.submissions[0].audio);assert.equal(c.submissions[0].visibility,'private');
+ assert.equal('image' in c.submissions[0],false);assert.equal('preview' in c.submissions[0],false);
 });

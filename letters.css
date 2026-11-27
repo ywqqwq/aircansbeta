@@ -312,11 +312,33 @@ body:has(#letterSuccessDialog[open]){overflow:hidden}
 
 .letter-photo-button .letter-image-frame.is-loaded,.letter-photo-button .letter-image-frame.is-loaded img{background:transparent}
 
-/* Voice is an attachment in the existing letter flow, alongside artwork. */
+/* Voice and optional signature share the existing letter form. */
 .letter-voice-choice{margin-top:12px}
-.letter-voice-controls{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:20px}
-.letter-voice-controls output{font-size:15px;font-variant-numeric:tabular-nums;letter-spacing:1px;margin-right:auto;color:var(--letter-ink)}
-.letter-voice-upload audio,.letter-card audio,#letterDetailVoice{display:block;width:100%;margin:18px 0}
+.letter-voice-studio{background:linear-gradient(155deg,#fff 0%,#f0f8fc 100%);border:1px solid #d0e3ec;border-radius:20px;overflow:hidden;text-align:center;box-shadow:0 8px 25px #38677e06;padding:30px 28px 0}
+.letter-voice-heading{display:flex;flex-direction:column;align-items:center;gap:8px}
+.letter-voice-eyebrow{font:10px/1.5 Georgia,serif;letter-spacing:.2em;color:#7b9cab}
+.letter-voice-heading strong{font-size:19px;font-weight:600;color:#294f62;letter-spacing:.05em}
+.letter-voice-heading p{margin:0;font-size:12px;line-height:1.7;color:#7893a1}
+.letter-voice-wave{display:flex;height:48px;gap:5px;justify-content:center;align-items:center;margin:22px 0 10px}
+.letter-voice-wave i{display:block;width:3px;height:var(--bar-height);border-radius:3px;background:#b5d2e0;transform:scaleY(.65);transition:background .2s}
+.letter-voice-clock{display:block;font:400 22px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.03em;color:#496f82}
+.letter-voice-controls{display:flex;justify-content:center;gap:12px;margin:20px 0 0}
+.letters-page .letter-voice-record,.letters-page .letter-voice-stop{display:inline-flex;align-items:center;justify-content:center;gap:9px;border:1px solid #477f9a;background:#477f9a;color:#fff;border-radius:28px;min-height:48px;padding:12px 30px;font-size:14px;line-height:1.5;box-shadow:0 5px 13px #477f9a17}
+.letters-page .letter-voice-record:hover{background:#356a85}
+.letter-voice-record svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
+.letters-page .letter-voice-stop{background:#fff4ee;border-color:#e4c6b8;color:#9b6049;box-shadow:none}
+.letter-voice-status{font-size:12px;line-height:1.8;color:#7893a1;margin:14px 0 20px;min-height:22px}
+.letter-voice-playback audio{display:block;width:100%;max-width:460px;margin:0 auto 12px}
+.letter-voice-playback .letter-link{margin:0 0 18px;padding:4px;font-size:12px}
+.letter-voice-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #ddebf1;padding:14px 0;font-size:11px;color:#8aa2ad}
+.letter-voice-footer button{border:0;background:none;color:#477f9a;font-size:12px;padding:8px 0;min-height:40px}
+.letter-voice-footer button:hover{text-decoration:underline}
+.letter-voice-studio[data-state=recording] .letter-voice-wave i{background:#6f9fb6;animation:letter-voice-pulse .8s ease-in-out var(--bar-delay) infinite alternate}
+.letter-voice-studio[data-state=recording] .letter-voice-clock{color:#9b6049}
+.letter-voice-studio[data-state=ready] .letter-voice-wave i{background:#85afc1;transform:scaleY(.85)}
+@keyframes letter-voice-pulse{from{transform:scaleY(.3)}to{transform:scaleY(1)}}
+@media(prefers-reduced-motion:reduce){.letter-voice-studio[data-state=recording] .letter-voice-wave i{animation:none;transform:scaleY(1)}}
+.letter-card audio,#letterDetailVoice{display:block;width:100%;margin:18px 0}
 .letter-wall-tabs{display:flex;gap:10px;margin:0 0 22px}
 .letter-wall-tabs button[aria-pressed=true]{background:#477f9a;color:#fff;border-color:#477f9a}
-@media(max-width:600px){.letter-voice-upload .letter-upload-row{flex-wrap:wrap}.letter-voice-upload .letter-upload-copy{flex-basis:calc(100% - 60px)}.letter-voice-upload .letter-pick{margin-left:56px}.letter-voice-controls{gap:10px}.letter-voice-controls output{flex-basis:100%}.letter-voice-controls .letter-secondary{min-height:44px}}
+@media(max-width:600px){.letter-voice-studio{padding:24px 16px 0;border-radius:16px}.letter-voice-heading strong{font-size:18px}.letter-voice-footer{flex-direction:column;gap:0;padding:12px 0 6px}.letter-voice-footer button{min-height:44px}.letter-voice-wave{margin-top:18px}}

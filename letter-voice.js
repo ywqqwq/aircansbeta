@@ -6,6 +6,10 @@
     let data=null,url='',recorder=null,stream=null,timer=null,busy=false,generation=0;
     const status = text => $('letterVoiceStatus').textContent=text;
     function render(){
+      const recording=!!recorder&&recorder.state==='recording';
+      $('letterVoiceStudio').dataset.state=recording?'recording':busy?'busy':data?'ready':'idle';
+      $('letterVoiceRecord').hidden=recording;
+      $('letterVoiceRecordLabel').textContent=data?'重新录音':'开始录音';
       $('letterVoiceRecord').disabled=busy;
       $('letterVoicePick').disabled=busy;
       $('letterVoiceFile').disabled=busy;
@@ -25,11 +29,12 @@
       if(url)URL.revokeObjectURL(url);url='';
       const audio=$('letterVoicePreview');audio.pause();audio.removeAttribute('src');audio.hidden=true;
       $('letterVoiceFile').value='';$('letterVoiceTimer').textContent='00:00 / 01:00';
-      status('最多 60 秒 · 5 MB 以内');render();
+      status('准备好了，就按下录音键。');render();
     }
     function setAudio(blob,durationMs){
       data={blob,durationMs:Math.max(1,Math.round(durationMs))};
       url=URL.createObjectURL(blob);$('letterVoicePreview').src=url;$('letterVoicePreview').hidden=false;
+      const seconds=Math.ceil(durationMs/1000);$('letterVoiceTimer').textContent=`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')} / 01:00`;
       status(`已准备好 ${Math.ceil(durationMs/1000)} 秒语音，请先试听再提交。`);render();
     }
     $('letterVoiceRecord').onclick=async()=>{

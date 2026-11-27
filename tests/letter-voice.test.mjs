@@ -5,7 +5,7 @@ import {runInNewContext} from 'node:vm';
 const source=await readFile(new URL('../letter-voice.js',import.meta.url),'utf8');
 function fixture({getUserMedia,decode}={}){
  const nodes=new Map(),recordings=[],events={},urls=new Set();let stopped=0,requests=0,changes=0;
- const node=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',value:'',hidden:false,disabled:false,pause(){},click(){},removeAttribute(key){delete this[key];}});return nodes.get(id);};
+ const node=id=>{if(!nodes.has(id))nodes.set(id,{dataset:{},textContent:'',value:'',hidden:false,disabled:false,pause(){},click(){},removeAttribute(key){delete this[key];}});return nodes.get(id);};
  const acquired={getTracks:()=>[{stop(){stopped++;}}]};
  class Recorder{
   static isTypeSupported(){return true;}

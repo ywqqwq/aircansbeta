@@ -2,17 +2,17 @@
 
 语音入口：https://voice-test.aircansbeta.pages.dev/#messages/voice
 
-正常入口：歌迷寄语 → 我要写寄语 → 另一种表达心意的方式 → 语音留言 → 继续填写。沿用手写信与手绘的 ID、可选附言、公开/匿名设置，将图片字段替换为语音。旧 /voice 地址自动跳转。公开语音位于「大家的寄语」的「语音留言」筛选中。语音投稿独立请求 /api/voice，不依赖文字/图片 DB 和 PHOTOS；后台登录依赖见下文。
+正常入口：歌迷寄语 → 我要写寄语 → 另一种表达心意的方式 → 语音留言 → 继续填写。沿用手写信与手绘的 ID、可选附言、公开/匿名设置，语音区域支持录音和上传，附言下面可选上传一张手写签名（JPG/PNG/WebP，最多 0.5 MB）。旧 /voice 地址自动跳转。公开语音位于「大家的寄语」的「语音留言」筛选中。语音投稿独立请求 /api/voice，不依赖文字/图片 DB 和 PHOTOS；后台登录依赖见下文。
 审核入口：https://voice-test.aircansbeta.pages.dev/admin/#voice
 
-登录原有寄语工作台后，选择「语音留言」。主管理员和审核员均可试听、收录、不收录、公开、撤下、重新审核、查看操作记录。私人录音不能发布。语音不进入图文 ZIP/PDF；音频仍只存入独立 VOICE_DB 和 VOICE_FILES。
+登录原有寄语工作台后，选择「语音留言」。主管理员和审核员均可试听、收录、不收录、公开、撤下、重新审核、查看操作记录。私人录音不能发布。语音不进入图文 ZIP/PDF；录音和签名共用整条留言的公开权限；签名元数据存入 VOICE_DB 的 voice_signatures，文件与录音一同存入 VOICE_FILES，不依赖 PHOTOS。
 
 原 voice-admin.html 入口会转到统一后台。无需为语音新建 Access 应用或另一套密码。
 
 ## Preview 绑定与变量
 
 现有语音绑定保持：
-- VOICE_DB → aircans_voice_message（执行过 cloudflare-voice-database.sql 即可，不需要新增迁移）
+- VOICE_DB → aircans_voice_message（已有数据库会自动增加 voice_signatures 表，保留原录音，无需手动重建）
 - VOICE_FILES → aircans-letter-voice-beta（私有，不开启公开 R2 地址）
 
 统一后台还需原后台的资源和登录配置：
@@ -39,7 +39,7 @@
 
 - 每条 5 MiB，浏览器限制 60 秒，每 IP 每小时 10 次提交；服务端限制字节和检查容器签名、时长字段，尚未完整解码校验真实时长。大范围开放前补充完整音频验证及防机器人策略。
 - 音频和 D1 无跨服务事务；失败会尝试清理文件，网络故障仍可能留下孤立对象，上线前需对账。
-- 测试数据清理需同时清理语音 D1 和对应 R2 音频，不能只删表。当前没有自动清理操作。
+- 测试数据清理需同时清理语音 D1 和对应 R2 音频、签名；有外键约束时先清 voice_signatures 和 voice_audit_log，再清 voice_messages，不能只删消息表。当前没有自动清理操作。
 - 录音权限必须在 HTTPS/localhost 获取；微信内置浏览器不支持时可用 Safari/Chrome 或上传音频。
 
 参考：https://developers.cloudflare.com/pages/functions/bindings/

@@ -1,6 +1,6 @@
 -- Run once in the NEW, empty voice_message D1 database (binding: VOICE_DB).
 -- Audio bytes belong in the private R2 bucket bound as VOICE_FILES.
--- This schema is preparation only; voice upload/review APIs are not implemented yet.
+-- Voice APIs also create the optional signature table automatically for older databases.
 -- The application must validate actual media, enforce duration/size limits,
 -- and check approved + public + published=1 on EVERY public audio read.
 
@@ -56,3 +56,11 @@ CREATE TABLE voice_rate_limits (
   expires_at INTEGER NOT NULL
 );
 CREATE INDEX voice_rate_limits_expiry ON voice_rate_limits(expires_at);
+
+-- Optional signature metadata; bytes remain in VOICE_FILES alongside the audio.
+CREATE TABLE IF NOT EXISTS voice_signatures (
+  voice_id TEXT PRIMARY KEY NOT NULL REFERENCES voice_messages(id),
+  object_key TEXT NOT NULL UNIQUE,
+  content_type TEXT NOT NULL CHECK(content_type IN ('image/jpeg','image/png','image/webp')),
+  size_bytes INTEGER NOT NULL CHECK(size_bytes BETWEEN 1 AND 524288)
+);

@@ -17,3 +17,5 @@
 @media(max-width:760px){.admin-layout>.admin-stages{gap:0}.admin-layout>.admin-stages button{font-size:13px;padding:14px 10px}.admin-pdf-stage{padding:16px}.admin-list-scroll{max-height:none}}
 
 .admin-voice-note{padding:0 26px}.admin-voice-player{display:block;width:100%;margin:16px 0}.admin-voice-duration{font-size:12px;color:var(--letter-muted)}#adminVoiceFilters{margin-bottom:20px}#adminVoicePublication{display:flex;flex-wrap:wrap}#adminVoicePublication[hidden]{display:none}
+
+.admin-voice-signature{margin:18px 0}.admin-voice-signature a{display:block;width:fit-content;max-width:100%;color:#587887;text-decoration:none;font-size:11px}.admin-voice-signature img{display:block;max-width:100%;width:auto;max-height:160px;object-fit:contain;margin:8px 0}

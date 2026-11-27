@@ -70,3 +70,49 @@ test('existing Access bridge session works for voice and logout invalidates play
   assert.equal((await call(env,'admin/messages',{headers:{Cookie:cookie}})).status,401);
  }finally{db.close();}
 });
+function withSignature(visibility='public',key=crypto.randomUUID()){
+ const f=form(visibility,key),bytes=new Uint8Array(20);bytes.set([137,80,78,71,13,10,26,10]);f.set('signature',new Blob([bytes],{type:'image/png'}),'signature.png');return f;
+}
+test('signature follows voice publication and cannot leak through direct URLs',async()=>{
+ const {env,db,objects}=fixture();try{
+  const key=crypto.randomUUID();const response=await call(env,'messages',{method:'POST',body:withSignature('public',key)});assert.equal(response.status,201);const {id}=await response.json();assert.equal(objects.size,2);
+  assert.equal((await call(env,'signatures/'+id)).status,404);
+  const image=await call(env,'admin/signatures/'+id,{},true);assert.equal(image.status,200);assert.equal(image.headers.get('content-type'),'image/png');assert.equal((await image.arrayBuffer()).byteLength,20);
+  assert.match(image.headers.get('cache-control'),/no-store/);
+  const listing=await (await call(env,'admin/messages',{},true)).json();assert.equal(listing.rows[0].signatureUrl,'/api/voice/admin/signatures/'+id);assert.equal(listing.rows[0].object_key,undefined);
+  await call(env,'messages',{method:'POST',body:withSignature('public',key)});assert.equal(objects.size,2);
+  await review(env,id,'approve',1);assert.equal((await call(env,'signatures/'+id)).status,404);
+  await review(env,id,'publish',2);assert.equal((await call(env,'signatures/'+id)).status,200);
+  assert.equal((await call(env,'signatures/'+id,{method:'HEAD'})).headers.get('content-length'),'20');
+  assert.equal((await (await call(env,'messages')).json()).rows[0].signatureUrl,'/api/voice/signatures/'+id);
+  await review(env,id,'hide',3);assert.equal((await call(env,'signatures/'+id)).status,404);
+  const privateID=(await (await call(env,'messages',{method:'POST',body:withSignature('private')})).json()).id;await review(env,privateID,'approve',1);assert.equal((await review(env,privateID,'publish',2)).status,400);assert.equal((await call(env,'signatures/'+privateID)).status,404);
+ }finally{db.close();}
+});
+test('invalid, duplicate and oversized signatures reject before storing any objects',async()=>{
+ const {env,db,objects}=fixture();try{
+  let f=form();f.set('signature',new Blob(['<svg onload="x">anything</svg>'],{type:'image/png'}));assert.equal((await call(env,'messages',{method:'POST',body:f})).status,415);
+  f=withSignature();f.append('signature',new Blob(['extra']));assert.equal((await call(env,'messages',{method:'POST',body:f})).status,400);
+  f=form();f.set('signature',new Blob([new Uint8Array(524289)]));assert.equal((await call(env,'messages',{method:'POST',body:f})).status,400);
+  assert.equal(objects.size,0);
+ }finally{db.close();}
+});
+test('signature upload and database failures roll back the whole submission',async()=>{
+ const {env,db,objects}=fixture();try{
+  const put=env.VOICE_FILES.put;env.VOICE_FILES.put=async(k,b)=>{if(k.endsWith('-signature'))throw Error('storage failure');return put(k,b);};
+  assert.equal((await call(env,'messages',{method:'POST',body:withSignature()})).status,500);assert.equal(objects.size,0);
+  env.VOICE_FILES.put=put;db.exec("CREATE TRIGGER fail_signature BEFORE INSERT ON voice_signatures BEGIN SELECT RAISE(ABORT,'failure'); END;");
+  assert.equal((await call(env,'messages',{method:'POST',body:withSignature()})).status,500);
+  assert.equal(objects.size,0);assert.equal((await db.prepare('SELECT count(*) AS n FROM voice_messages').first()).n,0);
+ }finally{db.close();}
+});
+test('older voice databases gain signatures without changing previous records',async()=>{
+ const {env,db}=fixture();const old=createD1(':memory:',schema.split('-- Optional signature')[0]);env.VOICE_DB=old;
+ try{
+  const id=crypto.randomUUID();await old.prepare("INSERT INTO voice_messages(id,request_key,nickname,audio_key,audio_type,audio_bytes,duration_ms,consent_version) VALUES (?,?,?,'voice/old','audio/wav',44,1000,'v1')").bind(id,id,'保留原录音').run();
+  const config=await (await call(env,'config')).json();assert.equal(config.available,true);
+  assert.equal((await old.prepare('SELECT nickname FROM voice_messages WHERE id=?').bind(id).first()).nickname,'保留原录音');
+  const listing=await (await call(env,'admin/messages',{},true)).json();assert.equal(listing.rows[0].signatureUrl,null);
+  assert.equal((await old.prepare('SELECT count(*) AS n FROM voice_signatures').first()).n,0);
+ }finally{old.close();db.close();}
+});

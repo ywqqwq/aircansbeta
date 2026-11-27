@@ -40,7 +40,7 @@
       <div class="letter-field" id="letterNicknameField"><label id="letterNicknameLabel" for="letterNickname">昵称 <b>*</b></label><input id="letterNickname" type="text" autocomplete="nickname" required maxlength="60" placeholder="填写你的昵称" aria-describedby="letterNicknameHelp"><div class="letter-help" id="letterNicknameHelp">最多 30 字，可以使用网名。选择匿名展示时，昵称仅管理员可见。</div></div>
       <div class="letter-field" id="letterMessageField"><label id="letterMessageLabel" for="letterMessage">歌迷寄语 <b>*</b></label><div class="letter-prompts" id="letterPromptBox"><strong>还不知道从何说起？</strong><p>这些提示词也许能给你一些灵感，挑喜欢的话题写就好。</p><ul id="letterPrompts"></ul></div><textarea id="letterMessage" required placeholder="把想对他说的话写在这里……" aria-describedby="letterCount"></textarea><span class="letter-count" id="letterCount" aria-live="polite">0/1000 字</span></div>
       <div class="letter-field" id="letterPhotoField"><label id="letterPhotoLabel" for="letterPhoto">手写签名 <span class="letter-help">可选 · 1 张</span></label><div class="letter-upload"><div class="letter-upload-row"><span class="letter-upload-icon" aria-hidden="true">↥</span><div class="letter-upload-copy"><strong id="letterPhotoTitle">添加手写签名图片</strong><small id="letterPhotoHelp">支持 JPG / PNG / WebP；最多 0.5 MB，请裁剪后上传签名</small></div><button class="letter-pick" id="letterPickPhoto" type="button">选择图片</button><input id="letterPhoto" type="file" accept="image/jpeg,image/png,image/webp" hidden></div><img id="letterPhotoPreview" alt="已选择的图片" hidden><button class="letter-link" id="letterRemovePhoto" type="button" hidden>移除图片</button><p id="letterPhotoStatus" role="status"></p></div></div>
-      <div class="letter-field" id="letterVoiceField" hidden><label>语音留言 <b>*</b> <span class="letter-help">1 条</span></label><div class="letter-upload letter-voice-upload"><div class="letter-upload-row"><span class="letter-upload-icon" aria-hidden="true">♫</span><div class="letter-upload-copy"><strong>录下想对他说的话</strong><small>支持直接录音或上传 MP3 / M4A / WAV / WebM / OGG，最多 60 秒、5 MB</small></div><button class="letter-pick" id="letterVoicePick" type="button">选择音频</button><input id="letterVoiceFile" type="file" accept="audio/*,.mp3,.m4a,.wav,.webm,.ogg" hidden></div><div class="letter-voice-controls"><output id="letterVoiceTimer">00:00 / 01:00</output><button class="letter-secondary" id="letterVoiceRecord" type="button">开始录音</button><button class="letter-secondary" id="letterVoiceStop" type="button" hidden>停止录音</button></div><audio id="letterVoicePreview" controls preload="metadata" hidden aria-label="试听你的语音留言"></audio><button class="letter-link" id="letterVoiceRemove" type="button" hidden>移除语音 / 重新录制</button><p id="letterVoiceStatus" class="letter-help" role="status">最多 60 秒 · 5 MB 以内</p></div></div>
+      <div class="letter-field" id="letterVoiceField" hidden><label id="letterVoiceLabel">语音留言 <b>*</b> <span class="letter-help">1 条</span></label><div class="letter-voice-studio" id="letterVoiceStudio" role="group" aria-labelledby="letterVoiceLabel" data-state="idle"><div class="letter-voice-heading"><span class="letter-voice-eyebrow">A VOICE TO AIR</span><strong>让心意，有声音</strong><p>把想说的话，留在这一分钟里。</p></div><div class="letter-voice-wave" aria-hidden="true">${[12,21,30,18,39,27,45,32,20,36,25,15,28,19,10].map((height,i)=>`<i style="--bar-height:${height}px;--bar-delay:${i*65}ms"></i>`).join('')}</div><output id="letterVoiceTimer" class="letter-voice-clock">00:00 / 01:00</output><div class="letter-voice-controls"><button class="letter-voice-record" id="letterVoiceRecord" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M6 11v1a6 6 0 0 0 12 0v-1M12 18v3M9 21h6"/></svg><span id="letterVoiceRecordLabel">开始录音</span></button><button class="letter-voice-stop" id="letterVoiceStop" type="button" hidden><span aria-hidden="true">■</span>结束录音</button></div><p id="letterVoiceStatus" class="letter-voice-status" role="status">准备好了，就按下录音键。</p><div class="letter-voice-playback"><audio id="letterVoicePreview" controls preload="metadata" hidden aria-label="试听你的语音留言"></audio><button class="letter-link" id="letterVoiceRemove" type="button" hidden>移除这段语音</button></div><div class="letter-voice-footer"><span>最长 60 秒 · 不超过 5 MB</span><button id="letterVoicePick" type="button" title="支持 MP3、M4A、WAV、WebM、OGG"><span aria-hidden="true">↥</span> 上传已有音频</button><input id="letterVoiceFile" type="file" accept="audio/*,.mp3,.m4a,.wav,.webm,.ogg" hidden aria-label="选择语音文件"></div></div></div>
       <div class="letter-sharing" aria-label="公开与署名设置"><label class="letter-toggle"><input id="letterPublic" type="checkbox" aria-describedby="letterVisibilityHelp"><span id="letterPublicLabel">将留言公开到平台</span></label><p class="letter-help" id="letterVisibilityHelp">允许管理员审核后公开留言和图片</p><div id="letterAnonymousChoice" hidden><label class="letter-toggle"><input id="letterUseAnonymous" type="checkbox"><span>匿名展示为「热气球」</span></label></div>
       <p class="letter-help" id="letterAnonymousHint" hidden>公开时署名为「热气球」，填写的昵称或 ID 仅管理员可见。</p>
       </div>
@@ -98,8 +98,8 @@
   const isArtwork = () => category === 'artwork';
   function updateFormKind() {
     const art=isArtwork(),voice=isVoice(),media=art||voice;
-    $('#letterPhotoField').hidden=voice;$('#letterPhoto').disabled=voice;$('#letterVoiceField').hidden=!voice;
-    if(voice)$('#letterMessageField').before($('#letterVoiceField'));
+    $('#letterPhotoField').hidden=false;$('#letterPhoto').disabled=false;$('#letterVoiceField').hidden=!voice;
+    if(voice){$('#letterPhotoField').before($('#letterMessageField'));$('#letterMessageField').before($('#letterVoiceField'));}
     else if(art) $('#letterMessageField').before($('#letterPhotoField'));
     else $('#letterPhotoField').before($('#letterMessageField'));
     $('#letterWriteKicker').textContent=voice?'第二步 · 留下声音':art?'第二步 · 上传作品':'第二步 · 写下寄语';
@@ -135,7 +135,7 @@
     $('#letterUseAnonymous').disabled = isPrivate;
     const anonymous = nameMode() === 'anonymous';
     $('#letterAnonymousHint').hidden = !anonymous;
-    $('#letterVisibilityHelp').textContent = isVoice()?'允许管理员审核后公开语音和附言。匿名署名不会隐藏声音中透露的身份。':'允许管理员审核后公开留言和图片';
+    $('#letterVisibilityHelp').textContent = isVoice()?'允许管理员审核后公开语音、附言和手写签名。匿名仅隐藏署名，声音和签名仍可能透露你的身份。':'允许管理员审核后公开留言和图片';
   }
   let regionOptions=[];
   const commonCountries=['US','GB','AU','CA','JP','KR','SG','NZ','DE','FR','MY','RU'];
@@ -170,7 +170,7 @@
     if(isVoice()&&(!voiceAttachment?.data||voiceAttachment.busy))throw Error('请先录制或上传一条语音，试听后再提交。');
     if (imageBusy) throw Error('照片正在处理，请稍等。');
     if (isArtwork() && !photo) throw Error('请上传一张手写信或手绘图片。');
-    if (!isMedia() && photo?.size>0.5*1024*1024) throw Error('手写签名不能超过 0.5 MB，请裁剪后再上传。');
+    if (!isArtwork() && photo?.size>0.5*1024*1024) throw Error('手写签名不能超过 0.5 MB，请裁剪后再上传。');
   }
   $('#letterWriteAgain').onclick = () => { $('#letterSuccessDialog').close(); setStep('category'); };
   $('#letterPickPhoto').onclick = () => $('#letterPhoto').click();
@@ -297,7 +297,7 @@
       submitting = true; refreshSubmit(); $('#letterFields').disabled = true; $('#letterBackCategory').disabled = true; $('#letterSubmit').textContent = '正在寄出…';
       const body = new FormData();
       for (const [key,value] of Object.entries({ nickname: $('#letterNickname').value.trim(), nameMode: nameMode(), region: isMedia() ? '' : $('#letterRegion').value, visibility: visibility(), message: $('#letterMessage').value.trim(), category, requestKey, turnstile:token, website:$('#letterWebsite').value })) body.append(key,value);
-      if (isVoice()){body.append('audio',voiceAttachment.data.blob,'recording');body.append('durationMs',String(voiceAttachment.data.durationMs));}
+      if (isVoice()){body.append('audio',voiceAttachment.data.blob,'recording');body.append('durationMs',String(voiceAttachment.data.durationMs));if(photo)body.append('signature',photo,'signature.jpg');}
       if (!isVoice()&&photo) body.append('image',photo,'photo.jpg');
       if (!isVoice()&&previewPhoto) body.append('preview',previewPhoto,'preview.jpg');
       const result = await api(isVoice()?'/api/voice/messages':'/api/letters', { method:'POST',headers:isVoice()?{'X-Air-Voice':'1'}:{},body,signal:AbortSignal.timeout(120000) });
@@ -386,7 +386,7 @@
       const data = await api(wallKind==='voice'?`/api/voice/messages?offset=${offset}`:`/api/letters?offset=${offset}`);
       if (generation !== wallGeneration) return;
       let priorityImages=0;
-      const rows=wallKind==='voice'?data.rows.map(row=>({...row,category:'voice'})):data.letters;
+      const rows=wallKind==='voice'?data.rows.map(row=>({...row,category:'voice',imageUrl:row.signatureUrl,fullImageUrl:row.signatureUrl})):data.letters;
       for (const row of rows) {
         const article = document.createElement('article'); article.className = 'letter-card'+(row.category==='artwork'?' letter-artwork-card':'');
         wallRecords.set(row.id,row);

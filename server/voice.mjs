@@ -1,11 +1,12 @@
+import { ensureVoiceSchema } from './voice-schema.mjs';
 import { requireAdmin } from './admin-auth.mjs';
 
-const MAX_BYTES=5*1024*1024, MAX_MS=60000;
+const MAX_BYTES=5*1024*1024, MAX_MS=60000, MAX_SIGNATURE=512*1024;
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const fail=(status,message)=>Object.assign(new Error(message),{status});
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 async function bounded(request,max){
-  if(Number(request.headers.get('content-length'))>max)throw fail(413,'文件过大，最多 5 MB。');
+  if(Number(request.headers.get('content-length'))>max)throw fail(413,'提交内容过大，请缩小音频或签名图片。');
   const reader=request.body?.getReader();if(!reader)throw fail(400,'提交内容为空。');
   const chunks=[];let size=0;
   while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>max){await reader.cancel();throw fail(413,'提交内容过大。');}chunks.push(value);}
@@ -20,6 +21,13 @@ export function audioType(bytes){
   if(text(0,4)==='RIFF'&&text(8,12)==='WAVE')return 'audio/wav';
   if(text(0,3)==='ID3'||(bytes[0]===255&&(bytes[1]&0xe0)===0xe0))return 'audio/mpeg';
   return null;
+}
+function signatureType(bytes){
+  if(bytes.length<12)return null;
+  if(bytes[0]===255&&bytes[1]===216&&bytes[2]===255)return 'image/jpeg';
+  if([137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v))return 'image/png';
+  const text=(a,b)=>new TextDecoder().decode(bytes.slice(a,b));
+  return text(0,4)==='RIFF'&&text(8,12)==='WEBP'?'image/webp':null;
 }
 function missing(env){return ['VOICE_DB','VOICE_FILES','RATE_LIMIT_SALT'].filter(key=>!env[key]);}
 async function rateLimit(request,env){
@@ -36,7 +44,7 @@ async function submit(request,env){
   await rateLimit(request,env);
   const contentType=request.headers.get('content-type')||'';
   if(!contentType.startsWith('multipart/form-data'))throw fail(415,'请使用语音投稿表单。');
-  let form;try{form=await new Response(await bounded(request,MAX_BYTES+16000),{headers:{'Content-Type':contentType}}).formData();}catch(e){if(e.status)throw e;throw fail(400,'无法读取投稿。');}
+  let form;try{form=await new Response(await bounded(request,MAX_BYTES+MAX_SIGNATURE+16000),{headers:{'Content-Type':contentType}}).formData();}catch(e){if(e.status)throw e;throw fail(400,'无法读取投稿。');}
   const str=key=>typeof form.get(key)==='string'?form.get(key).trim():'';
   const nickname=str('nickname'),message=str('message'),requestKey=str('requestKey');
   const visibility=str('visibility'),nameMode=str('nameMode'),duration=Number(str('durationMs'));
@@ -48,16 +56,27 @@ async function submit(request,env){
   if(files.length!==1||typeof file==='string'||!file?.size||file.size>MAX_BYTES)throw fail(400,'请添加一条 5 MB 以内的录音。');
   const bytes=new Uint8Array(await file.arrayBuffer()),type=audioType(bytes);
   if(!type)throw fail(415,'支持 M4A、MP3、WebM、OGG 或 WAV 音频。');
+  const signatures=form.getAll('signature');let signature=null,signatureMime=null;
+  if(signatures.length>1)throw fail(400,'手写签名最多上传一张。');
+  if(signatures.length){
+    const image=signatures[0];
+    if(typeof image==='string'||!image?.size||image.size>MAX_SIGNATURE)throw fail(400,'手写签名请使用 0.5 MB 以内的图片。');
+    signature=new Uint8Array(await image.arrayBuffer());signatureMime=signatureType(signature);
+    if(!signatureMime)throw fail(415,'手写签名支持 JPG、PNG 或 WebP 图片。');
+  }
   const existing=await env.VOICE_DB.prepare('SELECT id FROM voice_messages WHERE request_key=?').bind(requestKey).first();
   if(existing)return json({ok:true,id:existing.id});
-  const id=crypto.randomUUID(),key='voice/'+id;
-  await env.VOICE_FILES.put(key,bytes,{httpMetadata:{contentType:type}});
+  const id=crypto.randomUUID(),key='voice/'+id,signatureKey=key+'-signature';
   try{
-    await env.VOICE_DB.prepare('INSERT INTO voice_messages(id,request_key,nickname,message,audio_key,audio_type,audio_bytes,duration_ms,visibility,name_mode,consent_version) VALUES (?,?,?,?,?,?,?,?,?,?,?)').bind(id,requestKey,nickname,message,key,type,bytes.length,duration,visibility,nameMode,'voice-2026-11-v1').run();
+    await env.VOICE_FILES.put(key,bytes,{httpMetadata:{contentType:type}});
+    if(signature)await env.VOICE_FILES.put(signatureKey,signature,{httpMetadata:{contentType:signatureMime}});
+    const statements=[env.VOICE_DB.prepare('INSERT INTO voice_messages(id,request_key,nickname,message,audio_key,audio_type,audio_bytes,duration_ms,visibility,name_mode,consent_version) VALUES (?,?,?,?,?,?,?,?,?,?,?)').bind(id,requestKey,nickname,message,key,type,bytes.length,duration,visibility,nameMode,'voice-2026-11-v2')];
+    if(signature)statements.push(env.VOICE_DB.prepare('INSERT INTO voice_signatures(voice_id,object_key,content_type,size_bytes) VALUES (?,?,?,?)').bind(id,signatureKey,signatureMime,signature.length));
+    await env.VOICE_DB.batch(statements);
   }catch(error){
-    // Preserve an acknowledged-or-unacknowledged committed object; clean only confirmed losers.
+    // Only remove files once a database read confirms this upload was not committed.
     const saved=await env.VOICE_DB.prepare('SELECT id FROM voice_messages WHERE request_key=?').bind(requestKey).first();
-    if(saved?.id!==id)await env.VOICE_FILES.delete(key);
+    if(saved?.id!==id){await env.VOICE_FILES.delete(key);if(signature)await env.VOICE_FILES.delete(signatureKey);}
     if(saved)return json({ok:true,id:saved.id});
     throw error;
   }
@@ -77,13 +96,13 @@ async function list(env,url,isAdmin){
   }else filters.push("status='approved'","visibility='public'",'published=1');
   const where=filters.length?' WHERE '+filters.join(' AND '):'';
   const fields=isAdmin?`id,nickname,message,duration_ms,status,visibility,name_mode,published,version,created_at,reason,reviewed_by,reviewed_at,${ever} AS ever_published`:"id,CASE WHEN name_mode='anonymous' THEN '热气球' ELSE nickname END AS nickname,message,duration_ms,created_at";
-  const {results}=await env.VOICE_DB.prepare(`SELECT ${fields} FROM voice_messages${where} ORDER BY created_at DESC,id DESC LIMIT 21 OFFSET ?`).bind(...args,offset).all();
+  const {results}=await env.VOICE_DB.prepare(`SELECT ${fields},EXISTS(SELECT 1 FROM voice_signatures s WHERE s.voice_id=voice_messages.id) AS has_signature FROM voice_messages${where} ORDER BY created_at DESC,id DESC LIMIT 21 OFFSET ?`).bind(...args,offset).all();
   const extra={};
   if(isAdmin){
     extra.total=(await env.VOICE_DB.prepare(`SELECT COUNT(*) AS n FROM voice_messages${where}`).bind(...args).first()).n;
     extra.counts=Object.fromEntries((await env.VOICE_DB.prepare('SELECT status,COUNT(*) AS n FROM voice_messages GROUP BY status').all()).results.map(r=>[r.status,r.n]));
   }
-  return json({...extra,rows:results.slice(0,20).map(row=>({...row,audioUrl:`/api/voice/${isAdmin?'admin/':''}audio/${row.id}`})),nextOffset:results.length>20?offset+20:null});
+  return json({...extra,rows:results.slice(0,20).map(({has_signature,...row})=>({...row,signatureUrl:has_signature?`/api/voice/${isAdmin?'admin/':''}signatures/${row.id}`:null,audioUrl:`/api/voice/${isAdmin?'admin/':''}audio/${row.id}`})),nextOffset:results.length>20?offset+20:null});
 }
 async function review(request,env,id,actor){
   let data;try{data=JSON.parse(new TextDecoder().decode(await bounded(request,8000)));}catch(e){if(e.status)throw e;throw fail(400,'审核格式不正确。');}
@@ -122,6 +141,14 @@ async function audio(request,env,id,isAdmin){
   if(!object)throw fail(404,'录音文件不存在。');
   return new Response(object.body,{status:range?206:200,headers});
 }
+async function signatureImage(request,env,id,isAdmin){
+  const row=await env.VOICE_DB.prepare('SELECT s.object_key,s.content_type,s.size_bytes,v.status,v.visibility,v.published FROM voice_signatures s JOIN voice_messages v ON v.id=s.voice_id WHERE v.id=?').bind(id).first();
+  if(!row||(!isAdmin&&(row.status!=='approved'||row.visibility!=='public'||row.published!==1)))throw fail(404,'签名不存在或未公开。');
+  const headers={'Content-Type':row.content_type,'Content-Length':String(row.size_bytes),'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
+  if(request.method==='HEAD')return new Response(null,{headers});
+  const object=await env.VOICE_FILES.get(row.object_key);if(!object)throw fail(404,'签名文件不存在。');
+  return new Response(object.body,{headers});
+}
 export async function handleVoice(request,env,local=null){
   try{
     const url=new URL(request.url),path=url.pathname,method=request.method;
@@ -129,16 +156,19 @@ export async function handleVoice(request,env,local=null){
     if(method==='POST'&&(request.headers.get('origin')!==url.origin||request.headers.get('X-Air-Voice')!=='1'))throw fail(403,'请从本站提交。');
     if(path==='/api/voice/config'&&method==='GET'){
       const absent=missing(env);let schemaReady=false;
-      if(env.VOICE_DB)try{await env.VOICE_DB.prepare('SELECT id FROM voice_messages LIMIT 1').all();await env.VOICE_DB.prepare('SELECT id FROM voice_audit_log LIMIT 1').all();await env.VOICE_DB.prepare('SELECT key FROM voice_rate_limits LIMIT 1').all();schemaReady=true;}catch{}
-      return json({available:!absent.length&&schemaReady,missing:absent,schemaReady,maxBytes:MAX_BYTES,maxDurationMs:MAX_MS,adminConfigured:!!(env.DB&&env.OWNER_EMAIL),adminUrl:'/admin/#voice'});
+      if(env.VOICE_DB)try{await ensureVoiceSchema(env.VOICE_DB);await env.VOICE_DB.prepare('SELECT id FROM voice_messages LIMIT 1').all();await env.VOICE_DB.prepare('SELECT id FROM voice_audit_log LIMIT 1').all();await env.VOICE_DB.prepare('SELECT key FROM voice_rate_limits LIMIT 1').all();schemaReady=true;}catch{}
+      return json({available:!absent.length&&schemaReady,missing:absent,schemaReady,maxBytes:MAX_BYTES,maxDurationMs:MAX_MS,maxSignatureBytes:MAX_SIGNATURE,adminConfigured:!!(env.DB&&env.OWNER_EMAIL),adminUrl:'/admin/#voice'});
     }
     if(!env.VOICE_DB||!env.VOICE_FILES)throw fail(503,'语音数据库或文件存储尚未绑定。');
+    await ensureVoiceSchema(env.VOICE_DB);
     const isAdmin=path.startsWith('/api/voice/admin/');let actor;
     if(isAdmin)actor=(await requireAdmin(request,env,local)).email;
     if(path==='/api/voice/messages'&&method==='POST')return await submit(request,env);
     if((path==='/api/voice/messages'||path==='/api/voice/admin/messages')&&method==='GET')return await list(env,url,isAdmin);
     const match=path.match(/^\/api\/voice\/(?:admin\/)?audio\/([a-f0-9-]+)$/);
     if(match&&['GET','HEAD'].includes(method))return await audio(request,env,match[1],isAdmin);
+    const signature=path.match(/^\/api\/voice\/(?:admin\/)?signatures\/([a-f0-9-]+)$/);
+    if(signature&&['GET','HEAD'].includes(method))return await signatureImage(request,env,signature[1],isAdmin);
     const history=path.match(/^\/api\/voice\/admin\/messages\/([a-f0-9-]+)\/history$/);
     if(history&&method==='GET')return json(await env.VOICE_DB.prepare('SELECT actor,action,from_status,to_status,from_published,to_published,reason,created_at FROM voice_audit_log WHERE voice_id=? ORDER BY id DESC').bind(history[1]).all());
     const edit=path.match(/^\/api\/voice\/admin\/messages\/([a-f0-9-]+)$/);
