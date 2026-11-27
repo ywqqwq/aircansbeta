@@ -342,3 +342,15 @@ body:has(#letterSuccessDialog[open]){overflow:hidden}
 .letter-wall-tabs{display:flex;gap:10px;margin:0 0 22px}
 .letter-wall-tabs button[aria-pressed=true]{background:#477f9a;color:#fff;border-color:#477f9a}
 @media(max-width:600px){.letter-voice-studio{padding:24px 16px 0;border-radius:16px}.letter-voice-heading strong{font-size:18px}.letter-voice-footer{flex-direction:column;gap:0;padding:12px 0 6px}.letter-voice-footer button{min-height:44px}.letter-voice-wave{margin-top:18px}}
+
+/* Shared public/admin voice controls: duration is visible without downloading audio. */
+.air-voice-player{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;gap:12px;padding:14px 16px;margin:16px 0;background:#edf5f7;border:1px solid #d3e5eb;border-radius:18px;color:#315b6c;min-width:0}
+.air-voice-player[hidden]{display:none}
+.air-voice-toggle{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:#315b6c;color:#fff;cursor:pointer;font-size:17px;touch-action:manipulation}
+.air-voice-toggle:focus-visible,.air-voice-track input:focus-visible{outline:2px solid #527f91;outline-offset:4px}
+.air-voice-track{display:grid;gap:6px;min-width:0}
+.air-voice-track input{width:100%;min-width:0;margin:0;accent-color:#527f91;cursor:pointer}
+.air-voice-track input:disabled{opacity:.65;cursor:default}
+.air-voice-time{font-size:13px;line-height:1.4;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.air-voice-error{grid-column:1/-1;font-size:12px;color:#94564c}
+.air-voice-error:empty{display:none}

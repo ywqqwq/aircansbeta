@@ -1,6 +1,7 @@
 // Audio attachment controller for the existing letter form. No network or microphone access on mount.
 (() => {
   'use strict';
+  const MAX_MS=20000;
   window.AirLetterVoice = { mount(root, onChange) {
     const $ = id => root.querySelector('#'+id);
     let data=null,url='',recorder=null,stream=null,timer=null,busy=false,generation=0;
@@ -28,13 +29,13 @@
       suspend();data=null;
       if(url)URL.revokeObjectURL(url);url='';
       const audio=$('letterVoicePreview');audio.pause();audio.removeAttribute('src');audio.hidden=true;
-      $('letterVoiceFile').value='';$('letterVoiceTimer').textContent='00:00 / 01:00';
+      $('letterVoiceFile').value='';$('letterVoiceTimer').textContent='00:00 / 00:20';
       status('准备好了，就按下录音键。');render();
     }
     function setAudio(blob,durationMs){
       data={blob,durationMs:Math.max(1,Math.round(durationMs))};
       url=URL.createObjectURL(blob);$('letterVoicePreview').src=url;$('letterVoicePreview').hidden=false;
-      const seconds=Math.ceil(durationMs/1000);$('letterVoiceTimer').textContent=`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')} / 01:00`;
+      const seconds=Math.ceil(durationMs/1000);$('letterVoiceTimer').textContent=`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')} / 00:20`;
       status(`已准备好 ${Math.ceil(durationMs/1000)} 秒语音，请先试听再提交。`);render();
     }
     $('letterVoiceRecord').onclick=async()=>{
@@ -53,12 +54,12 @@
         recording.onstop=()=>{
           if(seq!==generation)return;
           const elapsed=Date.now()-started;release();recorder=null;busy=false;
-          if(failed||elapsed>61000){status('录音中断、超时或文件过大，请重新录制。');render();return;}
+          if(failed||elapsed>MAX_MS+1000){status('录音中断、超时或文件过大，请重新录制。');render();return;}
           const blob=new Blob(chunks,{type:recording.mimeType});
-          if(blob.size)setAudio(blob,Math.min(60000,elapsed));else {status('没有录到声音，请重试。');render();}
+          if(blob.size)setAudio(blob,Math.min(MAX_MS,elapsed));else {status('没有录到声音，请重试。');render();}
         };
         recording.start(250);render();status('正在录音…离开此步骤会取消本次录音。');
-        timer=setInterval(()=>{const seconds=Math.min(60,Math.floor((Date.now()-started)/1000));$('letterVoiceTimer').textContent=`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')} / 01:00`;if(seconds>=60)stop();},200);
+        timer=setInterval(()=>{const seconds=Math.min(MAX_MS/1000,Math.floor((Date.now()-started)/1000));$('letterVoiceTimer').textContent=`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')} / 00:20`;if(seconds>=MAX_MS/1000)stop();},200);
       }catch(e){if(seq!==generation)return;release();recorder=null;busy=false;status(e.name==='NotAllowedError'?'麦克风未获授权，请在浏览器中允许录音，或上传已有音频。':'无法启动录音，请重试或上传音频。');render();}
     };
     $('letterVoiceStop').onclick=stop;
@@ -73,7 +74,7 @@
         if(!AudioContext)throw Error('浏览器无法读取音频，请换 Safari / Chrome 打开。');
         context=new AudioContext();const decoded=await context.decodeAudioData(await file.arrayBuffer());
         if(seq!==generation)return;
-        if(!Number.isFinite(decoded.duration)||decoded.duration<=0||decoded.duration>60)throw Error('请选择 60 秒以内的音频。');
+        if(!Number.isFinite(decoded.duration)||decoded.duration<=0||decoded.duration>MAX_MS/1000)throw Error('请选择 20 秒以内的音频。');
         setAudio(file,decoded.duration*1000);
       }catch(e){if(seq===generation)status(e.message?.includes('请')?e.message:'无法读取这个音频，请选择 MP3、M4A、WAV、WebM 或 OGG。');}
       finally{await context?.close().catch(()=>{});if(seq===generation){busy=false;render();}}
