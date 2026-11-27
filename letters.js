@@ -7,7 +7,8 @@
     { id: 'moments', title: '满怀期待的相遇', description: '从初次相遇到巡演现场，收藏每次见面，也期待下一次相逢' },
     { id: 'wishes', title: '关于你', description: '想对你说的心里话与温柔祝福' },
     { id: 'free', title: '系一只心愿气球', description: '把愿望、近况和此刻想说的话，轻轻系在一只气球上' },
-    { id: 'artwork', title: '手写信与手绘', description: '上传一封亲笔写下的信，或一幅为他画的画', artwork: true }
+    { id: 'artwork', title: '手写信与手绘', description: '上传一封亲笔写下的信，或一幅为他画的画', artwork: true },
+    { id: 'voice', title: '语音留言', description: '留一段声音，把想对他说的话亲口说出来', voice: true }
   ];
   const $ = selector => root.querySelector(selector);
   const escape = value => String(value).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -23,7 +24,7 @@
     moments: ['第一次见到 AIR，或走进他的现场，是在哪座城市、什么时候？', '哪一场巡演、哪首歌或哪段互动，让你至今难忘？', '下一次相遇，你最期待什么？有什么话想在见面时告诉他？'],
     wishes: ['对 AIR 的初印象和现印象？', '如果用一种颜色 / 一种动物 / 一个词来形容 AIR，会是什么？为什么？', '有什么祝福，想亲口对他说？'],
     free: ['不必围绕特定话题，也不用想好一个开头。', '如果能系一只心愿气球，你想把什么愿望或祝福送给 AIR？', '也可以分享近况、感受，或一直想对他说的一句话。'],
-    artwork: []
+    artwork: [], voice: []
   };
   root.innerHTML = `
     <div class="letters-shell">
@@ -32,25 +33,30 @@
         <div class="letter-welcome-copy"><span class="letter-kicker letter-identity"><img src="assets/letters/logo-heart.svg" alt="">A LETTER TO AIR</span><h1>陪你千里又万里</h1><p>我们想把每一份真心的寄语与祝愿收集起来，送到艾热手中。愿他知道，在音乐与人生的路上，有许多人真心爱他、支持他。谢谢你愿意把这份心意交给我们。</p><div class="letter-actions"><button class="letter-primary" id="letterStart">我要写寄语</button><button class="letter-link" id="letterBrowse">大家的寄语 ↓</button></div></div>
         <div class="letter-cover"><p class="letter-cover-label">歌迷寄语合集 · 封面</p><div class="letter-cover-stage"><img src="assets/letters/cover.png" width="1275" height="1800" alt="陪你千里又万里：一些想对你说的话，艾热的歌迷留言集封面" fetchpriority="high"></div></div>
       </div>
-      <section class="letter-wall" id="letterWall"><div class="letter-wall-heading"><div><span class="letter-kicker">LETTERS TOGETHER</span><h2>大家的寄语</h2><p>这里收录愿意公开、并已审核通过的寄语。</p></div><button class="letter-link" id="letterRefresh">刷新 ↻</button></div><div class="letter-grid" id="letterGrid"></div><p class="letter-empty" id="letterEmpty" role="status"></p><p class="letter-error" id="letterWallError" role="alert"></p><button class="letter-secondary" id="letterMore" hidden>再读一些 ↓</button></section>
+      <section class="letter-wall" id="letterWall"><div class="letter-wall-heading"><div><span class="letter-kicker">LETTERS TOGETHER</span><h2>大家的寄语</h2><p>这里收录愿意公开、并已审核通过的寄语。</p></div><button class="letter-link" id="letterRefresh">刷新 ↻</button></div><div class="letter-wall-tabs" aria-label="寄语类型"><button class="letter-secondary" id="letterTextTab" aria-pressed="true">文字与图片</button><button class="letter-secondary" id="letterVoiceTab" aria-pressed="false">语音留言</button></div><div class="letter-grid" id="letterGrid"></div><p class="letter-empty" id="letterEmpty" role="status"></p><p class="letter-error" id="letterWallError" role="alert"></p><button class="letter-secondary" id="letterMore" hidden>再读一些 ↓</button></section>
     </div>
-    <div class="letter-flow-card" data-letter-step="category" hidden><div class="letter-step-heading"><span class="letter-kicker">第一步 · 选择章节</span><h2 tabindex="-1">想把心意写在哪个章节？</h2><p>每次选择一个章节并提交一封寄语。提交成功后，可以返回这里继续选择其他章节。</p></div><div class="letter-category-list">${categories.filter(c=>!c.artwork).map((c,i) => `<button class="letter-category" data-category="${c.id}" aria-pressed="false"><span class="number">0${i+1}</span><span><strong>${c.title}</strong><small>${c.description}</small></span><span class="check">选择此章节</span></button>`).join('')}</div><section class="letter-artwork-section" aria-label="手写信与手绘"><p class="letter-kicker">另一种表达心意的方式</p><button class="letter-category letter-artwork-choice" data-category="artwork" aria-pressed="false"><span class="number" aria-hidden="true">✎</span><span><strong>手写信与手绘</strong><small>上传一封亲笔写下的信，或一幅为他画的画</small></span><span class="check">选择此章节</span></button></section><div class="letter-step-actions"><button class="letter-link" data-step="welcome">← 返回封面</button><button class="letter-primary" id="letterContinue" disabled>继续填写　 ↗</button></div></div>
+    <div class="letter-flow-card" data-letter-step="category" hidden><div class="letter-step-heading"><span class="letter-kicker">第一步 · 选择章节</span><h2 tabindex="-1">想把心意写在哪个章节？</h2><p>每次选择一个章节并提交一封寄语。提交成功后，可以返回这里继续选择其他章节。</p></div><div class="letter-category-list">${categories.filter(c=>!c.artwork&&!c.voice).map((c,i) => `<button class="letter-category" data-category="${c.id}" aria-pressed="false"><span class="number">0${i+1}</span><span><strong>${c.title}</strong><small>${c.description}</small></span><span class="check">选择此章节</span></button>`).join('')}</div><section class="letter-artwork-section" aria-label="另一种表达心意的方式"><p class="letter-kicker">另一种表达心意的方式</p><button class="letter-category letter-artwork-choice" data-category="artwork" aria-pressed="false"><span class="number" aria-hidden="true">✎</span><span><strong>手写信与手绘</strong><small>上传一封亲笔写下的信，或一幅为他画的画</small></span><span class="check">选择此章节</span></button><button class="letter-category letter-artwork-choice letter-voice-choice" data-category="voice" aria-pressed="false"><span class="number" aria-hidden="true">♫</span><span><strong>语音留言</strong><small>留一段声音，把想对他说的话亲口说出来</small></span><span class="check">选择此章节</span></button></section><div class="letter-step-actions"><button class="letter-link" data-step="welcome">← 返回封面</button><button class="letter-primary" id="letterContinue" disabled>继续填写　 ↗</button></div></div>
     <div class="letter-flow-card" data-letter-step="write" hidden><div class="letter-step-heading"><span class="letter-kicker" id="letterWriteKicker">第二步 · 写下寄语</span><h2 tabindex="-1" id="letterWriteTitle">把心里的话告诉他</h2><p id="letterCategoryLabel"></p></div><form class="letter-form" id="letterForm"><fieldset id="letterFields">
       <div class="letter-field" id="letterNicknameField"><label id="letterNicknameLabel" for="letterNickname">昵称 <b>*</b></label><input id="letterNickname" type="text" autocomplete="nickname" required maxlength="60" placeholder="填写你的昵称" aria-describedby="letterNicknameHelp"><div class="letter-help" id="letterNicknameHelp">最多 30 字，可以使用网名。选择匿名展示时，昵称仅管理员可见。</div></div>
       <div class="letter-field" id="letterMessageField"><label id="letterMessageLabel" for="letterMessage">歌迷寄语 <b>*</b></label><div class="letter-prompts" id="letterPromptBox"><strong>还不知道从何说起？</strong><p>这些提示词也许能给你一些灵感，挑喜欢的话题写就好。</p><ul id="letterPrompts"></ul></div><textarea id="letterMessage" required placeholder="把想对他说的话写在这里……" aria-describedby="letterCount"></textarea><span class="letter-count" id="letterCount" aria-live="polite">0/1000 字</span></div>
       <div class="letter-field" id="letterPhotoField"><label id="letterPhotoLabel" for="letterPhoto">手写签名 <span class="letter-help">可选 · 1 张</span></label><div class="letter-upload"><div class="letter-upload-row"><span class="letter-upload-icon" aria-hidden="true">↥</span><div class="letter-upload-copy"><strong id="letterPhotoTitle">添加手写签名图片</strong><small id="letterPhotoHelp">支持 JPG / PNG / WebP；最多 0.5 MB，请裁剪后上传签名</small></div><button class="letter-pick" id="letterPickPhoto" type="button">选择图片</button><input id="letterPhoto" type="file" accept="image/jpeg,image/png,image/webp" hidden></div><img id="letterPhotoPreview" alt="已选择的图片" hidden><button class="letter-link" id="letterRemovePhoto" type="button" hidden>移除图片</button><p id="letterPhotoStatus" role="status"></p></div></div>
+      <div class="letter-field" id="letterVoiceField" hidden><label>语音留言 <b>*</b> <span class="letter-help">1 条</span></label><div class="letter-upload letter-voice-upload"><div class="letter-upload-row"><span class="letter-upload-icon" aria-hidden="true">♫</span><div class="letter-upload-copy"><strong>录下想对他说的话</strong><small>支持直接录音或上传 MP3 / M4A / WAV / WebM / OGG，最多 60 秒、5 MB</small></div><button class="letter-pick" id="letterVoicePick" type="button">选择音频</button><input id="letterVoiceFile" type="file" accept="audio/*,.mp3,.m4a,.wav,.webm,.ogg" hidden></div><div class="letter-voice-controls"><output id="letterVoiceTimer">00:00 / 01:00</output><button class="letter-secondary" id="letterVoiceRecord" type="button">开始录音</button><button class="letter-secondary" id="letterVoiceStop" type="button" hidden>停止录音</button></div><audio id="letterVoicePreview" controls preload="metadata" hidden aria-label="试听你的语音留言"></audio><button class="letter-link" id="letterVoiceRemove" type="button" hidden>移除语音 / 重新录制</button><p id="letterVoiceStatus" class="letter-help" role="status">最多 60 秒 · 5 MB 以内</p></div></div>
       <div class="letter-sharing" aria-label="公开与署名设置"><label class="letter-toggle"><input id="letterPublic" type="checkbox" aria-describedby="letterVisibilityHelp"><span id="letterPublicLabel">将留言公开到平台</span></label><p class="letter-help" id="letterVisibilityHelp">允许管理员审核后公开留言和图片</p><div id="letterAnonymousChoice" hidden><label class="letter-toggle"><input id="letterUseAnonymous" type="checkbox"><span>匿名展示为「热气球」</span></label></div>
       <p class="letter-help" id="letterAnonymousHint" hidden>公开时署名为「热气球」，填写的昵称或 ID 仅管理员可见。</p>
       </div>
       <div class="letter-field" id="letterRegionField"><label for="letterRegionGroup">所在地 <span class="letter-help">可选</span></label><div class="letter-region-row"><select id="letterRegionGroup"><option value="">不填写所在地</option><option value="domestic">国内省份 / 地区</option><option value="overseas">海外国家 / 地区</option></select><div id="letterRegionDetails" hidden><input id="letterRegionSearch" type="search" list="letterRegionOptions" autocomplete="off" aria-label="选择或搜索所在地" aria-describedby="letterRegionResults" placeholder="选择或输入省份 / 地区"><datalist id="letterRegionOptions"></datalist><input id="letterRegion" type="hidden"></div></div><p id="letterRegionResults" class="letter-help" role="status" aria-live="polite"></p></div>
       <div class="letter-honeypot" aria-hidden="true"><label>Website<input id="letterWebsite" type="text" tabindex="-1" autocomplete="off"></label></div>
       </fieldset><div id="letterChallenge"></div><p class="letter-error" id="letterSubmitError" role="alert"></p><button class="letter-link" id="letterRetryChallenge" type="button" hidden>重新加载投稿服务 ↻</button><button type="submit" class="letter-primary" id="letterSubmit" disabled>提交寄语　 ↗</button><p class="letter-help">提交后由管理员审核，并遵循你选择的公开方式。请在提交前确认内容。</p></form><div class="letter-step-actions"><button class="letter-link" id="letterBackCategory" data-step="category">← 重新选择章节</button></div></div>
-    <div data-letter-step="success" hidden><div class="letter-success"><h2 tabindex="-1" id="letterSuccessHeading">寄语提交成功</h2><p>你的心意已收下，正在等待管理员审核。</p><div class="letter-success-actions"><button class="letter-primary" id="letterOpenReceipt">查看我的信笺</button><button class="letter-secondary" id="letterReturnWall">返回寄语墙</button></div></div></div>
+    <div data-letter-step="success" hidden><div class="letter-success"><h2 tabindex="-1" id="letterSuccessHeading">寄语提交成功</h2><p>你的心意已收下，正在等待管理员审核。</p><div class="letter-success-actions"><button class="letter-primary" id="letterVoiceAgain" hidden>继续选择章节</button><button class="letter-primary" id="letterOpenReceipt">查看我的信笺</button><button class="letter-secondary" id="letterReturnWall">返回寄语墙</button></div></div></div>
     <div class="letter-note" id="letterLocal" hidden>本地预览 · 投稿和审核仅保存在这台电脑，尚未发布到线上。</div>
     </div><dialog class="letter-lightbox" id="letterLightbox" aria-label="寄语照片"><button aria-label="关闭照片">×</button><img alt="寄语附图"><p class="letter-image-status" id="letterLightboxStatus" role="status"></p></dialog>
-    <dialog class="letter-detail" id="letterDetail" aria-labelledby="letterDetailTitle"><button class="letter-dialog-close" id="letterDetailClose" aria-label="关闭寄语详情">×</button><h2 id="letterDetailTitle"></h2><div id="letterDetailMeta" class="letter-meta"></div><p id="letterDetailMessage"></p><img id="letterDetailPhoto" alt="这封寄语的照片" hidden><p class="letter-image-status" id="letterDetailImageStatus" role="status"></p></dialog>
+    <dialog class="letter-detail" id="letterDetail" aria-labelledby="letterDetailTitle"><button class="letter-dialog-close" id="letterDetailClose" aria-label="关闭寄语详情">×</button><h2 id="letterDetailTitle"></h2><div id="letterDetailMeta" class="letter-meta"></div><p id="letterDetailMessage"></p><img id="letterDetailPhoto" alt="这封寄语的照片" hidden><audio id="letterDetailVoice" controls preload="none" hidden aria-label="完整语音留言"></audio><p class="letter-image-status" id="letterDetailImageStatus" role="status"></p></dialog>
     <dialog class="letter-receipt-dialog" id="letterSuccessDialog" aria-labelledby="letterSuccessTitle"><button class="letter-dialog-close" id="letterCloseReceipt" aria-label="关闭成功提示">×</button><span class="letter-receipt-check" aria-hidden="true">✓</span><h2 id="letterSuccessTitle" tabindex="-1" autofocus>寄语提交成功</h2><p class="letter-receipt-intro">感谢你对艾热的爱。可右键或长按下方图片保存这封信笺。</p><img id="letterReceiptImage" alt="本次提交的寄语信笺"><p id="letterReceiptError" class="letter-error" role="status" hidden>寄语已提交成功，但信笺图片生成失败。你可以保存下面的文字，无需再次提交。</p><p id="letterReceiptFallback" hidden></p><a class="letter-secondary letter-download" id="letterDownload" download>下载信笺 JPG</a><div class="letter-receipt-actions"><button class="letter-secondary" id="letterWriteAgain">继续选择章节</button><button class="letter-primary" id="letterDone">返回寄语墙</button></div></dialog>`;
 
+  let voiceConfig=null,voiceAttachment=null,wallKind='letters';
+  const isVoice=()=>category==='voice';
+  const isMedia=()=>isArtwork()||isVoice();
+  voiceAttachment=window.AirLetterVoice?.mount(root,()=>{changed();refreshSubmit();});
   async function api(url, options) {
     const response = await fetch(url, { cache: 'no-store', ...options });
     if (!response.headers.get('content-type')?.includes('application/json')) throw Error('寄语服务暂未连接，请稍后再试。');
@@ -77,7 +83,7 @@
   }
   function setStep(value) {
     step = value;
-    if (value !== 'write') { challengeGeneration++; challengeBusy = false; }
+    if (value !== 'write') { voiceAttachment?.suspend(); challengeGeneration++; challengeBusy = false; }
     root.querySelectorAll('[data-letter-step]').forEach(el => el.hidden = el.dataset.letterStep !== value);
     window.scrollTo({ top: 0, behavior: 'instant' });
     $(`[data-letter-step="${value}"] h2`)?.focus({ preventScroll: true });
@@ -91,23 +97,25 @@
   }
   const isArtwork = () => category === 'artwork';
   function updateFormKind() {
-    const art=isArtwork();
-    if(art) $('#letterMessageField').before($('#letterPhotoField'));
+    const art=isArtwork(),voice=isVoice(),media=art||voice;
+    $('#letterPhotoField').hidden=voice;$('#letterPhoto').disabled=voice;$('#letterVoiceField').hidden=!voice;
+    if(voice)$('#letterMessageField').before($('#letterVoiceField'));
+    else if(art) $('#letterMessageField').before($('#letterPhotoField'));
     else $('#letterPhotoField').before($('#letterMessageField'));
-    $('#letterWriteKicker').textContent=art?'第二步 · 上传作品':'第二步 · 写下寄语';
-    $('#letterWriteTitle').textContent=art?'把手写的心意交给他':'把心里的话告诉他';
-    $('#letterNicknameLabel').innerHTML=art?'你的 ID <b>*</b>':'昵称 <b>*</b>';
-    $('#letterNickname').placeholder=art?'填写你的 ID / 网名':'填写你的昵称';
-    $('#letterNicknameHelp').textContent=art?'最多 30 字，可以填写社交平台 ID 或网名。匿名展示时，ID 仅管理员可见。':'最多 30 字，可以使用网名。选择匿名展示时，昵称仅管理员可见。';
-    $('#letterRegionField').hidden=art;$('#letterRegion').disabled=art;
-    $('#letterMessageLabel').innerHTML=art?'附言 <span class="letter-help">选填</span>':'歌迷寄语 <b>*</b>';
-    $('#letterMessage').required=!art;$('#letterMessage').placeholder=art?'可以介绍这封信或这幅画，也可以留空……':'把想对他说的话写在这里……';
-    $('#letterPromptBox').hidden=art;
+    $('#letterWriteKicker').textContent=voice?'第二步 · 留下声音':art?'第二步 · 上传作品':'第二步 · 写下寄语';
+    $('#letterWriteTitle').textContent=voice?'把声音里的心意交给他':art?'把手写的心意交给他':'把心里的话告诉他';
+    $('#letterNicknameLabel').innerHTML=media?'你的 ID <b>*</b>':'昵称 <b>*</b>';
+    $('#letterNickname').placeholder=media?'填写你的 ID / 网名':'填写你的昵称';
+    $('#letterNicknameHelp').textContent=media?'最多 30 字，可以填写社交平台 ID 或网名。匿名展示时，ID 仅管理员可见。':'最多 30 字，可以使用网名。选择匿名展示时，昵称仅管理员可见。';
+    $('#letterRegionField').hidden=media;$('#letterRegion').disabled=media;
+    $('#letterMessageLabel').innerHTML=media?'附言 <span class="letter-help">选填</span>':'歌迷寄语 <b>*</b>';
+    $('#letterMessage').required=!media;$('#letterMessage').placeholder=voice?'可以补充这段声音背后的故事，也可以留空……':art?'可以介绍这封信或这幅画，也可以留空……':'把想对他说的话写在这里……';
+    $('#letterPromptBox').hidden=media;
     $('#letterPhotoLabel').innerHTML=art?'作品图片 <b>*</b> <span class="letter-help">1 张</span>':'手写签名 <span class="letter-help">可选 · 1 张</span>';
     $('#letterPhotoTitle').textContent=art?'上传清晰、完整的手写信或手绘':'添加手写签名图片';
     $('#letterPhotoHelp').textContent=art?'支持 JPG / PNG / WebP；每次 1 张，最多 12 MB、4000 万像素。保留像素尺寸，生成清晰版与预览图':'支持 JPG / PNG / WebP；最多 0.5 MB，请裁剪后上传签名';
-    $('#letterPublicLabel').textContent=art?'将作品公开到平台':'将留言公开到平台';
-    $('#letterSubmit').textContent=art?'提交作品　 ↗':'提交寄语　 ↗';
+    $('#letterPublicLabel').textContent=voice?'将语音公开到平台':art?'将作品公开到平台':'将留言公开到平台';
+    $('#letterSubmit').textContent=voice?'提交语音　 ↗':art?'提交作品　 ↗':'提交寄语　 ↗';
     updatePreferences();
   }
   function updateCount() {
@@ -116,8 +124,8 @@
     $('#letterCount').classList.toggle('over-limit', count > 1000);
   }
   function changed() { requestKey = crypto.randomUUID(); updateCount(); }
-  function needsChallenge() { return config?.turnstileRequired === true; }
-  function refreshSubmit() { $('#letterSubmit').disabled = imageBusy || submitting || challengeBusy || !config?.available || (needsChallenge() && !token); }
+  function needsChallenge() { return !isVoice() && config?.turnstileRequired === true; }
+  function refreshSubmit() { $('#letterSubmit').disabled = imageBusy || submitting || challengeBusy || (isVoice()?(!voiceConfig?.available||!voiceAttachment?.data||voiceAttachment.busy):(!config?.available||(needsChallenge()&&!token))); }
   const nameMode = () => $('#letterPublic').checked && $('#letterUseAnonymous').checked ? 'anonymous' : 'nickname';
   const visibility = () => $('#letterPublic').checked ? 'public' : 'private';
   function updatePreferences() {
@@ -127,7 +135,7 @@
     $('#letterUseAnonymous').disabled = isPrivate;
     const anonymous = nameMode() === 'anonymous';
     $('#letterAnonymousHint').hidden = !anonymous;
-    $('#letterVisibilityHelp').textContent = '允许管理员审核后公开留言和图片';
+    $('#letterVisibilityHelp').textContent = isVoice()?'允许管理员审核后公开语音和附言。匿名署名不会隐藏声音中透露的身份。':'允许管理员审核后公开留言和图片';
   }
   let regionOptions=[];
   const commonCountries=['US','GB','AU','CA','JP','KR','SG','NZ','DE','FR','MY','RU'];
@@ -135,7 +143,7 @@
     const group=$('#letterRegionGroup').value, input=$('#letterRegionSearch');
     const overseas=group==='overseas', query=input.value.trim().toLocaleLowerCase();
     $('#letterRegionDetails').hidden=!group;
-    $('#letterRegion').disabled=!group||isArtwork();
+    $('#letterRegion').disabled=!group||isMedia();
     input.placeholder=overseas?'选择或搜索国家，如英国 / GB':'选择或输入省份 / 地区';
     const available=group?regionOptions.filter(row=>row.group===(overseas?'海外国家 / 地区':'国内省级地区')):[];
     const matching=available.filter(row=>query?row.label.toLocaleLowerCase().includes(query)||row.value.toLocaleLowerCase().includes(query):!overseas||commonCountries.includes(row.value));
@@ -155,13 +163,14 @@
   $('#letterRegionSearch').onchange=()=>{renderRegions();changed();};
   function validate() {
     const count = Array.from($('#letterMessage').value.trim()).length, name = Array.from($('#letterNickname').value.trim()).length;
-    if (!name || name > 30) throw Error(isArtwork()?'ID 请填写 1～30 字。':'昵称请填写 1～30 字。');
-    if ((!isArtwork() && !count) || count > 1000) throw Error(isArtwork()?'附言最多填写 1000 字。':'寄语请填写 1～1000 字。');
+    if (!name || name > 30) throw Error(isMedia()?'ID 请填写 1～30 字。':'昵称请填写 1～30 字。');
+    if ((!isMedia() && !count) || count > 1000) throw Error(isMedia()?'附言最多填写 1000 字。':'寄语请填写 1～1000 字。');
     if (!category) throw Error('请先选择章节。');
-    if (!isArtwork() && $('#letterRegionGroup').value && $('#letterRegionSearch').value.trim() && !$('#letterRegion').value) throw Error('请从建议中选择完整的所在地，或将所在地留空。');
+    if (!isMedia() && $('#letterRegionGroup').value && $('#letterRegionSearch').value.trim() && !$('#letterRegion').value) throw Error('请从建议中选择完整的所在地，或将所在地留空。');
+    if(isVoice()&&(!voiceAttachment?.data||voiceAttachment.busy))throw Error('请先录制或上传一条语音，试听后再提交。');
     if (imageBusy) throw Error('照片正在处理，请稍等。');
     if (isArtwork() && !photo) throw Error('请上传一张手写信或手绘图片。');
-    if (!isArtwork() && photo?.size>0.5*1024*1024) throw Error('手写签名不能超过 0.5 MB，请裁剪后再上传。');
+    if (!isMedia() && photo?.size>0.5*1024*1024) throw Error('手写签名不能超过 0.5 MB，请裁剪后再上传。');
   }
   $('#letterWriteAgain').onclick = () => { $('#letterSuccessDialog').close(); setStep('category'); };
   $('#letterPickPhoto').onclick = () => $('#letterPhoto').click();
@@ -170,7 +179,8 @@
   $('#letterBrowse').onclick = () => $('#letterWall').scrollIntoView({ behavior: 'smooth' });
   root.querySelectorAll('[data-step]').forEach(button => button.onclick = () => { if (!submitting) setStep(button.dataset.step); });
   root.querySelectorAll('.letter-category').forEach(button => button.onclick = () => {
-    if((category==='artwork')!==(button.dataset.category==='artwork')){imageGeneration++;imageBusy=false;clearPhoto();$('#letterPhoto').value='';refreshSubmit();}
+    if(category!==button.dataset.category)voiceAttachment?.clear();
+    if(category!==button.dataset.category&&(isMedia()||['artwork','voice'].includes(button.dataset.category))){imageGeneration++;imageBusy=false;clearPhoto();$('#letterPhoto').value='';refreshSubmit();}
     category = button.dataset.category; changed();
     root.querySelectorAll('.letter-category').forEach(b => { const selected = b === button; b.setAttribute('aria-pressed', String(selected)); b.querySelector('.check').textContent = selected ? '✓ 已选择' : '选择此章节'; });
     $('#letterContinue').disabled = false;
@@ -238,6 +248,14 @@
     if (widget !== null) { window.turnstile?.remove(widget); widget = null; }
     try {
       // Refresh when entering the form so changes to optional verification take effect.
+      if(isVoice()){
+        if(!voiceAttachment)throw Error('录音组件未加载，请刷新页面重试。');
+        const settings=await api('/api/voice/config',{signal:AbortSignal.timeout(15000)});
+        if(!current())return;
+        voiceConfig=settings;
+        if(!settings.available)throw Error('语音投稿暂未开放，可以先录音试听；稍后点击重新加载。');
+        return;
+      }
       const settings = await loadConfig();
       if (!current()) return;
       updateRegions(settings);
@@ -259,7 +277,7 @@
       });
     } catch(e) {
       if (current()) {
-        config = null;
+        if(isVoice())voiceConfig=null;else config = null;
         $('#letterSubmitError').textContent = e.name === 'TimeoutError' ? '投稿配置加载超时，请重试。' : e.message;
         $('#letterRetryChallenge').hidden = false;
       }
@@ -274,28 +292,32 @@
     try {
       validate();
       if (challengeBusy) throw Error('投稿配置正在加载，请稍等。');
-      if (!config?.available) throw Error('投稿服务暂未开放，请稍后再来。');
+      if (!(isVoice()?voiceConfig:config)?.available) throw Error('投稿服务暂未开放，请稍后再来。');
       if (needsChallenge() && !token) throw Error('请先完成人机验证。');
       submitting = true; refreshSubmit(); $('#letterFields').disabled = true; $('#letterBackCategory').disabled = true; $('#letterSubmit').textContent = '正在寄出…';
       const body = new FormData();
-      for (const [key,value] of Object.entries({ nickname: $('#letterNickname').value.trim(), nameMode: nameMode(), region: isArtwork() ? '' : $('#letterRegion').value, visibility: visibility(), message: $('#letterMessage').value.trim(), category, requestKey, turnstile:token, website:$('#letterWebsite').value })) body.append(key,value);
-      if (photo) body.append('image',photo,'photo.jpg');
-      if (previewPhoto) body.append('preview',previewPhoto,'preview.jpg');
-      const result = await api('/api/letters', { method:'POST',body,signal:AbortSignal.timeout(120000) });
-      $('#letterSuccessHeading').textContent=$('#letterSuccessTitle').textContent=isArtwork()?'作品提交成功':'寄语提交成功';
+      for (const [key,value] of Object.entries({ nickname: $('#letterNickname').value.trim(), nameMode: nameMode(), region: isMedia() ? '' : $('#letterRegion').value, visibility: visibility(), message: $('#letterMessage').value.trim(), category, requestKey, turnstile:token, website:$('#letterWebsite').value })) body.append(key,value);
+      if (isVoice()){body.append('audio',voiceAttachment.data.blob,'recording');body.append('durationMs',String(voiceAttachment.data.durationMs));}
+      if (!isVoice()&&photo) body.append('image',photo,'photo.jpg');
+      if (!isVoice()&&previewPhoto) body.append('preview',previewPhoto,'preview.jpg');
+      const result = await api(isVoice()?'/api/voice/messages':'/api/letters', { method:'POST',headers:isVoice()?{'X-Air-Voice':'1'}:{},body,signal:AbortSignal.timeout(120000) });
+      $('#letterSuccessHeading').textContent=$('#letterSuccessTitle').textContent=isVoice()?'语音提交成功':isArtwork()?'作品提交成功':'寄语提交成功';
 
-      createReceipt({ id: result.id, nickname: nameMode() === 'anonymous' ? '热气球' : $('#letterNickname').value.trim(), message: $('#letterMessage').value.trim(), category: title(category), created_at: result.created_at, region: isArtwork() ? '' : (config.regions || []).find(row=>row.value===$('#letterRegion').value)?.label || '' });
+      $('#letterOpenReceipt').hidden=isVoice();$('#letterVoiceAgain').hidden=!isVoice();
+      if(!isVoice())createReceipt({ id: result.id, nickname: nameMode() === 'anonymous' ? '热气球' : $('#letterNickname').value.trim(), message: $('#letterMessage').value.trim(), category: title(category), created_at: result.created_at, region: isArtwork() ? '' : (config.regions || []).find(row=>row.value===$('#letterRegion').value)?.label || '' });
       setStep('success');
-      if (location.hash.split('/')[0] === '#messages') openReceipt();
-      $('#letterForm').reset(); updatePreferences(); clearPhoto(); requestKey = crypto.randomUUID();
+      if (!isVoice()&&location.hash.split('/')[0] === '#messages') openReceipt();
+      $('#letterForm').reset(); updatePreferences(); clearPhoto(); voiceAttachment?.clear(); requestKey = crypto.randomUUID();
     } catch(e) { $('#letterSubmitError').textContent = e.name === 'TimeoutError' ? '网络超时，可再次点击提交；相同内容不会重复保存。' : e.message; if (widget !== null) { token = ''; window.turnstile.reset(widget); } }
-    finally { submitting = false; refreshSubmit(); $('#letterFields').disabled = false; $('#letterBackCategory').disabled = false; $('#letterSubmit').textContent = isArtwork() ? '提交作品　 ↗' : '提交寄语　 ↗'; }
+    finally { submitting = false; refreshSubmit(); $('#letterFields').disabled = false; $('#letterBackCategory').disabled = false; $('#letterSubmit').textContent = isVoice()?'提交语音　 ↗':isArtwork() ? '提交作品　 ↗' : '提交寄语　 ↗'; }
   };
   function returnToWall() {
     if ($('#letterSuccessDialog').open) $('#letterSuccessDialog').close();
+    if(isVoice())wallKind='voice';
     setStep('welcome');
     $('#letterWall').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+  $('#letterVoiceAgain').onclick=()=>setStep('category');
   $('#letterDone').onclick = returnToWall;
   $('#letterReturnWall').onclick = returnToWall;
   function openReceipt() { $('#letterSuccessDialog').showModal(); $('#letterSuccessDialog').scrollTop = 0; $('#letterSuccessTitle').focus({ preventScroll: true }); }
@@ -355,27 +377,32 @@
     }
   }
   async function loadWall(reset) {
+    $('#letterTextTab').setAttribute('aria-pressed',String(wallKind==='letters'));$('#letterVoiceTab').setAttribute('aria-pressed',String(wallKind==='voice'));
     const generation = ++wallGeneration, offset = reset ? 0 : nextOffset;
     if (offset === null) return;
-    if (reset) {$('#letterGrid').replaceChildren();wallRecords.clear();}
+    if (reset) {root.querySelectorAll('#letterGrid audio').forEach(a=>a.pause());$('#letterGrid').replaceChildren();wallRecords.clear();}
     $('#letterEmpty').textContent = '正在读取寄语…'; $('#letterWallError').textContent = ''; $('#letterMore').disabled = true;
     try {
-      const data = await api(`/api/letters?offset=${offset}`);
+      const data = await api(wallKind==='voice'?`/api/voice/messages?offset=${offset}`:`/api/letters?offset=${offset}`);
       if (generation !== wallGeneration) return;
       let priorityImages=0;
-      for (const row of data.letters) {
+      const rows=wallKind==='voice'?data.rows.map(row=>({...row,category:'voice'})):data.letters;
+      for (const row of rows) {
         const article = document.createElement('article'); article.className = 'letter-card'+(row.category==='artwork'?' letter-artwork-card':'');
         wallRecords.set(row.id,row);
-        article.innerHTML = `<p class="letter-card-chapter">${escape(title(row.category))}</p>${row.message?`<p class="letter-excerpt">${escape(row.message)}</p>`:""}${row.imageUrl ? `<button class="letter-photo-button" data-photo="${escape(row.fullImageUrl||row.imageUrl)}" aria-label="放大 ${escape(row.nickname)} 的照片"><span class="letter-image-frame ${row.category==='artwork'?'is-artwork':'is-signature'}"><img src="${escape(row.imageUrl)}" alt="${escape(row.nickname)} 的照片" loading="${reset&&priorityImages++<2?'eager':'lazy'}" decoding="async"></span></button>` : ''}<footer><span>From. ${escape(row.nickname)}</span><span class="letter-meta"><time datetime="${escape(row.created_at)}">${formatWallDate(row.created_at)}</time></span></footer><button class="letter-link letter-read" data-letter="${escape(row.id)}">${row.category==='artwork'?'放大查看作品':'阅读完整寄语'} ↗</button>`;
+        article.innerHTML = `<p class="letter-card-chapter">${escape(title(row.category))}</p>${row.message?`<p class="letter-excerpt">${escape(row.message)}</p>`:""}${row.audioUrl?`<audio controls preload="none" src="${escape(row.audioUrl)}" aria-label="${escape(row.nickname)}的语音留言"></audio>`:''}${row.imageUrl ? `<button class="letter-photo-button" data-photo="${escape(row.fullImageUrl||row.imageUrl)}" aria-label="放大 ${escape(row.nickname)} 的照片"><span class="letter-image-frame ${row.category==='artwork'?'is-artwork':'is-signature'}"><img src="${escape(row.imageUrl)}" alt="${escape(row.nickname)} 的照片" loading="${reset&&priorityImages++<2?'eager':'lazy'}" decoding="async"></span></button>` : ''}<footer><span>From. ${escape(row.nickname)}</span><span class="letter-meta"><time datetime="${escape(row.created_at)}">${formatWallDate(row.created_at)}</time></span></footer><button class="letter-link letter-read" data-letter="${escape(row.id)}">${row.category==='voice'?'查看语音与附言':row.category==='artwork'?'放大查看作品':'阅读完整寄语'} ↗</button>`;
         $('#letterGrid').append(article);window.AirLetterImages?.observe(article);
       }
-      $('#letterEmpty').textContent = data.total ? '' : '还没有公开寄语。你可以先写下自己的心意。';
+      $('#letterEmpty').textContent = (wallKind==='voice'?(offset+rows.length):data.total) ? '' : wallKind==='voice'?'还没有公开语音。你可以先留下自己的声音。':'还没有公开寄语。你可以先写下自己的心意。';
       nextOffset = data.nextOffset; $('#letterMore').hidden = nextOffset === null;
     } catch(e) { if (generation === wallGeneration) { $('#letterEmpty').textContent = ''; $('#letterWallError').textContent = e.message; $('#letterMore').hidden = true; } }
     finally { if (generation === wallGeneration) $('#letterMore').disabled = false; }
   }
+  $('#letterTextTab').onclick=()=>{wallKind='letters';loadWall(true);};
+  $('#letterVoiceTab').onclick=()=>{wallKind='voice';loadWall(true);};
+  root.addEventListener('play',event=>{if(event.target.tagName==='AUDIO')root.querySelectorAll('audio').forEach(a=>{if(a!==event.target)a.pause();});},true);
   $('#letterRefresh').onclick = () => loadWall(true); $('#letterMore').onclick = () => loadWall(false);
-  $('#letterDetail').onclose=()=>window.AirLetterImages?.clear($('#letterDetailPhoto'),$('#letterDetailImageStatus'));
+  $('#letterDetail').onclose=()=>{$('#letterDetailVoice').pause();$('#letterDetailVoice').removeAttribute('src');window.AirLetterImages?.clear($('#letterDetailPhoto'),$('#letterDetailImageStatus'));};
   $('#letterLightbox').onclose=()=>window.AirLetterImages?.clear($('#letterLightbox img'),$('#letterLightboxStatus'));
   $('#letterDetailClose').onclick=()=>$('#letterDetail').close();
   $('#letterDetail').onclick=event=>{
@@ -386,10 +413,10 @@
   };
   $('#letterGrid').onclick = event => {
     const detail=event.target.closest('[data-letter]');
-    if(detail){const row=wallRecords.get(detail.dataset.letter);if(!row)return;$('#letterDetailTitle').textContent=`来自 ${row.nickname} 的${row.category==='artwork'?'作品':'寄语'}`;$('#letterDetailMeta').textContent=formatWallDate(row.created_at);$('#letterDetailMessage').textContent=row.message;$('#letterDetailMessage').hidden=!row.message;const img=$('#letterDetailPhoto');img.hidden=!row.imageUrl;if(row.imageUrl)window.AirLetterImages.show(img,row.imageUrl,row.fullImageUrl,$('#letterDetailImageStatus'));else window.AirLetterImages.clear(img,$('#letterDetailImageStatus'));$('#letterDetail').showModal();return;}
+    if(detail){const row=wallRecords.get(detail.dataset.letter);if(!row)return;const audio=$('#letterDetailVoice');audio.pause();audio.hidden=!row.audioUrl;if(row.audioUrl)audio.src=row.audioUrl;else audio.removeAttribute('src');$('#letterDetailTitle').textContent=`来自 ${row.nickname} 的${row.category==='artwork'?'作品':'寄语'}`;$('#letterDetailMeta').textContent=formatWallDate(row.created_at);$('#letterDetailMessage').textContent=row.message;$('#letterDetailMessage').hidden=!row.message;const img=$('#letterDetailPhoto');img.hidden=!row.imageUrl;if(row.imageUrl)window.AirLetterImages.show(img,row.imageUrl,row.fullImageUrl,$('#letterDetailImageStatus'));else window.AirLetterImages.clear(img,$('#letterDetailImageStatus'));$('#letterDetail').showModal();return;}
     const button = event.target.closest('[data-photo]'); if (!button) return; window.AirLetterImages.show($('#letterLightbox img'),button.querySelector('img').src,button.dataset.photo,$('#letterLightboxStatus')); $('#letterLightbox').showModal(); };
   $('#letterLightbox button').onclick = () => $('#letterLightbox').close();
   $('#letterLightbox').onclick = event => { if (event.target === $('#letterLightbox')) $('#letterLightbox').close(); };
-  const onRoute = () => { if (location.hash.split('/')[0] === '#messages') init(); else { if ($('#letterDetail').open) $('#letterDetail').close(); if ($('#letterLightbox').open) $('#letterLightbox').close(); if ($('#letterSuccessDialog').open) $('#letterSuccessDialog').close(); } };
+  const onRoute = () => { if (location.hash.split('/')[0] === '#messages') {init();if(location.hash==='#messages/voice'&&step==='welcome'){root.querySelector('[data-category="voice"]').onclick();setStep('write');}} else { voiceAttachment?.suspend();root.querySelectorAll('audio').forEach(a=>a.pause()); if ($('#letterDetail').open) $('#letterDetail').close(); if ($('#letterLightbox').open) $('#letterLightbox').close(); if ($('#letterSuccessDialog').open) $('#letterSuccessDialog').close(); } };
   window.addEventListener('hashchange', onRoute); onRoute();
 })();

@@ -1,6 +1,8 @@
 # 统一后台审核语音（voice-test 分支）
 
-语音入口：https://voice-test.aircansbeta.pages.dev/voice
+语音入口：https://voice-test.aircansbeta.pages.dev/#messages/voice
+
+正常入口：歌迷寄语 → 我要写寄语 → 另一种表达心意的方式 → 语音留言 → 继续填写。沿用手写信与手绘的 ID、可选附言、公开/匿名设置，将图片字段替换为语音。旧 /voice 地址自动跳转。公开语音位于「大家的寄语」的「语音留言」筛选中。语音投稿独立请求 /api/voice，不依赖文字/图片 DB 和 PHOTOS；后台登录依赖见下文。
 审核入口：https://voice-test.aircansbeta.pages.dev/admin/#voice
 
 登录原有寄语工作台后，选择「语音留言」。主管理员和审核员均可试听、收录、不收录、公开、撤下、重新审核、查看操作记录。私人录音不能发布。语音不进入图文 ZIP/PDF；音频仍只存入独立 VOICE_DB 和 VOICE_FILES。
@@ -29,7 +31,7 @@
 
 `node scripts/serve-voice.mjs` 启动 http://127.0.0.1:4185/admin/#voice 。只监听本机并校验 Host，测试数据库和文件均在 .voice-local，不使用既有 .letters-local。仅本机注入测试管理员身份，不部署到云端。
 
-`node --test tests/voice.test.mjs tests/voice-client.test.mjs tests/letters.test.mjs tests/password-auth.test.mjs tests/admin-client.test.mjs`
+`node --test tests/voice.test.mjs tests/letter-voice.test.mjs tests/letters-client.test.mjs tests/voice-client.test.mjs tests/letters.test.mjs tests/password-auth.test.mjs tests/admin-client.test.mjs`
 
 验证手机录音、试听、重录、提交；后台收录后再发布；撤下后公开播放地址返回 404；停用账号、撤销审核员和退出登录后均不能继续读取私人录音或修改审核状态。
 

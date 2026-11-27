@@ -311,3 +311,12 @@ body:has(#letterSuccessDialog[open]){overflow:hidden}
 .admin-entry .letter-photo-button .letter-image-frame{margin:0}
 
 .letter-photo-button .letter-image-frame.is-loaded,.letter-photo-button .letter-image-frame.is-loaded img{background:transparent}
+
+/* Voice is an attachment in the existing letter flow, alongside artwork. */
+.letter-voice-choice{margin-top:12px}
+.letter-voice-controls{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:20px}
+.letter-voice-controls output{font-size:15px;font-variant-numeric:tabular-nums;letter-spacing:1px;margin-right:auto;color:var(--letter-ink)}
+.letter-voice-upload audio,.letter-card audio,#letterDetailVoice{display:block;width:100%;margin:18px 0}
+.letter-wall-tabs{display:flex;gap:10px;margin:0 0 22px}
+.letter-wall-tabs button[aria-pressed=true]{background:#477f9a;color:#fff;border-color:#477f9a}
+@media(max-width:600px){.letter-voice-upload .letter-upload-row{flex-wrap:wrap}.letter-voice-upload .letter-upload-copy{flex-basis:calc(100% - 60px)}.letter-voice-upload .letter-pick{margin-left:56px}.letter-voice-controls{gap:10px}.letter-voice-controls output{flex-basis:100%}.letter-voice-controls .letter-secondary{min-height:44px}}
