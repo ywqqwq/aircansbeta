@@ -4,7 +4,7 @@
   const MAX_MS=20000, MAX_BYTES=1024*1024;
   window.AirLetterVoice = { mount(root, onChange) {
     const $ = id => root.querySelector('#'+id);
-    let data=null,url='',recorder=null,stream=null,timer=null,busy=false,generation=0;
+    let data=null,url='',recorder=null,stream=null,timer=null,busy=false,generation=0,sessionOwned=false;
     const status = text => $('letterVoiceStatus').textContent=text;
     function render(){
       const recording=!!recorder&&recorder.state==='recording';
@@ -15,7 +15,14 @@
       $('letterVoiceStop').hidden=!recorder||recorder.state!=='recording';
       onChange();
     }
-    function release(){clearInterval(timer);timer=null;stream?.getTracks().forEach(t=>t.stop());stream=null;}
+    function setAudioSession(type){
+      try{if(navigator.audioSession){navigator.audioSession.type=type;return true;}}catch{}
+      return false;
+    }
+    function release(mode='auto'){
+      clearInterval(timer);timer=null;stream?.getTracks().forEach(t=>t.stop());stream=null;
+      if(sessionOwned){setAudioSession(mode);if(mode==='auto')sessionOwned=false;}
+    }
     function stop(){if(recorder?.state==='recording')recorder.stop();}
     function suspend(){
       ++generation;stop();release();recorder=null;busy=false;render();
@@ -30,7 +37,11 @@
     }
     function setAudio(blob,durationMs){
       data={blob,durationMs:Math.max(1,Math.round(durationMs))};
-      url=URL.createObjectURL(blob);$('letterVoicePreview').src=url;$('letterVoicePreview').hidden=false;window.AirVoicePlayer?.mount($('letterVoicePreview'),data.durationMs);
+      const audio=$('letterVoicePreview');
+      url=URL.createObjectURL(blob);audio.preload='auto';audio.src=url;audio.hidden=false;
+      window.AirVoicePlayer?.mount(audio,data.durationMs);
+      // Only prime this local recording; public audio remains lazy-loaded.
+      audio.load();
       const seconds=Math.ceil(durationMs/1000);$('letterVoiceTimer').textContent=`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')} / 00:20`;
       status(`已准备好 ${Math.ceil(durationMs/1000)} 秒语音，请先试听再提交。`);render();
     }
@@ -39,17 +50,20 @@
       if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){status('此浏览器不支持直接录音，请用支持录音的 Safari / Chrome 打开。');return;}
       clear();const seq=++generation;busy=true;render();status('请允许使用麦克风…');
       try{
+        sessionOwned=setAudioSession('play-and-record');
         const acquired=await navigator.mediaDevices.getUserMedia({audio:true});
         if(seq!==generation){acquired.getTracks().forEach(t=>t.stop());return;}
         stream=acquired;
-        const type=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus'].find(t=>MediaRecorder.isTypeSupported(t));
+        const type=['audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/webm;codecs=opus','audio/ogg;codecs=opus'].find(t=>MediaRecorder.isTypeSupported(t));
         const recording=new MediaRecorder(stream,{audioBitsPerSecond:64000,...(type?{mimeType:type}:{})});recorder=recording;
         const chunks=[];let bytes=0,failed=false;const started=Date.now();
         recording.ondataavailable=event=>{if(seq!==generation)return;if(event.data.size){chunks.push(event.data);bytes+=event.data.size;if(bytes>MAX_BYTES){failed=true;stop();}}};
         recording.onerror=()=>{if(seq!==generation)return;failed=true;stop();release();recorder=null;busy=false;status('录音中断，请重新录制。');render();};
         recording.onstop=()=>{
           if(seq!==generation)return;
-          const elapsed=Date.now()-started;release();recorder=null;busy=false;
+          const elapsed=Date.now()-started;
+          const playable=!failed&&elapsed<=MAX_MS+1000&&chunks.some(chunk=>chunk.size);
+          release(playable?'playback':'auto');recorder=null;busy=false;
           if(failed||elapsed>MAX_MS+1000){status('录音中断，或超出 20 秒 / 1 MB 限制，请重新录制。');render();return;}
           const blob=new Blob(chunks,{type:recording.mimeType});
           if(blob.size)setAudio(blob,Math.min(MAX_MS,elapsed));else {status('没有录到声音，请重试。');render();}

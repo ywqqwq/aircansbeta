@@ -32,3 +32,14 @@ test('reused detail player resets source and duration and hides for non-voice me
 test('playback errors allow retry without losing known duration',async()=>{
  const c=fixture();c.window.AirVoicePlayer.mount(c.audio,10000);c.audio.play=async()=>{throw Error('network');};await c.node('button').onclick();assert.match(c.node('.air-voice-error').textContent,/重试/);assert.equal(c.node('.air-voice-time').textContent,'00:00 / 00:10');
 });
+
+test('ended explicitly restores the play button even if paused is stale, and replay starts at zero',async()=>{
+ const c=fixture();c.window.AirVoicePlayer.mount(c.audio,3000);await c.node('button').onclick();
+ c.audio.currentTime=3;c.audio.ended=true;c.audio.pause=()=>{};c.events.ended();
+ assert.equal(c.node('button')['aria-label'],'播放语音');assert.equal(c.node('button').textContent,'▶');
+ c.audio.play=async()=>{assert.equal(c.audio.currentTime,0);c.audio.ended=false;c.audio.paused=false;c.events.play();};
+ await c.node('button').onclick();assert.equal(c.node('button')['aria-label'],'暂停语音');
+});
+test('ended property restores play state even before the ended event arrives',()=>{
+ const c=fixture();c.window.AirVoicePlayer.mount(c.audio,3000);c.audio.currentTime=3;c.audio.paused=false;c.audio.ended=true;c.events.timeupdate();assert.equal(c.node('button')['aria-label'],'播放语音');
+});
