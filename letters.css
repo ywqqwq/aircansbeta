@@ -354,3 +354,43 @@ body:has(#letterSuccessDialog[open]){overflow:hidden}
 .air-voice-time{font-size:13px;line-height:1.4;letter-spacing:.04em;font-variant-numeric:tabular-nums}
 .air-voice-error{grid-column:1/-1;font-size:12px;color:#94564c}
 .air-voice-error:empty{display:none}
+
+/* Cover entry choices and expression picker. */
+.letter-hero{grid-template-columns:1.15fr 1fr;gap:70px;padding:32px 0 65px}
+.letter-hero h1{font-family:'Songti SC',STSong,Georgia,serif;font-weight:400;font-size:clamp(34px,4vw,58px);margin:24px 0 18px}
+.letter-entry-hint{margin:34px 0 12px!important;font-size:12px!important}
+.letter-entry-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.letter-entry{padding:20px 18px;text-align:left;border:1px solid #377f97;border-radius:15px;background:#eff9fc;color:#2e6277;cursor:pointer;transition:transform .15s,box-shadow .15s}
+.letter-entry:hover{transform:translateY(-2px);box-shadow:0 8px 24px #28576e16}
+.letter-entry.is-letter{background:#347e94;color:white}
+.letter-entry-title{display:flex;align-items:center;gap:10px;font:22px 'Songti SC',STSong,serif;white-space:nowrap}
+.letter-entry-title>span:last-child{margin-left:auto;font:18px system-ui}
+.letter-entry small{display:block;margin:18px 0 0;font-size:12px;line-height:1.7;opacity:.85}
+.letter-entry-icon{width:36px;height:36px;border-radius:50%;display:inline-grid;place-items:center;background:#d5eef5;color:#347e94;font:22px Georgia,serif;flex-shrink:0}
+.is-letter .letter-entry-icon{background:#ffffff26;color:white}
+.letter-new{font:10px system-ui!important;color:white;background:#f28b5c;padding:3px 7px;border-radius:20px;letter-spacing:0}
+.letter-browse-links{display:flex;align-items:center;gap:16px;margin-top:28px;color:#b1d1df}
+.letter-browse-links .letter-link{font-size:14px;padding:8px 0}
+.letter-cover{position:relative;padding-bottom:35px}
+.letter-cover-stage{padding:0;background:none;overflow:hidden;border-radius:22px}
+.letter-cover-stage img{max-height:660px;width:100%;object-fit:cover}
+.letter-featured-voice{position:relative;margin:-110px 25px 0 -35px;padding:18px 20px;background:white;border:1px solid #d9e9f0;border-radius:20px;box-shadow:0 12px 35px #24425512;z-index:1}
+.letter-featured-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px}
+.letter-featured-heading strong{overflow-wrap:anywhere}.letter-featured-heading>span{white-space:nowrap;color:#698b9b;font-size:12px}
+.letter-featured-voice .air-voice-player{border:0;background:transparent;padding:0;margin:14px 0 8px}
+.letter-featured-voice p{font-size:12px;line-height:1.8;margin-top:12px}.letter-featured-voice p:empty{display:none}
+.letter-featured-controls{display:flex;justify-content:space-between;gap:10px}.letter-featured-controls button{font-size:12px;padding:8px 0}.letter-featured-controls button:disabled{opacity:.35;cursor:default}
+.letter-choice-card{max-width:860px}
+.letter-medium-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:24px 0}
+.letter-medium{position:relative;display:block;text-align:left;padding:20px;border:1px solid #bbdbe9;background:#fff;border-radius:16px;color:#294f62;cursor:pointer}
+.letter-medium[aria-pressed=true]{background:#eaf6fa;border-color:#347e94;box-shadow:inset 0 0 0 1px #347e94}
+.letter-medium strong{display:block;font:21px 'Songti SC',STSong,serif;margin:18px 0 5px}
+.letter-medium small{font-size:12px;line-height:1.8;color:#66889a;display:block}
+.letter-medium .letter-new{position:absolute;right:18px;top:20px}
+.letter-chapter-divider{display:flex;align-items:center;gap:20px;color:#66889a;font-size:12px;margin:30px 0 10px}.letter-chapter-divider:after{content:'';height:1px;background:#d8e8ee;flex:1}
+.letter-choice-card .letter-category-list{grid-template-columns:1fr 1fr;margin-top:12px}
+.letter-choice-card .letter-category-list .letter-category{padding:20px;gap:18px}
+.letter-choice-card .letter-category-list strong{font-family:'Songti SC',STSong,serif;font-weight:400;font-size:19px}
+@media(max-width:1100px){.letter-hero{gap:35px}.letter-entry-title{font-size:18px;gap:6px}.letter-entry{padding:16px 12px}.letter-entry-title .letter-new{display:none}}
+@media(max-width:700px){.letter-hero{display:flex;gap:32px;padding-top:10px}.letter-entry-title{font-size:18px}.letter-entry-icon{width:30px;height:30px}.letter-entry small{font-size:11px}.letter-browse-links{gap:12px}.letter-browse-links .letter-link{font-size:13px}.letter-featured-voice{margin:-65px 12px 0;padding:16px}.letter-cover{padding-bottom:0}.letter-medium-grid{gap:8px}.letter-medium{padding:14px 10px;border-radius:12px}.letter-medium strong{font-size:16px;margin-top:14px}.letter-medium small{font-size:11px}.letter-medium .letter-new{right:8px;top:15px;font-size:8px!important;padding:2px 5px}.letter-choice-card .letter-category-list{grid-template-columns:1fr}.letter-choice-card .letter-category-list .letter-category{padding:16px}.letter-choice-card .letter-step-heading h2{font-family:'Songti SC',STSong,serif;font-weight:400}}
+@media(prefers-reduced-motion:reduce){.letter-entry{transition:none}}

@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {runInNewContext} from 'node:vm';
+const source=await readFile(new URL('../featured-voice.js',import.meta.url),'utf8');
+const flush=async()=>{for(let i=0;i<4;i++)await new Promise(r=>setImmediate(r));};
+function fixture(fetch){const nodes=new Map(),players=[];let paused=0;const node=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',hidden:false,disabled:false,children:[],querySelectorAll(){return this.children;},replaceChildren(){this.children=[];},append(a){this.children.push(a);}});return nodes.get(id);};const root={querySelector:node},window={AirVoicePlayer:{mount(a,ms){players.push({src:a.src,ms});}}};runInNewContext(source,{window,fetch,AbortSignal,document:{createElement(){return {setAttribute(){},pause(){paused++;}};}}});return {root,window,node,players,get paused(){return paused;}};}
+test('public feed is lazy, loaded once, can cycle safely without autoplay or HTML injection',async()=>{
+ const calls=[];const c=fixture(async url=>{calls.push(url);return Response.json({rows:[{nickname:'<b>匿名</b>',audioUrl:'/one',duration_ms:2000},{nickname:'第二位',audioUrl:'/two',duration_ms:3000}]});});assert.equal(calls.length,0);c.window.AirFeaturedVoice.mount(c.root);await flush();c.window.AirFeaturedVoice.mount(c.root);assert.equal(calls.length,1);assert.equal(c.node('#letterFeaturedName').textContent,'来自「<b>匿名</b>」的语音');c.node('#letterFeaturedNext').onclick();assert.equal(c.players.at(-1).src,'/two');assert.equal(c.paused,1);c.node('#letterFeaturedNext').onclick();assert.equal(c.players.at(-1).src,'/one');c.node('#letterFeaturedPrevious').onclick();assert.equal(c.players.at(-1).ms,3000);
+});
+test('empty feed has no pretend recordings and disables switching',async()=>{const c=fixture(async()=>Response.json({rows:[]}));c.window.AirFeaturedVoice.mount(c.root);await flush();assert.equal(c.players.length,0);assert.equal(c.node('#letterFeaturedNext').disabled,true);assert.match(c.node('#letterFeaturedStatus').textContent,/还没有/);});
+test('failed feed can be retried without affecting other forms',async()=>{let failed=true;const c=fixture(async()=>failed?new Response('',{status:503}):Response.json({rows:[]}));c.window.AirFeaturedVoice.mount(c.root);await flush();assert.equal(c.node('#letterFeaturedRetry').hidden,false);failed=false;await c.node('#letterFeaturedRetry').onclick();assert.equal(c.node('#letterFeaturedRetry').hidden,true);});

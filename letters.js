@@ -30,12 +30,12 @@
     <div class="letters-shell">
     <div data-letter-step="welcome">
       <div class="letter-hero">
-        <div class="letter-welcome-copy"><span class="letter-kicker letter-identity"><img src="assets/letters/logo-heart.svg" alt="">A LETTER TO AIR</span><h1>陪你千里又万里</h1><p>我们想把每一份真心的寄语与祝愿收集起来，送到艾热手中。愿他知道，在音乐与人生的路上，有许多人真心爱他、支持他。谢谢你愿意把这份心意交给我们。</p><div class="letter-actions"><button class="letter-primary" id="letterStart">我要写寄语</button><button class="letter-link" id="letterBrowse">大家的寄语 ↓</button></div></div>
-        <div class="letter-cover"><p class="letter-cover-label">歌迷寄语合集 · 封面</p><div class="letter-cover-stage"><img src="assets/letters/cover.png" width="1275" height="1800" alt="陪你千里又万里：一些想对你说的话，艾热的歌迷留言集封面" fetchpriority="high"></div></div>
+        <div class="letter-welcome-copy"><span class="letter-kicker letter-identity">A LETTER TO AIR</span><h1>陪你千里又万里</h1><p>我们想把每一份真心的寄语与祝愿收集起来，送到艾热手中。文字、声音、手写信都可以，谢谢你把这份心意交给我们。</p><p class="letter-entry-hint">选择一种方式留下心意</p><div class="letter-entry-grid"><button class="letter-entry is-letter" id="letterStart"><span class="letter-entry-title"><span class="letter-entry-icon" aria-hidden="true">✎</span>写一封寄语 <span aria-hidden="true">↗</span></span><small>文字 · 图片 · 手写信与手绘</small></button><button class="letter-entry is-voice" id="letterStartVoice"><span class="letter-entry-title"><span class="letter-entry-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M6 11v1a6 6 0 0 0 12 0v-1M12 18v3M9 21h6"/></svg></span>录一段语音 <span class="letter-new">NEW</span><span aria-hidden="true">↗</span></span><small>最长 20 秒，亲口说给他听</small></button></div><div class="letter-browse-links"><button class="letter-link" id="letterBrowse">读大家的寄语 ↓</button><span aria-hidden="true">|</span><button class="letter-link" id="letterBrowseVoice">听大家的声音 ↓</button></div></div>
+        <div class="letter-cover"><p class="letter-cover-label">歌迷寄语合集 · 封面</p><div class="letter-cover-stage"><img src="assets/letters/cover.png" width="1275" height="1800" alt="陪你千里又万里：一些想对你说的话，艾热的歌迷留言集封面" fetchpriority="high"></div><aside class="letter-featured-voice" aria-label="公开语音试听"><div class="letter-featured-heading"><strong id="letterFeaturedName">听听大家的声音</strong><span id="letterFeaturedCount"></span></div><div id="letterFeaturedPlayer"></div><p id="letterFeaturedStatus" role="status">正在寻找公开的声音…</p><div class="letter-featured-controls"><button type="button" class="letter-link" id="letterFeaturedPrevious" disabled aria-label="上一段语音">← 上一段</button><button type="button" class="letter-link" id="letterFeaturedRetry" hidden>重新加载</button><button type="button" class="letter-link" id="letterFeaturedNext" disabled aria-label="下一段语音">下一段 →</button></div></aside></div>
       </div>
       <section class="letter-wall" id="letterWall"><div class="letter-wall-heading"><div><span class="letter-kicker">LETTERS TOGETHER</span><h2>大家的寄语</h2><p>这里收录愿意公开、并已审核通过的寄语。</p></div><button class="letter-link" id="letterRefresh">刷新 ↻</button></div><div class="letter-wall-tabs" aria-label="寄语类型"><button class="letter-secondary" id="letterTextTab" aria-pressed="true">文字与图片</button><button class="letter-secondary" id="letterVoiceTab" aria-pressed="false">语音留言</button></div><div class="letter-grid" id="letterGrid"></div><p class="letter-empty" id="letterEmpty" role="status"></p><p class="letter-error" id="letterWallError" role="alert"></p><button class="letter-secondary" id="letterMore" hidden>再读一些 ↓</button></section>
     </div>
-    <div class="letter-flow-card" data-letter-step="category" hidden><div class="letter-step-heading"><span class="letter-kicker">第一步 · 选择章节</span><h2 tabindex="-1">想把心意写在哪个章节？</h2><p>每次选择一个章节并提交一封寄语。提交成功后，可以返回这里继续选择其他章节。</p></div><div class="letter-category-list">${categories.filter(c=>!c.artwork&&!c.voice).map((c,i) => `<button class="letter-category" data-category="${c.id}" aria-pressed="false"><span class="number">0${i+1}</span><span><strong>${c.title}</strong><small>${c.description}</small></span><span class="check">选择此章节</span></button>`).join('')}</div><section class="letter-artwork-section" aria-label="另一种表达心意的方式"><p class="letter-kicker">另一种表达心意的方式</p><button class="letter-category letter-artwork-choice" data-category="artwork" aria-pressed="false"><span class="number" aria-hidden="true">✎</span><span><strong>手写信与手绘</strong><small>上传一封亲笔写下的信，或一幅为他画的画</small></span><span class="check">选择此章节</span></button><button class="letter-category letter-artwork-choice letter-voice-choice" data-category="voice" aria-pressed="false"><span class="number" aria-hidden="true">♫</span><span><strong>语音留言</strong><small>留一段声音，把想对他说的话亲口说出来</small></span><span class="check">选择此章节</span></button></section><div class="letter-step-actions"><button class="letter-link" data-step="welcome">← 返回封面</button><button class="letter-primary" id="letterContinue" disabled>继续填写　 ↗</button></div></div>
+    <div class="letter-flow-card letter-choice-card" data-letter-step="category" hidden><div class="letter-step-heading"><span class="letter-kicker">第一步 · 选择表达方式</span><h2 tabindex="-1">你想用哪种方式把心意交给他？</h2><p>文字寄语再选一个章节；语音和手写信选好就能直接开始。</p></div><div class="letter-medium-grid"><button class="letter-medium" id="letterTextMode" aria-pressed="true"><span class="letter-entry-icon" aria-hidden="true">✎</span><strong>文字寄语</strong><small>选一个章节，写下想说的话</small></button><button class="letter-medium letter-category" data-category="voice" aria-pressed="false"><span class="letter-entry-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M6 11v1a6 6 0 0 0 12 0v-1M12 18v3M9 21h6"/></svg></span><span class="letter-new">NEW</span><strong>语音留言</strong><small>20 秒以内，亲口说给他听</small><span class="check" hidden></span></button><button class="letter-medium letter-category" data-category="artwork" aria-pressed="false"><span class="letter-entry-icon" aria-hidden="true">✐</span><strong>手写信与手绘</strong><small>上传亲笔信或为他画的画</small><span class="check" hidden></span></button></div><div id="letterChapterPicker"><p class="letter-chapter-divider">选择章节</p><div class="letter-category-list">${categories.filter(c=>!c.artwork&&!c.voice).map((c,i) => `<button class="letter-category" data-category="${c.id}" aria-pressed="false"><span class="number">0${i+1}</span><span><strong>${c.title}</strong><small>${c.description}</small></span><span class="check" hidden></span></button>`).join('')}</div></div><div class="letter-step-actions"><button class="letter-link" data-step="welcome">← 返回封面</button><button class="letter-primary" id="letterContinue" disabled>继续填写　 ↗</button></div></div>
     <div class="letter-flow-card" data-letter-step="write" hidden><div class="letter-step-heading"><span class="letter-kicker" id="letterWriteKicker">第二步 · 写下寄语</span><h2 tabindex="-1" id="letterWriteTitle">把心里的话告诉他</h2><p id="letterCategoryLabel"></p></div><form class="letter-form" id="letterForm"><fieldset id="letterFields">
       <div class="letter-field" id="letterNicknameField"><label id="letterNicknameLabel" for="letterNickname">昵称 <b>*</b></label><input id="letterNickname" type="text" autocomplete="nickname" required maxlength="60" placeholder="填写你的昵称" aria-describedby="letterNicknameHelp"><div class="letter-help" id="letterNicknameHelp">最多 30 字，可以使用网名。选择匿名展示时，昵称仅管理员可见。</div></div>
       <div class="letter-field" id="letterMessageField"><label id="letterMessageLabel" for="letterMessage">歌迷寄语 <b>*</b></label><div class="letter-prompts" id="letterPromptBox"><strong>还不知道从何说起？</strong><p>这些提示词也许能给你一些灵感，挑喜欢的话题写就好。</p><ul id="letterPrompts"></ul></div><textarea id="letterMessage" required placeholder="把想对他说的话写在这里……" aria-describedby="letterCount"></textarea><span class="letter-count" id="letterCount" aria-live="polite">0/1000 字</span></div>
@@ -77,12 +77,14 @@
   }
   async function init() {
     if (initialized) return; initialized = true;
+    window.AirFeaturedVoice?.mount(root);
     try { await loadConfig(); $('#letterLocal').hidden = !config.local; }
     catch { config = { available: false }; }
     await loadWall(true);
   }
   function setStep(value) {
     step = value;
+    root.querySelectorAll('audio').forEach(audio=>audio.pause());
     if (value !== 'write') { voiceAttachment?.suspend(); challengeGeneration++; challengeBusy = false; }
     root.querySelectorAll('[data-letter-step]').forEach(el => el.hidden = el.dataset.letterStep !== value);
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -175,8 +177,13 @@
   $('#letterWriteAgain').onclick = () => { $('#letterSuccessDialog').close(); setStep('category'); };
   $('#letterPickPhoto').onclick = () => $('#letterPhoto').click();
   $('#letterRetryChallenge').onclick = () => setupChallenge();
-  $('#letterStart').onclick = () => setStep('category');
-  $('#letterBrowse').onclick = () => $('#letterWall').scrollIntoView({ behavior: 'smooth' });
+  function chooseCategory(id){const button=Array.from(root.querySelectorAll('.letter-category')).find(b=>b.dataset.category===id);button?.onclick();}
+  $('#letterStart').onclick = () => {chooseCategory(isMedia()||!category?'music':category);setStep('category');};
+  $('#letterTextMode').onclick=()=>chooseCategory('music');
+  $('#letterStartVoice').onclick=()=>chooseCategory('voice');
+  function browse(kind){wallKind=kind;loadWall(true);$('#letterWall').scrollIntoView({behavior:'smooth'});}
+  $('#letterBrowse').onclick = () => browse('letters');
+  $('#letterBrowseVoice').onclick = () => browse('voice');
   root.querySelectorAll('[data-step]').forEach(button => button.onclick = () => { if (!submitting) setStep(button.dataset.step); });
   root.querySelectorAll('.letter-category').forEach(button => button.onclick = () => {
     if(category!==button.dataset.category)voiceAttachment?.clear();
@@ -184,6 +191,9 @@
     category = button.dataset.category; changed();
     root.querySelectorAll('.letter-category').forEach(b => { const selected = b === button; b.setAttribute('aria-pressed', String(selected)); b.querySelector('.check').textContent = selected ? '✓ 已选择' : '选择此章节'; });
     $('#letterContinue').disabled = false;
+    $('#letterTextMode').setAttribute('aria-pressed',String(!isMedia()));
+    $('#letterChapterPicker').hidden=isMedia();
+    if(isMedia())setStep('write');
   });
   $('#letterContinue').onclick = () => setStep('write');
   root.querySelectorAll('#letterPublic,#letterUseAnonymous').forEach(input => input.onchange = () => { updatePreferences(); changed(); });
@@ -417,6 +427,6 @@
     const button = event.target.closest('[data-photo]'); if (!button) return; window.AirLetterImages.show($('#letterLightbox img'),button.querySelector('img').src,button.dataset.photo,$('#letterLightboxStatus')); $('#letterLightbox').showModal(); };
   $('#letterLightbox button').onclick = () => $('#letterLightbox').close();
   $('#letterLightbox').onclick = event => { if (event.target === $('#letterLightbox')) $('#letterLightbox').close(); };
-  const onRoute = () => { if (location.hash.split('/')[0] === '#messages') {init();if(location.hash==='#messages/voice'&&step==='welcome'){root.querySelector('[data-category="voice"]').onclick();setStep('write');}} else { voiceAttachment?.suspend();root.querySelectorAll('audio').forEach(a=>a.pause()); if ($('#letterDetail').open) $('#letterDetail').close(); if ($('#letterLightbox').open) $('#letterLightbox').close(); if ($('#letterSuccessDialog').open) $('#letterSuccessDialog').close(); } };
+  const onRoute = () => { if (location.hash.split('/')[0] === '#messages') {init();if(location.hash==='#messages/voice'&&step==='welcome'){chooseCategory('voice');}} else { voiceAttachment?.suspend();root.querySelectorAll('audio').forEach(a=>a.pause()); if ($('#letterDetail').open) $('#letterDetail').close(); if ($('#letterLightbox').open) $('#letterLightbox').close(); if ($('#letterSuccessDialog').open) $('#letterSuccessDialog').close(); } };
   window.addEventListener('hashchange', onRoute); onRoute();
 })();
