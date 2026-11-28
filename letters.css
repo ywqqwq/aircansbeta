@@ -396,3 +396,26 @@ body:has(#letterSuccessDialog[open]){overflow:hidden}
 @media(prefers-reduced-motion:reduce){.letter-entry{transition:none}}
 
 .letter-voice-footer{justify-content:center}
+
+/* Low-profile cover player; navigation shares its title row. */
+.letter-featured-voice{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px;row-gap:8px;width:420px;padding:12px 16px;border-radius:16px}
+.letter-featured-heading{grid-column:1;grid-row:1;min-width:0;gap:8px}
+.letter-featured-heading strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.letter-featured-controls{grid-column:2;grid-row:1;gap:12px}
+.letter-featured-controls button{padding:3px 0;font-size:11px;white-space:nowrap}
+#letterFeaturedPlayer,#letterFeaturedStatus{grid-column:1/-1;grid-row:2}
+#letterFeaturedPlayer:empty{display:none}
+.letter-featured-voice .air-voice-player{margin:0;grid-template-columns:36px minmax(0,1fr);gap:10px}
+.letter-featured-voice .air-voice-toggle{width:36px;height:36px;font-size:14px}
+.letter-featured-voice .air-voice-track{gap:3px}
+.letter-featured-voice .air-voice-time{font-size:11px}
+.letter-featured-voice p{margin:0;font-size:12px;line-height:1.6}
+
+/* Slow concentric halo on the cover's microphone entry only. */
+#letterStartVoice .letter-entry-icon{position:relative;isolation:isolate;background:#347e94;color:white;margin-right:7px}
+#letterStartVoice .letter-entry-icon::before,#letterStartVoice .letter-entry-icon::after{content:'';position:absolute;border-radius:50%;pointer-events:none;z-index:-1;animation:letter-mic-breathe 4.8s ease-in-out infinite}
+#letterStartVoice .letter-entry-icon::before{inset:-6px;background:#347e9433}
+#letterStartVoice .letter-entry-icon::after{inset:-12px;background:#347e9417;animation-delay:-.3s}
+@keyframes letter-mic-breathe{0%,100%{transform:scale(.9);opacity:.6}50%{transform:scale(1.06);opacity:1}}
+@media(max-width:700px){.letter-featured-voice{padding:10px 12px;column-gap:8px}.letter-featured-heading{font-size:12px}.letter-featured-controls{gap:8px}#letterStartVoice .letter-entry-icon{margin-right:3px}#letterStartVoice .letter-entry-icon::before{inset:-4px}#letterStartVoice .letter-entry-icon::after{inset:-8px}}
+@media(prefers-reduced-motion:reduce){#letterStartVoice .letter-entry-icon::before,#letterStartVoice .letter-entry-icon::after{animation:none;opacity:.75}}
