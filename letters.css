@@ -440,7 +440,8 @@ body:has(#letterSuccessDialog[open]){overflow:hidden}
 .letter-featured-voice .air-voice-error{grid-column:1/-1;grid-row:3}
 .letter-featured-controls{grid-column:3;grid-row:2;justify-content:flex-end}
 .letter-featured-controls button{font-size:13px;min-height:36px}
-#letterFeaturedStatus{grid-column:1/-1}
+#letterFeaturedStatus{grid-column:1/-1;grid-row:4}
+.letter-featured-voice:has(#letterFeaturedPlayer:empty) #letterFeaturedStatus{grid-row:2}
 .letter-featured-voice:has(#letterFeaturedPlayer:empty) .letter-featured-heading strong{grid-column:1/3}
 .letter-featured-voice:has(#letterFeaturedPlayer:empty) .letter-featured-controls{grid-row:1}
 
