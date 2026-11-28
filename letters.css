@@ -324,7 +324,7 @@ body:has(#letterSuccessDialog[open]){overflow:hidden}
 .letter-voice-clock{display:block;font:400 22px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.03em;color:#496f82}
 .letter-voice-controls{display:flex;justify-content:center;gap:12px;margin:20px 0 0}
 .letters-page .letter-voice-record,.letters-page .letter-voice-stop{display:inline-flex;align-items:center;justify-content:center;gap:9px;border:1px solid #477f9a;background:#477f9a;color:#fff;border-radius:28px;min-height:48px;padding:12px 30px;font-size:14px;line-height:1.5;box-shadow:0 5px 13px #477f9a17}
-.letters-page .letter-voice-record:hover{background:#356a85}
+@media(hover:hover) and (pointer:fine){.letters-page .letter-voice-record:hover{background:#356a85}}
 .letter-voice-record svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
 .letters-page .letter-voice-stop{background:#fff4ee;border-color:#e4c6b8;color:#9b6049;box-shadow:none}
 .letter-voice-status{font-size:12px;line-height:1.8;color:#7893a1;margin:14px 0 20px;min-height:22px}
@@ -478,3 +478,6 @@ body:has(#letterSuccessDialog[open]){overflow:hidden}
 .letter-voice-studio[data-state=recording] .letter-voice-controls{margin:30px 0 26px}
 .letter-voice-studio[data-state=recording] .letter-voice-status{font-size:13px}
 @media(max-width:600px){.letter-voice-studio{padding:16px 16px 0}.letter-voice-heading strong{font-size:17px}.letter-voice-playback .air-voice-player{padding:10px}.letter-voice-playback .air-voice-toggle{width:38px;height:38px}.letter-voice-playback .air-voice-player{grid-template-columns:38px minmax(0,1fr)}}
+
+/* Keep the play/pause glyph legible even when touch browsers retain global hover. */
+.air-voice-player .air-voice-toggle{color:#fff}
