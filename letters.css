@@ -419,3 +419,41 @@ body:has(#letterSuccessDialog[open]){overflow:hidden}
 @keyframes letter-mic-breathe{0%,100%{transform:scale(.9);opacity:.6}50%{transform:scale(1.06);opacity:1}}
 @media(max-width:700px){.letter-featured-voice{padding:10px 12px;column-gap:8px}.letter-featured-heading{font-size:12px}.letter-featured-controls{gap:8px}#letterStartVoice .letter-entry-icon{margin-right:3px}#letterStartVoice .letter-entry-icon::before{inset:-4px}#letterStartVoice .letter-entry-icon::after{inset:-8px}}
 @media(prefers-reduced-motion:reduce){#letterStartVoice .letter-entry-icon::before,#letterStartVoice .letter-entry-icon::after{animation:none;opacity:.75}}
+
+/* Waveform progress: darker bars follow playback, range retains keyboard seeking. */
+.air-voice-waveform{position:relative;height:36px;min-width:0}
+.air-voice-wave-base,.air-voice-wave-played{position:absolute;inset:0;pointer-events:none;display:block}
+.air-voice-waveform svg{display:block;width:100%;height:100%;fill:#c0dfeb}
+.air-voice-wave-played{clip-path:inset(0 calc(100% - var(--voice-progress,0%)) 0 0)}
+.air-voice-wave-played svg{fill:#347e94}
+.air-voice-track .air-voice-waveform input{position:absolute;inset:0;height:100%;width:100%;opacity:0;cursor:pointer}
+.air-voice-waveform:focus-within{outline:2px solid #4b879e;outline-offset:3px;border-radius:5px}
+
+/* The cover uses a compact, two-line voice note. */
+.letter-featured-voice{grid-template-columns:44px minmax(0,1fr) auto;gap:5px 12px;width:480px;padding:16px 20px}
+.letter-featured-heading,#letterFeaturedPlayer,.letter-featured-voice .air-voice-player{display:contents}
+.letter-featured-heading strong{grid-column:2;grid-row:1;font-size:14px}
+.letter-featured-heading>span{grid-column:3;grid-row:1;max-width:110px;overflow:hidden;text-overflow:ellipsis}
+.letter-featured-voice .air-voice-toggle{grid-column:1;grid-row:1/3;width:44px;height:44px;background:#347e94;font-size:20px}
+.letter-featured-voice .air-voice-track{grid-column:2;grid-row:2}
+.letter-featured-voice .air-voice-time{display:none}
+.letter-featured-voice .air-voice-error{grid-column:1/-1;grid-row:3}
+.letter-featured-controls{grid-column:3;grid-row:2;justify-content:flex-end}
+.letter-featured-controls button{font-size:13px;min-height:36px}
+#letterFeaturedStatus{grid-column:1/-1}
+.letter-featured-voice:has(#letterFeaturedPlayer:empty) .letter-featured-heading strong{grid-column:1/3}
+.letter-featured-voice:has(#letterFeaturedPlayer:empty) .letter-featured-controls{grid-row:1}
+
+/* Recording state mirrors the slow concentric halo on the entry microphone. */
+.letter-voice-studio[data-state=recording] .letter-voice-wave{display:none}
+.letter-voice-studio[data-state=recording] .letter-voice-clock{font-size:32px;margin-top:28px}
+.letter-voice-studio[data-state=recording] .letter-voice-controls{margin:36px 0 28px}
+.letters-page .letter-voice-stop{position:relative;isolation:isolate;width:88px;height:88px;min-height:88px;padding:0;border:0;border-radius:50%;background:#347e94;color:white}
+.letter-voice-stop>span{width:28px;height:28px;background:white;border-radius:6px}
+.letter-voice-stop::before,.letter-voice-stop::after{content:'';position:absolute;border-radius:50%;z-index:-1;pointer-events:none;animation:letter-mic-breathe 4.8s ease-in-out infinite}
+.letter-voice-stop::before{inset:-12px;background:#347e9433}
+.letter-voice-stop::after{inset:-24px;background:#347e9417;animation-delay:-.3s}
+.letter-voice-stop:focus-visible{outline:2px solid #347e94;outline-offset:28px}
+.letter-voice-studio[data-state=recording] .letter-voice-status{font-size:15px}
+@media(max-width:700px){.letter-featured-voice{padding:13px 14px;gap:4px 8px;grid-template-columns:38px minmax(0,1fr) auto}.letter-featured-voice .air-voice-toggle{width:38px;height:38px}.letter-featured-heading strong{font-size:12px}.letter-featured-heading>span{font-size:10px;max-width:83px}.letter-featured-controls button{font-size:12px}.letter-featured-voice .air-voice-waveform{height:30px}}
+@media(prefers-reduced-motion:reduce){.letter-voice-stop::before,.letter-voice-stop::after{animation:none;opacity:.75}}

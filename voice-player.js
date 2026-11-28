@@ -13,7 +13,9 @@
     let player=players.get(audio);
     if(!player){
       const box=document.createElement('div');box.className='air-voice-player';
-      box.innerHTML='<button type="button" class="air-voice-toggle" aria-label="播放语音">▶</button><div class="air-voice-track"><input type="range" min="0" max="1" step="0.01" value="0" aria-label="语音播放进度"><span class="air-voice-time"></span></div><span class="air-voice-error" role="status"></span>';
+      const bars=[12,22,32,18,26,14,34,24,18,28,20,14,30,22,16,26,12,20,32,18,24,14,28,20];
+      const shape=`<svg viewBox="0 0 240 36" preserveAspectRatio="none" aria-hidden="true">${bars.map((h,i)=>`<rect x="${i*10+2}" y="${(36-h)/2}" width="5" height="${h}" rx="2.5"/>`).join('')}</svg>`;
+      box.innerHTML=`<button type="button" class="air-voice-toggle" aria-label="播放语音">▶</button><div class="air-voice-track"><div class="air-voice-waveform"><span class="air-voice-wave-base">${shape}</span><span class="air-voice-wave-played">${shape}</span><input type="range" min="0" max="1" step="0.01" value="0" aria-label="语音播放进度"></div><span class="air-voice-time"></span></div><span class="air-voice-error" role="status"></span>`;
       audio.after(box);
       const toggle=box.querySelector('button'),seek=box.querySelector('input'),clock=box.querySelector('.air-voice-time'),error=box.querySelector('.air-voice-error');
       let saved=0,source='',metadataReady=false;
@@ -21,6 +23,7 @@
         const total=metadataReady&&valid(audio.duration)?audio.duration:saved;
         const current=metadataReady&&Number.isFinite(audio.currentTime)?audio.currentTime:0;
         clock.textContent=`${time(current)} / ${valid(total)?time(Math.ceil(total)):'--:--'}`;
+        box.style.setProperty('--voice-progress',`${valid(total)?Math.max(0,Math.min(100,current/total*100)):0}%`);
         seek.max=String(total||1);seek.value=String(Math.min(current,total||1));
         seek.disabled=!valid(total)||!audio.seekable?.length;
         seek.setAttribute('aria-valuetext',`${time(current)}，总时长 ${time(Math.ceil(total))}`);

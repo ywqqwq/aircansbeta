@@ -5,7 +5,7 @@ import {runInNewContext} from 'node:vm';
 const source=await readFile(new URL('../voice-player.js',import.meta.url),'utf8');
 function fixture(){
  const nodes=new Map();const node=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',setAttribute(k,v){this[k]=v;}});return nodes.get(id);};
- const box={querySelector:node};let boxes=0,loads=0,plays=0;
+ const box={querySelector:node,style:{setProperty(k,v){this[k]=v;}}};let boxes=0,loads=0,plays=0;
  const window={};runInNewContext(source,{window,document:{createElement(){boxes++;return box;}}});
  const events={};const audio={hidden:false,src:'/audio/one',duration:NaN,currentTime:0,paused:true,seekable:{length:0},after(){},getAttribute(){return this.src;},addEventListener(e,fn){events[e]=fn;},load(){loads++;this.currentTime=0;this.duration=NaN;},async play(){plays++;this.paused=false;events.play();},pause(){this.paused=true;events.pause();}};
  return {window,audio,box,node,events,get boxes(){return boxes;},get loads(){return loads;},get plays(){return plays;}};
@@ -15,7 +15,7 @@ test('saved duration is visible before playback, including unknown WebM metadata
  assert.equal(c.node('.air-voice-time').textContent,'00:00 / 00:13');assert.equal(c.plays,0);assert.equal(c.audio.hidden,true);
  c.audio.duration=Infinity;c.events.durationchange();assert.equal(c.node('.air-voice-time').textContent,'00:00 / 00:13');
  await c.node('button').onclick();assert.equal(c.plays,1);assert.equal(c.node('button')['aria-label'],'暂停语音');
- c.audio.currentTime=3;c.events.timeupdate();assert.equal(c.node('.air-voice-time').textContent,'00:03 / 00:13');
+ c.audio.currentTime=3;c.events.timeupdate();assert.equal(c.node('.air-voice-time').textContent,'00:03 / 00:13');assert.ok(parseFloat(c.box.style['--voice-progress'])>20);
  await c.node('button').onclick();assert.equal(c.audio.paused,true);
 });
 test('actual metadata and seekable ranges update progress; an older long recording is not clamped',()=>{

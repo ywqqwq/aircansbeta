@@ -54,7 +54,7 @@
           const blob=new Blob(chunks,{type:recording.mimeType});
           if(blob.size)setAudio(blob,Math.min(MAX_MS,elapsed));else {status('没有录到声音，请重试。');render();}
         };
-        recording.start(250);render();status('正在录音…离开此步骤会取消本次录音。');
+        recording.start(250);render();status('正在录音…轻点结束');
         timer=setInterval(()=>{const seconds=Math.min(MAX_MS/1000,Math.floor((Date.now()-started)/1000));$('letterVoiceTimer').textContent=`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')} / 00:20`;if(seconds>=MAX_MS/1000)stop();},200);
       }catch(e){if(seq!==generation)return;release();recorder=null;busy=false;status(e.name==='NotAllowedError'?'麦克风未获授权，请在浏览器中允许录音后重试。':'无法启动录音，请重试。');render();}
     };
