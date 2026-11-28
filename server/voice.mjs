@@ -1,7 +1,7 @@
 import { ensureVoiceSchema } from './voice-schema.mjs';
 import { requireAdmin } from './admin-auth.mjs';
 
-const MAX_BYTES=5*1024*1024, MAX_MS=20000, MAX_SIGNATURE=512*1024;
+const MAX_BYTES=1024*1024, MAX_MS=20000, MAX_SIGNATURE=512*1024;
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const fail=(status,message)=>Object.assign(new Error(message),{status});
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
@@ -53,7 +53,7 @@ async function submit(request,env){
   if(!Number.isInteger(duration)||duration<=0||duration>MAX_MS)throw fail(400,'录音应为 20 秒以内。');
   if(str('website'))throw fail(400,'投稿未通过验证。');
   const files=form.getAll('audio'),file=files[0];
-  if(files.length!==1||typeof file==='string'||!file?.size||file.size>MAX_BYTES)throw fail(400,'请添加一条 5 MB 以内的录音。');
+  if(files.length!==1||typeof file==='string'||!file?.size||file.size>MAX_BYTES)throw fail(400,'请添加一条 1 MB 以内的录音。');
   const bytes=new Uint8Array(await file.arrayBuffer()),type=audioType(bytes);
   if(!type)throw fail(415,'支持 M4A、MP3、WebM、OGG 或 WAV 音频。');
   const signatures=form.getAll('signature');let signature=null,signatureMime=null;

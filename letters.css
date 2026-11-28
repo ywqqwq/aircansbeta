@@ -374,7 +374,7 @@ body:has(#letterSuccessDialog[open]){overflow:hidden}
 .letter-cover{position:relative;padding-bottom:35px}
 .letter-cover-stage{padding:0;background:none;overflow:hidden;border-radius:22px}
 .letter-cover-stage img{max-height:660px;width:100%;object-fit:cover}
-.letter-featured-voice{position:relative;margin:-110px 25px 0 -35px;padding:18px 20px;background:white;border:1px solid #d9e9f0;border-radius:20px;box-shadow:0 12px 35px #24425512;z-index:1}
+.letter-featured-voice{position:relative;width:360px;max-width:calc(100% - 24px);box-sizing:border-box;margin:-85px 0 0 -24px;padding:14px 16px;background:white;border:1px solid #d9e9f0;border-radius:20px;box-shadow:0 12px 35px #24425512;z-index:1}
 .letter-featured-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px}
 .letter-featured-heading strong{overflow-wrap:anywhere}.letter-featured-heading>span{white-space:nowrap;color:#698b9b;font-size:12px}
 .letter-featured-voice .air-voice-player{border:0;background:transparent;padding:0;margin:14px 0 8px}
@@ -392,5 +392,7 @@ body:has(#letterSuccessDialog[open]){overflow:hidden}
 .letter-choice-card .letter-category-list .letter-category{padding:20px;gap:18px}
 .letter-choice-card .letter-category-list strong{font-family:'Songti SC',STSong,serif;font-weight:400;font-size:19px}
 @media(max-width:1100px){.letter-hero{gap:35px}.letter-entry-title{font-size:18px;gap:6px}.letter-entry{padding:16px 12px}.letter-entry-title .letter-new{display:none}}
-@media(max-width:700px){.letter-hero{display:flex;gap:32px;padding-top:10px}.letter-entry-title{font-size:18px}.letter-entry-icon{width:30px;height:30px}.letter-entry small{font-size:11px}.letter-browse-links{gap:12px}.letter-browse-links .letter-link{font-size:13px}.letter-featured-voice{margin:-65px 12px 0;padding:16px}.letter-cover{padding-bottom:0}.letter-medium-grid{gap:8px}.letter-medium{padding:14px 10px;border-radius:12px}.letter-medium strong{font-size:16px;margin-top:14px}.letter-medium small{font-size:11px}.letter-medium .letter-new{right:8px;top:15px;font-size:8px!important;padding:2px 5px}.letter-choice-card .letter-category-list{grid-template-columns:1fr}.letter-choice-card .letter-category-list .letter-category{padding:16px}.letter-choice-card .letter-step-heading h2{font-family:'Songti SC',STSong,serif;font-weight:400}}
+@media(max-width:700px){.letter-hero{display:flex;gap:32px;padding-top:10px}.letter-entry-title{font-size:18px}.letter-entry-icon{width:30px;height:30px}.letter-entry small{font-size:11px}.letter-browse-links{gap:12px}.letter-browse-links .letter-link{font-size:13px}.letter-featured-voice{margin:-55px 12px 0;padding:12px 14px}.letter-cover{padding-bottom:0}.letter-medium-grid{gap:8px}.letter-medium{padding:14px 10px;border-radius:12px}.letter-medium strong{font-size:16px;margin-top:14px}.letter-medium small{font-size:11px}.letter-medium .letter-new{right:8px;top:15px;font-size:8px!important;padding:2px 5px}.letter-choice-card .letter-category-list{grid-template-columns:1fr}.letter-choice-card .letter-category-list .letter-category{padding:16px}.letter-choice-card .letter-step-heading h2{font-family:'Songti SC',STSong,serif;font-weight:400}}
 @media(prefers-reduced-motion:reduce){.letter-entry{transition:none}}
+
+.letter-voice-footer{justify-content:center}
