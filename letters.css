@@ -458,18 +458,18 @@ body:has(#letterSuccessDialog[open]){overflow:hidden}
 @media(max-width:700px){.letter-featured-voice{padding:13px 14px;gap:4px 8px;grid-template-columns:38px minmax(0,1fr) auto}.letter-featured-voice .air-voice-toggle{width:38px;height:38px}.letter-featured-heading strong{font-size:12px}.letter-featured-heading>span{font-size:10px;max-width:83px}.letter-featured-controls button{font-size:12px}.letter-featured-voice .air-voice-waveform{height:30px}}
 @media(prefers-reduced-motion:reduce){.letter-voice-stop::before,.letter-voice-stop::after{animation:none;opacity:.75}}
 
-/* Keep recording and private rehearsal compact; public players retain waveforms. */
-.letter-voice-studio{max-width:560px;margin:0 auto;padding:20px 22px 0}
-.letter-voice-heading{gap:5px}
+/* Reduce vertical space without narrowing the recording panel. */
+.letter-voice-studio{padding:16px 28px 0}
+.letter-voice-heading{gap:4px}
 .letter-voice-heading strong{font-size:18px}
 .letter-voice-wave{height:28px;margin:12px 0 5px}
 .letter-voice-clock{font-size:20px}
-.letter-voice-controls{margin:12px 0 0}
-.letter-voice-status{margin:8px 0 12px}
-.letter-voice-footer{padding:10px 0}
+.letter-voice-controls{margin:8px 0 0}
+.letter-voice-status{margin:6px 0 8px}
+.letter-voice-footer{padding:8px 0}
 .letter-voice-studio[data-state=ready] .letter-voice-wave{display:none}
-.letter-voice-studio[data-state=ready] .letter-voice-clock{margin-top:12px}
-.letter-voice-playback .air-voice-player{margin:10px 0 14px;padding:10px 14px;gap:10px;border-radius:14px}
+.letter-voice-studio[data-state=ready] .letter-voice-clock{margin-top:8px}
+.letter-voice-playback .air-voice-player{margin:8px 0 10px;padding:10px 14px;gap:10px;border-radius:14px}
 .letter-voice-playback .air-voice-wave-base,.letter-voice-playback .air-voice-wave-played{display:none}
 .letter-voice-playback .air-voice-waveform{height:22px;display:flex;align-items:center}
 .letter-voice-playback .air-voice-track .air-voice-waveform input{position:static;opacity:1;height:22px;accent-color:#527f91}
@@ -477,4 +477,4 @@ body:has(#letterSuccessDialog[open]){overflow:hidden}
 .letter-voice-studio[data-state=recording] .letter-voice-clock{font-size:28px;margin-top:16px}
 .letter-voice-studio[data-state=recording] .letter-voice-controls{margin:30px 0 26px}
 .letter-voice-studio[data-state=recording] .letter-voice-status{font-size:13px}
-@media(max-width:600px){.letter-voice-studio{padding:18px 16px 0}.letter-voice-heading strong{font-size:17px}.letter-voice-playback .air-voice-player{padding:10px}.letter-voice-playback .air-voice-toggle{width:38px;height:38px}.letter-voice-playback .air-voice-player{grid-template-columns:38px minmax(0,1fr)}}
+@media(max-width:600px){.letter-voice-studio{padding:16px 16px 0}.letter-voice-heading strong{font-size:17px}.letter-voice-playback .air-voice-player{padding:10px}.letter-voice-playback .air-voice-toggle{width:38px;height:38px}.letter-voice-playback .air-voice-player{grid-template-columns:38px minmax(0,1fr)}}
