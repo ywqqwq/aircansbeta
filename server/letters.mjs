@@ -1,5 +1,5 @@
-import { ensurePasswordSchema, sessionIdentity, accessLogin, authRequest, manageAccounts } from './password-auth.mjs';
-import { verifyAccess } from './auth.mjs';
+import { ensurePasswordSchema, accessLogin, authRequest, manageAccounts } from './password-auth.mjs';
+import { requireAdmin as admin } from './admin-auth.mjs';
 import { regions, validRegion, regionLabel } from './regions.mjs';
 import { ensureLetterSchema } from './schema.mjs';
 
@@ -46,16 +46,6 @@ export function imageType(bytes) {
   if ([137,80,78,71,13,10,26,10].every((n, i) => bytes[i] === n)) return 'image/png';
   if (new TextDecoder().decode(bytes.slice(0, 4)) === 'RIFF' && new TextDecoder().decode(bytes.slice(8, 12)) === 'WEBP') return 'image/webp';
   return null;
-}
-async function admin(request, env, local) {
-  // Local identity is injected by the loopback-only dev server; never read from env or headers.
-  const password=await sessionIdentity(request,env,local);
-  if(password){if(password.mustChange&&new URL(request.url).pathname!=='/api/admin/session')throw error(403,'请先修改初始密码。');return password;}
-  const email = local?.email || await verifyAccess(request, env);
-  if (email === env.OWNER_EMAIL?.toLowerCase().trim()) return { email, role: 'owner',method:local?'local':'access' };
-  const row = await env.DB.prepare('SELECT active FROM reviewers WHERE email = ?').bind(email).first();
-  if (!row?.active) throw error(403, '此邮箱没有管理权限，或权限已被撤销。');
-  return { email, role: 'reviewer',method:local?'local':'access' };
 }
 async function limit(request, env) {
   if (!env.RATE_LIMIT_SALT) throw error(503, '投稿服务尚未配置完成。');

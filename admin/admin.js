@@ -25,6 +25,7 @@
       $('#adminContent').hidden = false; $('#adminTeam').hidden = session.role !== 'owner'; $('#adminExportPanel').hidden = false; $('#adminPdfTab').hidden=false;$('#adminContent').classList.toggle('reviewer-layout',session.role!=='owner');$('#adminChangePassword').hidden=session.method!=='password';
       const initialLetters=session.initialLetters;delete session.initialLetters;
       await load(true,initialLetters);
+      if(location.hash==='#voice')showView($('#adminVoiceTab'));
       if($('#adminTeam').open)loadTeam();
     } catch(e) { $('#adminIdentity').textContent = '尚未登录或无管理权限'; $('#adminContent').hidden = true; $('#adminError').textContent = e.message; $('#adminAuthActions').hidden = false; }
   }
@@ -63,12 +64,18 @@
     } catch(e) { if (seq === generation) { $('#adminEmpty').textContent = ''; $('#adminError').textContent = e.message; $('#adminMore').hidden = true; } }
     finally { if (seq === generation) $('#adminMore').disabled = false; }
   }
-  $('#adminFilters').onclick = event => {
-    const button=event.target.closest('button');if(!button)return;
-    const pdf=button.dataset.view==='pdf';if(!session)return;
-    $('#adminReviewView').hidden=pdf;$('#adminPdfPanel').hidden=!pdf;
+  function showView(button) {
+    if(!session)return;
+    const view=button.dataset.view;
+    $('#adminReviewView').hidden=!!view;
+    $('#adminPdfPanel').hidden=view!=='pdf';
+    $('#adminVoicePanel').hidden=view!=='voice';
     $('#adminFilters').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
-    if(!pdf&&button.dataset.status){status=button.dataset.status;publication='all';load(true);}
+    if(view==='voice')window.AirVoiceAdmin.open();else window.AirVoiceAdmin?.close();
+    if(!view&&button.dataset.status){status=button.dataset.status;publication='all';load(true);}
+  }
+  $('#adminFilters').onclick = event => {
+    const button=event.target.closest('button');if(button)showView(button);
   };
   $('#adminPublicationFilters').onclick=event=>{const button=event.target.closest('[data-publication]');if(!button)return;publication=button.dataset.publication;load(true);};
   $('#adminCategory').onchange=()=>{category=$('#adminCategory').value;load(true);};

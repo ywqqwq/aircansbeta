@@ -9,35 +9,40 @@ const enabled = {...optional,siteKey:'test-site-key',turnstileRequired:true};
 const flush = async () => { for(let i=0;i<4;i++) await new Promise(resolve=>setImmediate(resolve)); };
 // A small DOM double runs the actual client event handlers without a browser or network.
 function client(t, settings=optional) {
-  const nodes=new Map(), scripts=[], rendered=[], submissions=[], timers=new Set();
+  const nodes=new Map(), scripts=[], rendered=[], submissions=[], requests=[], timers=new Set();
   const node = selector => {
     if (!nodes.has(selector)) nodes.set(selector, {
       value:'', checked:false, hidden:false, disabled:false, textContent:'', dataset:{},
       classList:{toggle(){}}, focus(){}, scrollIntoView(){}, replaceChildren(){},
-      before(other){this.beforeNode=other;},setAttribute(){},removeAttribute(){},append(){},remove(){},showModal(){},close(){},
+      pause(){},addEventListener(){},before(other){this.beforeNode=other;},setAttribute(){},removeAttribute(){},append(){},remove(){},showModal(){},close(){},
       querySelector:node, reset(){}, getContext(){return null;}
     });
     return nodes.get(selector);
   };
   const category=node('music');category.dataset.category='music';
   const artwork=node('artwork');artwork.dataset.category='artwork';
+  const voice=node('voice');voice.dataset.category='voice';
   const root=node('root'); root.querySelector=node;
   root.querySelectorAll=selector => {
-    if(selector==='.letter-category') return [category,artwork];
+    if(selector==='.letter-category') return [category,artwork,voice];
     if(selector==='#letterPublic,#letterUseAnonymous') return [node('#letterPublic'),node('#letterUseAnonymous')];
     return [];
   };
   let currentSettings=settings, failSubmission=false;
-  const window={addEventListener(){},scrollTo(){}};
+  let notifyVoice;const attachment={data:null,busy:false,clear(){this.data=null;this.busy=false;notifyVoice?.();},suspend(){this.busy=false;}};
+  const window={addEventListener(){},scrollTo(){},AirLetterVoice:{mount(root,notify){notifyVoice=notify;return attachment;}}};
   const turnstile={render(container,options){
     assert.equal(typeof options.sitekey,'string'); assert.ok(options.sitekey.length);
     rendered.push(options);return `widget-${rendered.length}`;
   },remove(){},reset(){}};
-  const context={window,location:{hash:'#messages'},crypto,FormData,Blob,URL,AbortSignal,atob,
+  const context={window,location:{hash:'#messages'},crypto,FormData,Blob,URL,AbortSignal,atob,Image:class{naturalWidth=10;naturalHeight=10;async decode(){}},
     setTimeout(fn,ms){const id=setTimeout(fn,ms);timers.add(id);return id;}, clearTimeout,
     document:{getElementById(){return root;},createElement:tag=>({...node(`new-${tag}`)}),head:{append(script){scripts.push(script);}}},
     fetch:async(path,options={})=>{
-      if(path==='/api/config') return Response.json(currentSettings);
+      requests.push({path,options});
+      if(path==='/api/config') return currentSettings===null?Response.json({error:'文字服务未配置'},{status:503}):Response.json(currentSettings);
+      if(path==='/api/voice/config')return Response.json({available:true,schemaReady:true,missing:[]});
+      if(path.startsWith('/api/voice/messages')&&options.method!=='POST')return Response.json({rows:[],nextOffset:null});
       if(options.method==='POST') {
         submissions.push(Object.fromEntries(options.body));
         return failSubmission ? Response.json({error:'模拟可重试错误'},{status:503}) : Response.json({id:crypto.randomUUID(),received:true},{status:201});
@@ -47,8 +52,9 @@ function client(t, settings=optional) {
   };
   runInNewContext(source,context);
   t.after(()=>{for(const id of timers) clearTimeout(id);});
-  return {node,window,scripts,rendered,submissions,
-    async enter(kind='music'){(kind==='artwork'?artwork:category).onclick();node('#letterContinue').onclick();await flush();},
+  return {node,window,scripts,rendered,submissions,requests,
+    setAudio(){attachment.data={blob:new Blob(['audio'],{type:'audio/wav'}),durationMs:1000};notifyVoice();},
+    async enter(kind='music'){(kind==='voice'?voice:kind==='artwork'?artwork:category).onclick();node('#letterContinue').onclick();await flush();},
     async retry(){node('#letterRetryChallenge').onclick();await flush();},
     setConfig(value){currentSettings=value;},
     loadScript(){window.turnstile=turnstile;window.airLettersTurnstileReady();},
@@ -162,4 +168,47 @@ test('signature selection rejects oversized source before decoding and switches 
   assert.equal(c.node('#letterPhoto').value,'');
   await c.enter('artwork');assert.match(c.node('#letterPhotoHelp').textContent,/12 MB/);
   await c.enter('music');assert.match(c.node('#letterPhotoHelp').textContent,/0.5 MB/);
+});
+
+test('voice uses the artwork-like form and submits without text/photo DB config',async t=>{
+  const c=client(t,null);await c.enter('artwork');await c.enter('voice');
+  assert.equal(c.node('#letterMessage').required,false);
+  assert.equal(c.node('#letterPhotoField').hidden,false);assert.equal(c.node('#letterVoiceField').hidden,false);
+  assert.equal(c.node('#letterMessageField').beforeNode,c.node('#letterVoiceField'));
+  assert.equal(c.node('#letterRegionField').hidden,true);assert.match(c.node('#letterNicknameLabel').innerHTML,/ID/);
+  c.node('#letterNickname').value='voice_id';c.node('#letterMessage').value='';
+  await c.node('#letterForm').onsubmit({preventDefault(){}});
+  assert.equal(c.submissions.length,0);assert.match(c.node('#letterSubmitError').textContent,/语音/);
+  c.setAudio();assert.equal(c.node('#letterSubmit').disabled,false);
+  await c.node('#letterForm').onsubmit({preventDefault(){}});
+  assert.equal(c.submissions.length,1);assert.equal(c.submissions[0].visibility,'private');
+  assert.ok(c.submissions[0].audio);assert.equal(c.submissions[0].durationMs,'1000');assert.equal('image' in c.submissions[0],false);
+  const request=c.requests.find(r=>r.options.method==='POST');assert.equal(request.path,'/api/voice/messages');assert.equal(request.options.headers['X-Air-Voice'],'1');
+  assert.equal(c.node('#letterSuccessHeading').textContent,'语音提交成功');assert.equal(c.node('#letterOpenReceipt').hidden,true);
+  assert.equal(c.node('#letterVoiceAgain').hidden,false);
+});
+test('voice keeps consent and retry identity, then text form restores image and text requirements',async t=>{
+  const c=client(t);await c.enter('voice');c.setAudio();
+  c.node('#letterNickname').value='公开昵称';c.node('#letterPublic').checked=true;c.node('#letterUseAnonymous').checked=true;c.node('#letterUseAnonymous').onchange();
+  c.failSubmissions(true);await c.node('#letterForm').onsubmit({preventDefault(){}});
+  c.failSubmissions(false);await c.node('#letterForm').onsubmit({preventDefault(){}});
+  assert.equal(c.submissions[0].requestKey,c.submissions[1].requestKey);
+  assert.equal(c.submissions[1].nameMode,'anonymous');assert.equal(c.submissions[1].visibility,'public');
+  await c.enter('music');assert.equal(c.node('#letterVoiceField').hidden,true);assert.equal(c.node('#letterPhotoField').hidden,false);assert.equal(c.node('#letterMessage').required,true);
+  assert.equal(c.node('#letterRegionField').hidden,false);
+});
+test('public voice wall loads independently when text/image service is unavailable',async t=>{
+  const c=client(t,null);await flush();c.node('#letterVoiceTab').onclick();await flush();
+  assert.ok(c.requests.some(r=>r.path==='/api/voice/messages?offset=0'));
+  assert.equal(c.node('#letterWallError').textContent,'');assert.match(c.node('#letterEmpty').textContent,/还没有公开语音/);
+});
+
+test('voice includes an optional signature using the same image picker and consent',async t=>{
+ const c=client(t);await c.enter('voice');c.setAudio();c.node('#letterNickname').value='签名测试';
+ const canvas=c.node('new-canvas');canvas.getContext=()=>({fillRect(){},drawImage(){}});canvas.toBlob=callback=>callback(new Blob(['image-bytes'],{type:'image/jpeg'}));
+ c.node('#letterPhoto').files=[new Blob(['source-image'],{type:'image/png'})];await c.node('#letterPhoto').onchange();
+ assert.equal(c.node('#letterPhotoPreview').hidden,false);
+ await c.node('#letterForm').onsubmit({preventDefault(){}});
+ assert.equal(c.submissions.length,1);assert.ok(c.submissions[0].signature);assert.ok(c.submissions[0].audio);assert.equal(c.submissions[0].visibility,'private');
+ assert.equal('image' in c.submissions[0],false);assert.equal('preview' in c.submissions[0],false);
 });

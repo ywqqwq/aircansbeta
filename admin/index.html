@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>寄语工作台 · 艾热 Air</title><link rel="stylesheet" href="/letters.css?v=20261108-12"><link rel="stylesheet" href="/admin/admin.css?v=20261108-12"><script defer src="/letter-images.js?v=20261108-12"></script><script defer src="/admin/admin.js?v=20261108-12"></script><script type="module" src="/admin/export.js?v=20261108-14"></script><script type="module" src="/admin/pdf-export.js?v=20261108-14"></script></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>寄语工作台 · 艾热 Air</title><link rel="stylesheet" href="/letters.css?v=20261128-refresh-layout"><link rel="stylesheet" href="/admin/admin.css?v=20261128-review-slider"><script defer src="/letter-images.js?v=20261108-12"></script><script defer src="/voice-player.js?v=20261128-mobile-playback"></script><script defer src="/admin/voice.js?v=20261128-voice-wave"></script><script defer src="/admin/admin.js?v=20261128-voice-wave"></script><script type="module" src="/admin/export.js?v=20261108-14"></script><script type="module" src="/admin/pdf-export.js?v=20261108-14"></script></head>
 <body class="letters-admin"><main class="admin-shell">
 <header class="admin-top"><div class="admin-brand"><img src="/assets/letters/logo-heart.svg" alt="" width="40" height="40"><div><span class="letter-kicker">A LETTER TO AIR</span><h1>寄语工作台</h1></div></div><div class="admin-user"><small id="adminIdentity">正在验证身份…</small><div><a href="/#messages">查看寄语墙 ↗</a><a href="/login.html?change=1" id="adminChangePassword" hidden>修改密码</a><a href="/cdn-cgi/access/logout" id="adminLogout">退出登录</a></div></div></header>
 <p class="letter-note" id="adminLocal" hidden>本地预览 · 测试数据仅保存在这台电脑。</p>
@@ -7,6 +7,7 @@
 <div id="adminContent" class="admin-layout" hidden>
 <nav class="admin-stages" id="adminFilters" aria-label="收录审核阶段">
 <button data-status="pending" aria-pressed="true">待收录 <span data-count="pending">—</span></button><button data-status="approved" aria-pressed="false">已收录 <span data-count="approved">—</span></button><button data-status="rejected" aria-pressed="false">不收录 <span data-count="rejected">—</span></button><button data-status="hidden" aria-pressed="false" id="adminLegacy" hidden>历史下架 <span data-count="hidden">—</span></button>
+<button id="adminVoiceTab" data-view="voice" aria-pressed="false">语音留言</button>
 <button id="adminPdfTab" data-view="pdf" aria-pressed="false" hidden>PDF</button></nav>
 <div class="admin-left" id="adminReviewView">
 <section class="admin-review-panel" aria-label="投稿审核">
@@ -24,6 +25,14 @@
 <p class="letter-help">停用登录账号会使其密码登录立即失效；撤销审核员权限会同时禁止邮箱与密码方式的后台访问。</p>
 </details>
 </div>
+<section id="adminVoicePanel" class="admin-review-panel" aria-labelledby="adminVoiceTitle" hidden>
+<div class="admin-panel-heading"><h2 id="adminVoiceTitle">语音留言</h2><button id="adminVoiceRefresh" class="letter-secondary">刷新 ↻</button></div>
+<p class="letter-help admin-voice-note">先试听、收录，再决定是否公开。只有投稿人允许公开的语音才能发布。</p>
+<nav id="adminVoiceFilters" class="admin-stages" aria-label="语音审核阶段"><button data-voice-status="pending" aria-pressed="true">待收录 <span data-voice-count="pending">—</span></button><button data-voice-status="approved" aria-pressed="false">已收录 <span data-voice-count="approved">—</span></button><button data-voice-status="rejected" aria-pressed="false">不收录 <span data-voice-count="rejected">—</span></button></nav>
+<div class="admin-publication-filters" id="adminVoicePublication" aria-label="语音公开状态" hidden><button class="letter-filter" data-voice-publication="all" aria-pressed="true">全部</button><button class="letter-filter" data-voice-publication="ready" aria-pressed="false">待公开</button><button class="letter-filter" data-voice-publication="published" aria-pressed="false">已公开</button><button class="letter-filter" data-voice-publication="withdrawn" aria-pressed="false">不公开</button><button class="letter-filter" data-voice-publication="private" aria-pressed="false">投稿人不公开</button></div>
+<p id="adminVoiceCount" class="letter-help admin-voice-note" role="status"></p><p id="adminVoiceError" class="letter-error admin-voice-note" role="alert"></p>
+<div class="admin-list-scroll"><div id="adminVoiceList" class="admin-list"></div><p id="adminVoiceEmpty" class="letter-empty"></p><button id="adminVoiceMore" class="letter-secondary" hidden>加载更多 ↓</button></div>
+</section>
 <aside class="admin-pdf-pane" id="adminPdfPanel" aria-labelledby="adminPdfTitle" hidden>
 <div class="admin-panel-heading"><div><span class="letter-kicker">THE LETTER BOOK</span><h2 id="adminPdfTitle">寄语合集</h2></div><span class="admin-pdf-total" id="adminPdfTotal">PDF 预览</span></div>
 <div class="admin-pdf-controls"><label class="sr-only" for="adminPdfScope">PDF 收录范围</label><select id="adminPdfScope"><option value="collected">已收录投稿（含不公开）</option><option value="public">已公开投稿</option><option value="all">全部投稿备份</option></select><button class="letter-primary" id="adminExportPdf">生成预览</button><button class="letter-secondary" id="adminPdfCancel" hidden>取消</button></div>
@@ -33,5 +42,6 @@
 </aside>
 </div>
 <dialog class="admin-dialog" id="adminActionDialog" aria-labelledby="adminActionTitle"><form id="adminActionForm"><h2 id="adminActionTitle"></h2><p id="adminActionDescription"></p><label for="adminReason">处理原因（选填，最多 200 字）</label><textarea id="adminReason" maxlength="200"></textarea><p class="letter-error" id="adminActionError" role="alert"></p><div class="letter-actions"><button type="button" class="letter-secondary" id="adminCancel">取消</button><button class="letter-primary" id="adminConfirm" type="submit">确认</button></div></form></dialog>
+<dialog class="admin-dialog" id="adminVoiceDialog" aria-labelledby="adminVoiceActionTitle"><form id="adminVoiceActionForm"><h2 id="adminVoiceActionTitle"></h2><p id="adminVoiceDescription"></p><label for="adminVoiceReason">处理原因（选填，最多 200 字）</label><textarea id="adminVoiceReason" maxlength="200"></textarea><p id="adminVoiceActionError" class="letter-error" role="alert"></p><div class="letter-actions"><button id="adminVoiceCancel" type="button" class="letter-secondary">取消</button><button id="adminVoiceConfirm" type="submit" class="letter-primary">确认</button></div></form></dialog>
 <dialog class="letter-lightbox" id="adminPhoto" aria-label="投稿照片"><button aria-label="关闭照片">×</button><img alt="投稿照片"><p class="letter-image-status" id="adminPhotoStatus" role="status"></p></dialog>
 </main></body></html>

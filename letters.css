@@ -311,3 +311,174 @@ body:has(#letterSuccessDialog[open]){overflow:hidden}
 .admin-entry .letter-photo-button .letter-image-frame{margin:0}
 
 .letter-photo-button .letter-image-frame.is-loaded,.letter-photo-button .letter-image-frame.is-loaded img{background:transparent}
+
+/* Voice and optional signature share the existing letter form. */
+.letter-voice-choice{margin-top:12px}
+.letter-voice-studio{background:linear-gradient(155deg,#fff 0%,#f0f8fc 100%);border:1px solid #d0e3ec;border-radius:20px;overflow:hidden;text-align:center;box-shadow:0 8px 25px #38677e06;padding:30px 28px 0}
+.letter-voice-heading{display:flex;flex-direction:column;align-items:center;gap:8px}
+.letter-voice-eyebrow{font:10px/1.5 Georgia,serif;letter-spacing:.2em;color:#7b9cab}
+.letter-voice-heading strong{font-size:19px;font-weight:600;color:#294f62;letter-spacing:.05em}
+.letter-voice-heading p{margin:0;font-size:12px;line-height:1.7;color:#7893a1}
+.letter-voice-wave{display:flex;height:48px;gap:5px;justify-content:center;align-items:center;margin:22px 0 10px}
+.letter-voice-wave i{display:block;width:3px;height:var(--bar-height);border-radius:3px;background:#b5d2e0;transform:scaleY(.65);transition:background .2s}
+.letter-voice-clock{display:block;font:400 22px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.03em;color:#496f82}
+.letter-voice-controls{display:flex;justify-content:center;gap:12px;margin:20px 0 0}
+.letters-page .letter-voice-record,.letters-page .letter-voice-stop{display:inline-flex;align-items:center;justify-content:center;gap:9px;border:1px solid #477f9a;background:#477f9a;color:#fff;border-radius:28px;min-height:48px;padding:12px 30px;font-size:14px;line-height:1.5;box-shadow:0 5px 13px #477f9a17}
+@media(hover:hover) and (pointer:fine){.letters-page .letter-voice-record:hover{background:#356a85}}
+.letter-voice-record svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
+.letters-page .letter-voice-stop{background:#fff4ee;border-color:#e4c6b8;color:#9b6049;box-shadow:none}
+.letter-voice-status{font-size:12px;line-height:1.8;color:#7893a1;margin:14px 0 20px;min-height:22px}
+.letter-voice-playback audio{display:block;width:100%;max-width:460px;margin:0 auto 12px}
+.letter-voice-playback .letter-link{margin:0 0 18px;padding:4px;font-size:12px}
+.letter-voice-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #ddebf1;padding:14px 0;font-size:11px;color:#8aa2ad}
+.letter-voice-footer button{border:0;background:none;color:#477f9a;font-size:12px;padding:8px 0;min-height:40px}
+.letter-voice-footer button:hover{text-decoration:underline}
+.letter-voice-studio[data-state=recording] .letter-voice-wave i{background:#6f9fb6;animation:letter-voice-pulse .8s ease-in-out var(--bar-delay) infinite alternate}
+.letter-voice-studio[data-state=recording] .letter-voice-clock{color:#9b6049}
+.letter-voice-studio[data-state=ready] .letter-voice-wave i{background:#85afc1;transform:scaleY(.85)}
+@keyframes letter-voice-pulse{from{transform:scaleY(.3)}to{transform:scaleY(1)}}
+@media(prefers-reduced-motion:reduce){.letter-voice-studio[data-state=recording] .letter-voice-wave i{animation:none;transform:scaleY(1)}}
+.letter-card audio,#letterDetailVoice{display:block;width:100%;margin:18px 0}
+.letter-wall-tabs{display:flex;gap:10px;margin:0 0 22px}
+.letter-wall-tabs button[aria-pressed=true]{background:#477f9a;color:#fff;border-color:#477f9a}
+@media(max-width:600px){.letter-voice-studio{padding:24px 16px 0;border-radius:16px}.letter-voice-heading strong{font-size:18px}.letter-voice-footer{flex-direction:column;gap:0;padding:12px 0 6px}.letter-voice-footer button{min-height:44px}.letter-voice-wave{margin-top:18px}}
+
+/* Shared public/admin voice controls: duration is visible without downloading audio. */
+.air-voice-player{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;gap:12px;padding:14px 16px;margin:16px 0;background:#edf5f7;border:1px solid #d3e5eb;border-radius:18px;color:#315b6c;min-width:0}
+.air-voice-player[hidden]{display:none}
+.air-voice-toggle{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:#315b6c;color:#fff;cursor:pointer;font-size:17px;touch-action:manipulation}
+.air-voice-toggle:focus-visible,.air-voice-track input:focus-visible{outline:2px solid #527f91;outline-offset:4px}
+.air-voice-track{display:grid;gap:6px;min-width:0}
+.air-voice-track input{width:100%;min-width:0;margin:0;accent-color:#527f91;cursor:pointer}
+.air-voice-track input:disabled{opacity:.65;cursor:default}
+.air-voice-time{font-size:13px;line-height:1.4;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.air-voice-error{grid-column:1/-1;font-size:12px;color:#94564c}
+.air-voice-error:empty{display:none}
+
+/* Cover entry choices and expression picker. */
+.letter-hero{grid-template-columns:1.15fr 1fr;gap:70px;padding:32px 0 65px}
+.letter-hero h1{font-family:'Songti SC',STSong,Georgia,serif;font-weight:400;font-size:clamp(34px,4vw,58px);margin:24px 0 18px}
+.letter-entry-hint{margin:34px 0 12px!important;font-size:12px!important}
+.letter-entry-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.letter-entry{padding:20px 18px;text-align:left;border:1px solid #377f97;border-radius:15px;background:#eff9fc;color:#2e6277;cursor:pointer;transition:transform .15s,box-shadow .15s}
+.letter-entry:hover{transform:translateY(-2px);box-shadow:0 8px 24px #28576e16}
+.letter-entry.is-letter{background:#347e94;color:white}
+.letter-entry-title{display:flex;align-items:center;gap:10px;font:22px 'Songti SC',STSong,serif;white-space:nowrap}
+.letter-entry-title>span:last-child{margin-left:auto;font:18px system-ui}
+.letter-entry small{display:block;margin:18px 0 0;font-size:12px;line-height:1.7;opacity:.85}
+.letter-entry-icon{width:36px;height:36px;border-radius:50%;display:inline-grid;place-items:center;background:#d5eef5;color:#347e94;font:22px Georgia,serif;flex-shrink:0}
+.is-letter .letter-entry-icon{background:#ffffff26;color:white}
+.letter-new{font:10px system-ui!important;color:white;background:#f28b5c;padding:3px 7px;border-radius:20px;letter-spacing:0}
+.letter-browse-links{display:flex;align-items:center;gap:16px;margin-top:28px;color:#b1d1df}
+.letter-browse-links .letter-link{font-size:14px;padding:8px 0}
+.letter-cover{position:relative;padding-bottom:35px}
+.letter-cover-stage{padding:0;background:none;overflow:hidden;border-radius:22px}
+.letter-cover-stage img{max-height:660px;width:100%;object-fit:cover}
+.letter-featured-voice{position:relative;width:360px;max-width:calc(100% - 24px);box-sizing:border-box;margin:-85px 0 0 -24px;padding:14px 16px;background:white;border:1px solid #d9e9f0;border-radius:20px;box-shadow:0 12px 35px #24425512;z-index:1}
+.letter-featured-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px}
+.letter-featured-heading strong{overflow-wrap:anywhere}.letter-featured-heading>span{white-space:nowrap;color:#698b9b;font-size:12px}
+.letter-featured-voice .air-voice-player{border:0;background:transparent;padding:0;margin:14px 0 8px}
+.letter-featured-voice p{font-size:12px;line-height:1.8;margin-top:12px}.letter-featured-voice p:empty{display:none}
+.letter-featured-controls{display:flex;justify-content:space-between;gap:10px}.letter-featured-controls button{font-size:12px;padding:8px 0}.letter-featured-controls button:disabled{opacity:.35;cursor:default}
+.letter-choice-card{max-width:860px}
+.letter-medium-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:24px 0}
+.letter-medium{position:relative;display:block;text-align:left;padding:20px;border:1px solid #bbdbe9;background:#fff;border-radius:16px;color:#294f62;cursor:pointer}
+.letter-medium[aria-pressed=true]{background:#eaf6fa;border-color:#347e94;box-shadow:inset 0 0 0 1px #347e94}
+.letter-medium strong{display:block;font:21px 'Songti SC',STSong,serif;margin:18px 0 5px}
+.letter-medium small{font-size:12px;line-height:1.8;color:#66889a;display:block}
+.letter-medium .letter-new{position:absolute;right:18px;top:20px}
+.letter-chapter-divider{display:flex;align-items:center;gap:20px;color:#66889a;font-size:12px;margin:30px 0 10px}.letter-chapter-divider:after{content:'';height:1px;background:#d8e8ee;flex:1}
+.letter-choice-card .letter-category-list{grid-template-columns:1fr 1fr;margin-top:12px}
+.letter-choice-card .letter-category-list .letter-category{padding:20px;gap:18px}
+.letter-choice-card .letter-category-list strong{font-family:'Songti SC',STSong,serif;font-weight:400;font-size:19px}
+@media(max-width:1100px){.letter-hero{gap:35px}.letter-entry-title{font-size:18px;gap:6px}.letter-entry{padding:16px 12px}.letter-entry-title .letter-new{display:none}}
+@media(max-width:700px){.letter-hero{display:flex;gap:32px;padding-top:10px}.letter-entry-title{font-size:18px}.letter-entry-icon{width:30px;height:30px}.letter-entry small{font-size:11px}.letter-browse-links{gap:12px}.letter-browse-links .letter-link{font-size:13px}.letter-featured-voice{margin:-55px 12px 0;padding:12px 14px}.letter-cover{padding-bottom:0}.letter-medium-grid{gap:8px}.letter-medium{padding:14px 10px;border-radius:12px}.letter-medium strong{font-size:16px;margin-top:14px}.letter-medium small{font-size:11px}.letter-medium .letter-new{right:8px;top:15px;font-size:8px!important;padding:2px 5px}.letter-choice-card .letter-category-list{grid-template-columns:1fr}.letter-choice-card .letter-category-list .letter-category{padding:16px}.letter-choice-card .letter-step-heading h2{font-family:'Songti SC',STSong,serif;font-weight:400}}
+@media(prefers-reduced-motion:reduce){.letter-entry{transition:none}}
+
+.letter-voice-footer{justify-content:center}
+
+/* Low-profile cover player; navigation shares its title row. */
+.letter-featured-voice{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px;row-gap:8px;width:420px;padding:12px 16px;border-radius:16px}
+.letter-featured-heading{grid-column:1;grid-row:1;min-width:0;gap:8px}
+.letter-featured-heading strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.letter-featured-controls{grid-column:2;grid-row:1;gap:12px}
+.letter-featured-controls button{padding:3px 0;font-size:11px;white-space:nowrap}
+#letterFeaturedPlayer,#letterFeaturedStatus{grid-column:1/-1;grid-row:2}
+#letterFeaturedPlayer:empty{display:none}
+.letter-featured-voice .air-voice-player{margin:0;grid-template-columns:36px minmax(0,1fr);gap:10px}
+.letter-featured-voice .air-voice-toggle{width:36px;height:36px;font-size:14px}
+.letter-featured-voice .air-voice-track{gap:3px}
+.letter-featured-voice .air-voice-time{font-size:11px}
+.letter-featured-voice p{margin:0;font-size:12px;line-height:1.6}
+
+/* Slow concentric halo on the cover's microphone entry only. */
+#letterStartVoice .letter-entry-icon{position:relative;isolation:isolate;background:#347e94;color:white;margin-right:7px}
+#letterStartVoice .letter-entry-icon::before,#letterStartVoice .letter-entry-icon::after{content:'';position:absolute;border-radius:50%;pointer-events:none;z-index:-1;animation:letter-mic-breathe 4.8s ease-in-out infinite}
+#letterStartVoice .letter-entry-icon::before{inset:-6px;background:#347e9433}
+#letterStartVoice .letter-entry-icon::after{inset:-12px;background:#347e9417;animation-delay:-.3s}
+@keyframes letter-mic-breathe{0%,100%{transform:scale(.9);opacity:.6}50%{transform:scale(1.06);opacity:1}}
+@media(max-width:700px){.letter-featured-voice{padding:10px 12px;column-gap:8px}.letter-featured-heading{font-size:12px}.letter-featured-controls{gap:8px}#letterStartVoice .letter-entry-icon{margin-right:3px}#letterStartVoice .letter-entry-icon::before{inset:-4px}#letterStartVoice .letter-entry-icon::after{inset:-8px}}
+@media(prefers-reduced-motion:reduce){#letterStartVoice .letter-entry-icon::before,#letterStartVoice .letter-entry-icon::after{animation:none;opacity:.75}}
+
+/* Waveform progress: darker bars follow playback, range retains keyboard seeking. */
+.air-voice-waveform{position:relative;height:36px;min-width:0}
+.air-voice-wave-base,.air-voice-wave-played{position:absolute;inset:0;pointer-events:none;display:block}
+.air-voice-waveform svg{display:block;width:100%;height:100%;fill:#c0dfeb}
+.air-voice-wave-played{clip-path:inset(0 calc(100% - var(--voice-progress,0%)) 0 0)}
+.air-voice-wave-played svg{fill:#347e94}
+.air-voice-track .air-voice-waveform input{position:absolute;inset:0;height:100%;width:100%;opacity:0;cursor:pointer}
+.air-voice-waveform:focus-within{outline:2px solid #4b879e;outline-offset:3px;border-radius:5px}
+
+/* The cover uses a compact, two-line voice note. */
+.letter-featured-voice{grid-template-columns:44px minmax(0,1fr) auto;gap:5px 12px;width:480px;padding:16px 20px}
+.letter-featured-heading,#letterFeaturedPlayer,.letter-featured-voice .air-voice-player{display:contents}
+.letter-featured-heading strong{grid-column:2;grid-row:1;font-size:14px}
+.letter-featured-heading>span{grid-column:3;grid-row:1;max-width:110px;overflow:hidden;text-overflow:ellipsis}
+.letter-featured-voice .air-voice-toggle{grid-column:1;grid-row:1/3;width:44px;height:44px;background:#347e94;font-size:20px}
+.letter-featured-voice .air-voice-track{grid-column:2;grid-row:2}
+.letter-featured-voice .air-voice-time{display:none}
+.letter-featured-voice .air-voice-error{grid-column:1/-1;grid-row:3}
+.letter-featured-controls{grid-column:3;grid-row:2;justify-content:flex-end}
+.letter-featured-controls button{font-size:13px;min-height:36px}
+#letterFeaturedStatus{grid-column:1/-1;grid-row:4}
+.letter-featured-voice:has(#letterFeaturedPlayer:empty) #letterFeaturedStatus{grid-row:2}
+.letter-featured-voice:has(#letterFeaturedPlayer:empty) .letter-featured-heading strong{grid-column:1/3}
+.letter-featured-voice:has(#letterFeaturedPlayer:empty) .letter-featured-controls{grid-row:1}
+
+/* Recording state mirrors the slow concentric halo on the entry microphone. */
+.letter-voice-studio[data-state=recording] .letter-voice-wave{display:none}
+.letter-voice-studio[data-state=recording] .letter-voice-clock{font-size:32px;margin-top:28px}
+.letter-voice-studio[data-state=recording] .letter-voice-controls{margin:36px 0 28px}
+.letters-page .letter-voice-stop{position:relative;isolation:isolate;width:88px;height:88px;min-height:88px;padding:0;border:0;border-radius:50%;background:#347e94;color:white}
+.letter-voice-stop>span{width:28px;height:28px;background:white;border-radius:6px}
+.letter-voice-stop::before,.letter-voice-stop::after{content:'';position:absolute;border-radius:50%;z-index:-1;pointer-events:none;animation:letter-mic-breathe 4.8s ease-in-out infinite}
+.letter-voice-stop::before{inset:-12px;background:#347e9433}
+.letter-voice-stop::after{inset:-24px;background:#347e9417;animation-delay:-.3s}
+.letter-voice-stop:focus-visible{outline:2px solid #347e94;outline-offset:28px}
+.letter-voice-studio[data-state=recording] .letter-voice-status{font-size:15px}
+@media(max-width:700px){.letter-featured-voice{padding:13px 14px;gap:4px 8px;grid-template-columns:38px minmax(0,1fr) auto}.letter-featured-voice .air-voice-toggle{width:38px;height:38px}.letter-featured-heading strong{font-size:12px}.letter-featured-heading>span{font-size:10px;max-width:83px}.letter-featured-controls button{font-size:12px}.letter-featured-voice .air-voice-waveform{height:30px}}
+@media(prefers-reduced-motion:reduce){.letter-voice-stop::before,.letter-voice-stop::after{animation:none;opacity:.75}}
+
+/* Reduce vertical space without narrowing the recording panel. */
+.letter-voice-studio{padding:16px 28px 0}
+.letter-voice-heading{gap:4px}
+.letter-voice-heading strong{font-size:18px}
+.letter-voice-wave{height:28px;margin:12px 0 5px}
+.letter-voice-clock{font-size:20px}
+.letter-voice-controls{margin:8px 0 0}
+.letter-voice-status{margin:6px 0 8px}
+.letter-voice-footer{padding:8px 0}
+.letter-voice-studio[data-state=ready] .letter-voice-wave{display:none}
+.letter-voice-studio[data-state=ready] .letter-voice-clock{margin-top:8px}
+.letter-voice-playback .air-voice-player{margin:8px 0 10px;padding:10px 14px;gap:10px;border-radius:14px}
+.letter-voice-playback .air-voice-wave-base,.letter-voice-playback .air-voice-wave-played{display:none}
+.letter-voice-playback .air-voice-waveform{height:22px;display:flex;align-items:center}
+.letter-voice-playback .air-voice-track .air-voice-waveform input{position:static;opacity:1;height:22px;accent-color:#527f91}
+.letter-voice-playback .air-voice-time{font-size:12px}
+.letter-voice-studio[data-state=recording] .letter-voice-clock{font-size:28px;margin-top:16px}
+.letter-voice-studio[data-state=recording] .letter-voice-controls{margin:30px 0 26px}
+.letter-voice-studio[data-state=recording] .letter-voice-status{font-size:13px}
+@media(max-width:600px){.letter-voice-studio{padding:16px 16px 0}.letter-voice-heading strong{font-size:17px}.letter-voice-playback .air-voice-player{padding:10px}.letter-voice-playback .air-voice-toggle{width:38px;height:38px}.letter-voice-playback .air-voice-player{grid-template-columns:38px minmax(0,1fr)}}
+
+/* Keep the play/pause glyph legible even when touch browsers retain global hover. */
+.air-voice-player .air-voice-toggle{color:#fff}
