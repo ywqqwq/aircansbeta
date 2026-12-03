@@ -90,5 +90,25 @@ window.AIR_TMI_FACTS = [
     "answer": "曾经被婚检医生连问三遍和孜巴是不是有血缘关系",
     "source": "",
     "sourceRow": 7
+  },
+  {
+    "id": "amy-golden-retriever",
+    "answer": "艾热养了一只叫 Amy 的金毛。Amy 的生日是夫妻俩选的，和弟弟扎扎同一天。",
+    "source": ""
+  },
+  {
+    "id": "naturally-curly-hair",
+    "answer": "艾热的头发是天生的自然卷。",
+    "source": ""
+  },
+  {
+    "id": "childhood-pond",
+    "answer": "童年印象最深刻的一件事，是差点掉进池塘淹死，后来被表哥救了。",
+    "source": ""
+  },
+  {
+    "id": "air-plan-intro",
+    "answer": "《AIR PLAN》的 Intro 受到了游戏《荒野大镖客》的影响。艾热玩了两遍，第一遍玩完时还哭了。",
+    "source": ""
   }
 ];

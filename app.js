@@ -139,16 +139,17 @@ function renderRecords(){
  const rows=getRecords();
  $('#resultCount').textContent=`${onlySaved?'收藏 · ':''}${rows.length} 条记录`;
  $('#records').innerHTML=rows.slice(0,limit).map((r,i)=>{
-  const isVideo=r.category==='指尖与弹唱',cover=singleCoverFor(r);
-  const play=isVideo?'<span class="record-video-play"><svg viewBox="0 0 16 16" width="12" height="12" focusable="false"><path d="M5 3.5 12 8l-7 4.5Z" fill="currentColor"/></svg></span>':'';
-  const meta=isVideo?`${escapeHtml(r.platform)} ↗` : escapeHtml(r.category||r.platform||'往事');
-  return `<article class="record${isVideo?' record-video':''}">${resourceLink(r,'record-open',`<div class="album-art cover${i%4}" aria-hidden="true">${cover?`<img class="single-cover" src="${escapeHtml(cover)}" alt="" width="160" height="160" decoding="async" loading="eager">`:''}${play}</div><h3>${escapeHtml(cleanTitle(r.title))}</h3><p>${meta} · ${escapeHtml(context.get(r.id).year)}</p>`)}${songNoteMarkup(r)}<button class="save ${saved.has(r.id)?'saved':''}" data-save="${r.id}" aria-label="${saved.has(r.id)?'取消收藏':'收藏'} ${escapeHtml(r.title)}" aria-pressed="${saved.has(r.id)}">${saved.has(r.id)?'♥':'♡'}</button></article>`;
+  const isAcoustic=r.category==='指尖与弹唱',cover=singleCoverFor(r);
+  const releaseTime=isAcoustic&&r.date?r.time:context.get(r.id).year;
+  const play=isAcoustic?'<span class="record-video-play"><svg viewBox="0 0 16 16" width="12" height="12" focusable="false"><path d="M5 3.5 12 8l-7 4.5Z" fill="currentColor"/></svg></span>':'';
+  const meta=isAcoustic?`${escapeHtml(r.platform)} ↗` : escapeHtml(r.category||r.platform||'往事');
+  return `<article class="record${isAcoustic?' record-video':''}">${resourceLink(r,'record-open',`<div class="album-art cover${i%4}" aria-hidden="true">${cover?`<img class="single-cover" src="${escapeHtml(cover)}" alt="" width="160" height="160" decoding="async" loading="eager">`:''}${play}</div><h3>${escapeHtml(cleanTitle(r.title))}</h3><p>${meta} · ${escapeHtml(releaseTime)}</p>`)}${songNoteMarkup(r)}<button class="save ${saved.has(r.id)?'saved':''}" data-save="${r.id}" aria-label="${saved.has(r.id)?'取消收藏':'收藏'} ${escapeHtml(r.title)}" aria-pressed="${saved.has(r.id)}">${saved.has(r.id)?'♥':'♡'}</button></article>`;
  }).join('');
  $('#loadMore').hidden=rows.length<=limit;$('#emptyState').hidden=rows.length>0;
  document.querySelectorAll('[data-save]').forEach(button=>button.onclick=()=>toggleSave(parseItemId(button.dataset.save)));
 }
 function renderFilters(){
- $('#filters').innerHTML=singleCategories.map((name,index)=>`<button class="song-chapter ${name===singleCategory&&!onlySaved?'active':''}" data-category="${name}" aria-pressed="${name===singleCategory&&!onlySaved}"><span class="song-chapter-number">0${index+1}</span><span class="song-chapter-name">${name}</span><span class="song-chapter-count">${singles.filter(r=>r.category===name).length} ${name==='指尖与弹唱'?'段视频':'首'}</span><span class="song-chapter-line" aria-hidden="true"></span></button>`).join('');
+ $('#filters').innerHTML=singleCategories.map((name,index)=>`<button class="song-chapter ${name===singleCategory&&!onlySaved?'active':''}" data-category="${name}" aria-pressed="${name===singleCategory&&!onlySaved}"><span class="song-chapter-number">0${index+1}</span><span class="song-chapter-name">${name}</span><span class="song-chapter-count">${singles.filter(r=>r.category===name).length} ${name==='指尖与弹唱'?'条记录':'首'}</span><span class="song-chapter-line" aria-hidden="true"></span></button>`).join('');
  document.querySelectorAll('[data-category]').forEach(button=>button.onclick=()=>{singleCategory=button.dataset.category;onlySaved=false;limit=8;updateCount();renderFilters();renderRecords()});
 }
 
