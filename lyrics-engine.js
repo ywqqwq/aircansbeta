@@ -7,7 +7,7 @@
   else global.AirLyricsSearch = factory(global.OpenCC);
 })(globalThis, function (OpenCC) {
   'use strict';
-  const DATA_VERSION = '1aaf5dd040bcc639';
+  const DATA_VERSION = 'f9d0ba832cecd60e';
   const convert = OpenCC.Converter({from:'tw',to:'cn'});
   const toSimplified = value => convert(String(value ?? ''));
   const baseNormalize = value => String(value ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -18,7 +18,11 @@
     if (!metadataKeys.has(track)) metadataKeys.set(track, [track.title, ...(track.aliases || []), track.album, track.year, ...track.artists].map(normalize));
     return metadataKeys.get(track).some(value => value.includes(query));
   };
-  const inScope = (track, scope) => scope === 'all' || (/^\d{4}$/.test(String(scope)) ? track.year === Number(scope) : track.group === scope);
+  function inScope(track, scope) {
+    if (scope === 'all') return true;
+    if (scope === 'unknown-year') return track.year === null;
+    return /^\d{4}$/.test(String(scope)) ? track.year === Number(scope) : track.group === scope;
+  }
   const rank = (a, b, key) => Number(normalize(b.title) === key) - Number(normalize(a.title) === key) || Number(Boolean(b.lyricMatch)) - Number(Boolean(a.lyricMatch)) || (b.year || 0) - (a.year || 0);
   function metadataResults(catalog, query = '', group = 'all') {
     const key = normalize(query);

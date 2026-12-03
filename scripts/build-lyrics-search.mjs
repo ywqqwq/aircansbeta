@@ -34,6 +34,14 @@ const preferredUrl=value=>{
   const url=safeUrl(value);
   return url&&/^(?:163cn\.tv|music\.163\.com|y\.qq\.com|[a-z0-9-]+\.y\.qq\.com)$/u.test(new URL(url).hostname)?url:null;
 };
+function approvedListenUrl(override){
+  const preferred=preferredUrl(override.url);
+  if(preferred||override.source!=='user_workbook')return preferred;
+  const secure=safeUrl(override.url);
+  if(!secure)return null;
+  const {hostname,pathname}=new URL(secure);
+  return (hostname==='weibo.com'||(hostname==='res.wx.qq.com'&&pathname==='/voice/getvoice'))?secure:null;
+}
 // 补充正文只从明确标记为用户提供的整理文件中读取。
 const supplied=new Map(),usedSupplied=new Set();
 for(const filename of (await readdir(join(sourceRoot,'用户补充'))).filter(x=>x.endsWith('.lyrics.json')).sort()){
@@ -52,7 +60,7 @@ function musicInfo(track){
   const candidates=music.filter(x=>sameTitle(x.title)===sameTitle(track.title));
   const record=candidates.find(x=>normalize(x.title)===normalize(track.title))||candidates[0];
   const override=listenLinks[track.id];
-  const listenUrl=override?preferredUrl(override.url):preferredUrl(track.listenUrl)||preferredUrl(record?.url);
+  const listenUrl=override?approvedListenUrl(override):preferredUrl(track.listenUrl)||preferredUrl(record?.url);
   return {listenUrl,aliases:candidates.map(x=>x.title),record};
 }
 const catalog=[],texts={};
@@ -67,7 +75,7 @@ for(const [filename,defaultGroup]of groups){
     const info=musicInfo({...source,sourceUrl});
     const artists=[...(source.artists||[source.artist||'艾热AIR',...(source.featuredArtists||[])])];
     // 网站既有记录的合作署名用于补充平台未列全的演唱者。
-    const description=info.record?.description||'';
+    const description=source.sourceWorkbook?'':info.record?.description||'';
     if(description.includes('艾热')&&description.length<65&&/[\/／、&]/u.test(description)){
       for(const artist of description.split(/[\/／、&]/u).map(x=>x.trim()).filter(Boolean))if(!artists.includes(artist))artists.push(artist);
     }
@@ -83,7 +91,7 @@ for(const [filename,defaultGroup]of groups){
     if(!noLyrics&&!hasPublicText)throw Error(`缺少可搜索的歌词正文：${id}`);
     const hasLyrics=!noLyrics&&hasPublicText;
     const year=releaseYears[id]?.year;
-    if(!Number.isInteger(year)||year<1900||year>2100)throw Error(`缺少已核对的发行年份：${id}`);
+    if(year!==null&&(!Number.isInteger(year)||year<1900||year>2100))throw Error(`缺少已核对的发行年份：${id}`);
     const entry={id,title,aliases:[...new Set([...(source.aliases||[]),...(provided?.aliases||[]),...info.aliases,source.sourceTitle||''].filter(Boolean))],album:['专辑外单曲','现场版本'].includes(group)?source.album:group,group,year,artists:uniqueArtists(artists),version:cleanVersion(source.version||'专辑版'),...(source.versionLabel?{versionLabel:cleanVersion(source.versionLabel)}:{}),hasLyrics,hasPublicText,...(noLyrics?{lyricsStatus:'no_lyrics'}:{}),...(provided?.scopeStatus==='accepted_excerpt'?{lyricsStatus:'accepted_excerpt'}:{}),...(info.listenUrl?{listenUrl:info.listenUrl}:{}),...(sourceUrl?{sourceUrl}:{})};
     if(provided?.lyricScope==='air_selected_excerpt')entry.lyricScope='air_selected_excerpt';
     catalog.push(entry);
@@ -102,7 +110,7 @@ const snippetCount=Object.keys(texts).length;
 const version=hash(JSON.stringify(catalog)+JSON.stringify(texts)).slice(0,16);
 await mkdir(output,{recursive:true});
 const files=['lyrics-data/catalog.json','lyrics-data/user-text.json'];
-await writeFile(join(output,'catalog.json'),JSON.stringify({schemaVersion:1,version,lyricCount,snippetCount,normalization:conversion,tracks:catalog,years:[...new Set(catalog.map(track=>track.year))].sort((a,b)=>b-a),groups:[...new Set([...groups.map(group=>group[1]),...catalog.map(track=>track.group)])]})+'\n');
+await writeFile(join(output,'catalog.json'),JSON.stringify({schemaVersion:1,version,lyricCount,snippetCount,normalization:conversion,tracks:catalog,years:[...new Set(catalog.map(track=>track.year).filter(Number.isInteger))].sort((a,b)=>b-a),groups:[...new Set([...groups.map(group=>group[1]),...catalog.map(track=>track.group)])]})+'\n');
 // 公开正文仅使用用户提供的文本；署名、译文等不进入片段。
 await writeFile(join(output,'user-text.json'),JSON.stringify({version,tracks:texts})+'\n');
 await writeFile(join(output,'files.mjs'),`// 由 scripts/build-lyrics-search.mjs 生成。\nexport const lyricFiles = ${JSON.stringify(files,null,2)};\n`);
