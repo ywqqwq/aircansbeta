@@ -27,15 +27,18 @@
     return enginePromise;
   }
   const $ = selector => root.querySelector(selector);
+  const databaseCard = $('#lyricsDatabase');
   const databaseLink = $('#lyricsDatabaseLink');
   const databaseHome = databaseLink?.href;
-  function updateDatabaseLink() {
-    if (!databaseHome) return;
+  function updateDatabaseLink(searchStarted = false) {
+    if (!databaseCard || !databaseHome) return;
     const query = $('#lyricsSearch').value.trim();
-    if (!query) {
+    if (!/[\p{L}\p{N}]/u.test(query.normalize('NFKC'))) {
+      databaseCard.hidden = true;
       databaseLink.href = databaseHome;
       return;
     }
+    if (databaseCard.hidden && !searchStarted) return;
     const destination = new URL('/search', databaseHome);
     let encodedQuery = query;
     try {
@@ -44,7 +47,9 @@
       encodedQuery = JSON.stringify(query);
     } catch { /* Plain text already arrives as a string. */ }
     destination.searchParams.set('q', encodedQuery);
+    destination.searchParams.set('mode', 'exact');
     databaseLink.href = destination.href;
+    databaseCard.hidden = false;
   }
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   let catalog = null, rows = [], limit = 12, generation = 0, timer = null, publicText = null, returnPosition = null;
@@ -79,7 +84,7 @@
   async function search() {
     clearTimeout(timer);
     if (!root.open) return;
-    updateDatabaseLink();
+    updateDatabaseLink(true);
     const current = ++generation, query = $('#lyricsSearch').value, group = $('#lyricsYear').value;
     $('#lyricsError').hidden = true; $('#lyricsRetry').hidden = true;
     root.setAttribute('aria-busy', 'true');
