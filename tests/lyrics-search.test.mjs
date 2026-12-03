@@ -318,8 +318,7 @@ test('EP and live songs plus Manmanlai support every supplied line',async()=>{
 });
 test('listening links preserve song versions and use authorized workbook sources',()=>{
   const linked=catalog.tracks.filter(t=>t.listenUrl);
-  assert.equal(linked.length,238);
-  assert.deepEqual(catalog.tracks.filter(t=>!t.listenUrl).map(t=>t.title),['山海（Live）']);
+  assert.equal(linked.length,catalog.tracks.length);
   for(const track of linked){
     const url=new URL(track.listenUrl);
     assert.equal(url.protocol,'https:',track.title);
@@ -364,6 +363,7 @@ test('November workbook retains and replaces the selected versions independently
   assert.ok(['air-2018-05','netease-1311319387',west.id].every(id=>westResults.some(track=>track.id===id)));
   assert.ok((await client.search('PRAY FOR MYSELF')).rows.some(track=>track.id==='air-single-rapzh-47362'&&track.hasLyrics));
   const mountain=byId.get('workbook-20261129-08');
+  assert.equal(mountain.listenUrl,'https://c6.y.qq.com/base/fcgi-bin/u?__=95ST4JgHqjFh');
   assert.ok((await client.search(texts[mountain.id][0],'2026')).rows.some(track=>track.id===mountain.id&&track.lyricMatch));
   assert.equal(byId.get('workbook-20261129-19').year,2012);
   assert.equal(byId.get('workbook-20261129-65').year,2025);

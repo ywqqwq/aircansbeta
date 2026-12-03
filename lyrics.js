@@ -11,7 +11,7 @@
     enginePromise = new Promise((resolve, reject) => {
       const script = document.createElement('script');
       const attempt = ++engineAttempt;
-      script.src = 'lyrics-engine.js?v=20261204-lyrics-update' + (attempt > 1 ? '&retry=' + attempt : '');
+      script.src = 'lyrics-engine.js?v=20261204-shanhai' + (attempt > 1 ? '&retry=' + attempt : '');
       script.async = true;
       const finish = error => {
         clearTimeout(timeout);
