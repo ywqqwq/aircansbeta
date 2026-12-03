@@ -3,7 +3,10 @@ const data=window.AIR_BOOT_DATA;
 const {singles,vlogs,radios=[]}=window.AIR_ADDITIONS;
 const interviews=window.AIR_INTERVIEWS;
 const galas=window.AIR_GALAS;
-const allRecords=[...data,...singles,...vlogs,...interviews,...galas];
+const musicVideos=window.AIR_MUSIC_VIDEOS;
+const allRecords=[...data,...singles,...vlogs,...interviews,...galas,...musicVideos];
+const songsById=new Map([...data,...singles].map(song=>[song.id,song]));
+const mvBySong=new Map(musicVideos.flatMap(video=>(video.songIds||[]).map(id=>[id,video])));
 const parseItemId=value=>/^\d+$/.test(value)?Number(value):value;
 let singleCategory='故土与血脉';
 const singleCategories=['故土与血脉','远山与回响','月亮与情书','指尖与弹唱','自我与思辨'];
@@ -32,6 +35,7 @@ for(const radio of radios){const record={...radio,time:'',paragraphs:[radio.desc
 for(const r of [...singles,...vlogs])context.set(r.id,{record:r,year:r.year,kind:r.type==='VLOG'?'VLOG':'作品',children:[]});
 for(const r of interviews)context.set(r.id,{record:r,year:r.year,kind:'访谈',children:[]});
 for(const r of galas)context.set(r.id,{record:r,year:r.year,kind:'舞台',children:[]});
+for(const r of musicVideos)context.set(r.id,{record:r,year:r.year,kind:'MV',children:[]});
 function relatedInterviews(g){const title=titleKey(g.record.title);return interviews.filter(r=>r.work&&(title===titleKey(r.work)||title.startsWith(titleKey(r.work))))}
 function relatedVlogs(g){return vlogs.filter(v=>titleKey(v.program)===titleKey(g.record.title))}
 function dateKey(g){if(g.record.type==='电台')return Infinity;if(g.record.sortOrder)return g.record.sortOrder;const m=g.record.time.match(/((?:19|20)\d{2})年(?:(\d{1,2})月)?(?:(\d{1,2})日)?/);return m?Number(m[1])*10000+Number(m[2]||0)*100+Number(m[3]||0):Infinity}
@@ -55,15 +59,25 @@ function alternateLinksMarkup(r,includePrimary=false){
  const links=includePrimary?[{url:r.url,label:r.platform==='哔哩哔哩'?'B 站':r.platform},...alternatives]:alternatives;
  return `<div class="resource-options" aria-label="${escapeHtml(r.title)}的观看平台">${links.map(link=>`<a href="${escapeHtml(resourceUrl(link))}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(r.title)}：${escapeHtml(link.label||link.platform)}">${escapeHtml(link.label||link.platform)} ↗</a>`).join('')}</div>`;
 }
-function leavesHtml(g,children){return children.map(child=>`<div class="track-entry">${resourceLink(child,'leaf',`${g.kind==='舞台'?'▷ ':g.kind==='作品'?'♫ ':''}${escapeHtml(cleanTitle(child.title))}<small>${escapeHtml([/第|总决赛|先导|公|初舞台/.test(child.time)||child.time.includes('年')?child.time:'',child.platform].filter(Boolean).join(' · '))}</small>`)}${songNoteMarkup(child)}${alternateLinksMarkup(child)}</div>`).join('')}
+function mvLinkMarkup(song){
+ const video=mvBySong.get(song.id);
+ return video?`<a class="branch-vlog" href="#stage/mv/${video.id}" aria-label="看《${escapeHtml(cleanTitle(song.title))}》的 MV">看 MV ↗</a>`:'';
+}
+function songLinkMarkup(video){
+ const song=songsById.get(video.songIds?.[0]);
+ if(!song)return '';
+ const href=song.category?`#music/song/${song.id}`:`#journey/${context.get(song.id).chapter}/${song.id}`;
+ return `<a class="branch-vlog" href="${href}" aria-label="查看相关歌曲《${escapeHtml(cleanTitle(song.title))}》">相关歌曲 ↗</a>`;
+}
+function leavesHtml(g,children){return children.map(child=>`<div class="track-entry" data-song-id="${child.id}">${resourceLink(child,'leaf',`${g.kind==='舞台'?'▷ ':g.kind==='作品'?'♫ ':''}${escapeHtml(cleanTitle(child.title))}<small>${escapeHtml([/第|总决赛|先导|公|初舞台/.test(child.time)||child.time.includes('年')?child.time:'',child.platform].filter(Boolean).join(' · '))}</small>`)}${songNoteMarkup(child)}${alternateLinksMarkup(child)}${mvLinkMarkup(child)}</div>`).join('')}
 
 function monthLabel(record){const match=record.time.match(/年(\d{1,2})月/);return match&&Number(match[1])>=1&&Number(match[1])<=12?`${Number(match[1])}月`:''}
 function nodeEditorial(r){const paragraphs=r.paragraphs||(r.description&&(r.showDescription||r.sources?.length)?[r.description]:[]);return `${paragraphs.map(text=>`<p class="node-description">${escapeHtml(text)}</p>`).join('')}${r.supplements?.map(item=>`<p class="node-description">${escapeHtml(item.text)}</p>`).join('')||''}${r.sources?.length?`<div class="node-sources source-links"><span>资料来源</span>${r.sources.map(source=>`<a href="${escapeHtml(source.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(source.label)} ↗</a>`).join('')}</div>`:''}`}
 
-function renderSubgroup(g){const r=g.record,open=expanded.has(r.id),date=r.time.match(/(\d{4})年(?:(\d+)月)?(?:(\d+)日)?/),label=r.dateLabel||(date?date.slice(1).filter(Boolean).map((part,index)=>index?part.padStart(2,'0'):part).join('.'):'合辑');return `<section class="work-branch" aria-label="${escapeHtml(cleanTitle(r.title))}"><div class="work-heading"><small>${escapeHtml(label)}</small>${resourceLink(r,'work-title',escapeHtml(cleanTitle(r.title))+(resourceUrl(r)?' ↗':''))}</div>${nodeEditorial(r)}${g.subgroups?.length?`<div class="label-works">${g.subgroups.map(renderSubgroup).join('')}</div>`:''}${g.children.length?`<div class="branch-leaves">${leavesHtml(g,g.children.slice(0,3))}<div id="leaves-${r.id}" ${open?'':'hidden'}>${leavesHtml(g,g.children.slice(3))}</div></div>`:''}${g.children.length>3?`<button class="branch-toggle" data-expand="${r.id}" aria-expanded="${open}" aria-controls="leaves-${r.id}">${open?'收起 −':`展开另外 ${g.children.length-3} 首歌 ＋`}</button>`:''}</section>`}
+function renderSubgroup(g){const r=g.record,open=expanded.has(r.id),date=r.time.match(/(\d{4})年(?:(\d+)月)?(?:(\d+)日)?/),label=r.dateLabel||(date?date.slice(1).filter(Boolean).map((part,index)=>index?part.padStart(2,'0'):part).join('.'):'合辑');return `<section class="work-branch" data-song-id="${r.id}" aria-label="${escapeHtml(cleanTitle(r.title))}"><div class="work-heading"><small>${escapeHtml(label)}</small>${resourceLink(r,'work-title',escapeHtml(cleanTitle(r.title))+(resourceUrl(r)?' ↗':''))}</div>${nodeEditorial(r)}${mvLinkMarkup(r)}${g.subgroups?.length?`<div class="label-works">${g.subgroups.map(renderSubgroup).join('')}</div>`:''}${g.children.length?`<div class="branch-leaves">${leavesHtml(g,g.children.slice(0,3))}<div id="leaves-${r.id}" ${open?'':'hidden'}>${leavesHtml(g,g.children.slice(3))}</div></div>`:''}${g.children.length>3?`<button class="branch-toggle" data-expand="${r.id}" aria-expanded="${open}" aria-controls="leaves-${r.id}">${open?'收起 −':`展开另外 ${g.children.length-3} 首歌 ＋`}</button>`:''}</section>`}
 function renderBranch(g){const r=g.record,open=expanded.has(r.id),parent=r.timelineParent?groups.find(group=>group.record.id===r.timelineParent):null,month=r.hideMonth?'':r.periodLabel||monthLabel(r),noun=g.kind==='舞台'?'个舞台':g.kind==='作品'?'首歌':'条记录',annual=r.type==='年度总结';
  const heading=annual?`<h5 class="annual-title">${escapeHtml(r.title)}</h5>${resourceLink(r,'annual-link','微博 ↗')}`:resourceLink(r,'node-button',`${escapeHtml(cleanTitle(r.title))}${resourceUrl(r)?'<span class="node-arrow" aria-hidden="true">↗</span>':''}`);
- return `<article class="event-node${annual?' annual-node':''}${r.timelineSide==='right'?' node-right':''}" data-node-id="${r.id}" aria-label="${escapeHtml(cleanTitle(r.title))}"><svg class="wave-segment" viewBox="0 0 100 200" preserveAspectRatio="none" aria-hidden="true"><path d="M50 0 C23 40 77 73 50 111 S28 169 50 200"/><path d="M39 0 C12 40 66 73 39 111 S17 169 39 200"/><path d="M61 0 C34 40 88 73 61 111 S39 169 61 200"/></svg><div class="event-content">${month?`<span class="month-badge" title="${escapeHtml(r.time)}">${month}</span>`:''}${heading}${parent?`<p class="node-affiliation">${escapeHtml(parent.record.title)}</p>`:''}${nodeEditorial(r)}${g.subgroups?.length?`<div class="label-works">${g.subgroups.map(renderSubgroup).join('')}</div>`:''}${g.children.length?`<div class="branch-leaves">${leavesHtml(g,g.children.slice(0,3))}<div id="leaves-${r.id}" ${open?'':'hidden'}>${leavesHtml(g,g.children.slice(3))}</div></div>`:''}${g.children.length>3?`<button class="branch-toggle" data-expand="${r.id}" aria-expanded="${open}" aria-controls="leaves-${r.id}" aria-label="${open?'收起':'展开'}${escapeHtml(cleanTitle(r.title))}的分支">${open?'收起 −':`展开另外 ${g.children.length-3} ${noun} ＋`}</button>`:''}${relatedVlogs(g).length?`<a class="branch-vlog" href="#vlog/show/${encodeURIComponent(r.title)}">幕后 VLOG · ${relatedVlogs(g).length} ↗</a>`:''}${relatedInterviews(g).length?`<a class="branch-vlog branch-interviews" href="#interviews/work/${encodeURIComponent(relatedInterviews(g)[0].work)}">相关访谈 · ${relatedInterviews(g).length} ↗</a>`:''}</div></article>`;
+ return `<article class="event-node${annual?' annual-node':''}${r.timelineSide==='right'?' node-right':''}" data-node-id="${r.id}" data-song-id="${r.id}" aria-label="${escapeHtml(cleanTitle(r.title))}"><svg class="wave-segment" viewBox="0 0 100 200" preserveAspectRatio="none" aria-hidden="true"><path d="M50 0 C23 40 77 73 50 111 S28 169 50 200"/><path d="M39 0 C12 40 66 73 39 111 S17 169 39 200"/><path d="M61 0 C34 40 88 73 61 111 S39 169 61 200"/></svg><div class="event-content">${month?`<span class="month-badge" title="${escapeHtml(r.time)}">${month}</span>`:''}${heading}${parent?`<p class="node-affiliation">${escapeHtml(parent.record.title)}</p>`:''}${nodeEditorial(r)}${mvLinkMarkup(r)}${g.subgroups?.length?`<div class="label-works">${g.subgroups.map(renderSubgroup).join('')}</div>`:''}${g.children.length?`<div class="branch-leaves">${leavesHtml(g,g.children.slice(0,3))}<div id="leaves-${r.id}" ${open?'':'hidden'}>${leavesHtml(g,g.children.slice(3))}</div></div>`:''}${g.children.length>3?`<button class="branch-toggle" data-expand="${r.id}" aria-expanded="${open}" aria-controls="leaves-${r.id}" aria-label="${open?'收起':'展开'}${escapeHtml(cleanTitle(r.title))}的分支">${open?'收起 −':`展开另外 ${g.children.length-3} ${noun} ＋`}</button>`:''}${relatedVlogs(g).length?`<a class="branch-vlog" href="#vlog/show/${encodeURIComponent(r.title)}">幕后 VLOG · ${relatedVlogs(g).length} ↗</a>`:''}${relatedInterviews(g).length?`<a class="branch-vlog branch-interviews" href="#interviews/work/${encodeURIComponent(relatedInterviews(g)[0].work)}">相关访谈 · ${relatedInterviews(g).length} ↗</a>`:''}</div></article>`;
 }
 function renderTree(){
  $('#chapterTabs').innerHTML=chapters.map((c,index)=>`<button role="tab" id="chapter-${index}" aria-selected="${chapter===index}" aria-controls="lifeTree" tabindex="${chapter===index?0:-1}" class="chapter-tab ${chapter===index?'active':''}" data-chapter="${index}"><small>0${index+1}</small>${c.title}</button>`).join('');
@@ -111,7 +125,7 @@ function songMetadata(r){
 }
 
 const historyStack=[];
-function previewId(r){if(!['舞台','VLOG','访谈'].includes(context.get(r.id)?.kind)||!r.url)return null;try{const url=new URL(r.url);if(!['www.bilibili.com','bilibili.com'].includes(url.hostname))return null;return url.pathname.match(/^\/video\/(BV[a-zA-Z0-9]{10})(?:\/|$)/)?.[1]||null}catch{return null}}
+function previewId(r){if(!['舞台','VLOG','访谈','MV'].includes(context.get(r.id)?.kind)||!r.url)return null;try{const url=new URL(r.url);if(!['www.bilibili.com','bilibili.com'].includes(url.hostname))return null;return url.pathname.match(/^\/video\/(BV[a-zA-Z0-9]{10})(?:\/|$)/)?.[1]||null}catch{return null}}
 function coverFor(r){return r.cover||window.AIR_STAGE_COVERS?.[previewId(r)]?.cover||null}
 function cardCoverFor(r){return r.cardCover||window.AIR_STAGE_COVERS?.[previewId(r)]?.cardCover||coverFor(r)}
 function videoMarkup(r){const bvid=previewId(r);if(!bvid)return '';const cover=coverFor(r),part=Number(new URL(r.url).searchParams.get('p')),page=Number.isSafeInteger(part)&&part>0?part:1;return `<div class="video-preview" id="videoPreview">${cover?`<img class="video-poster" src="${escapeHtml(cover)}" alt="${escapeHtml(cleanTitle(r.title))}封面">`:''}<iframe title="${escapeHtml(cleanTitle(r.title))} · B站播放器" src="https://player.bilibili.com/player.html?bvid=${bvid}&page=${page}&autoplay=0&danmaku=0&poster=1" allow="fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><p class="video-help">无法播放？<a href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer">前往 B站 ↗</a></p>`}
@@ -120,7 +134,7 @@ function openItem(id,options={}){
  const r=allRecords.find(record=>record.id===id);if(!r)return;if(!options.preview){const url=resourceUrl(r);if(url)window.open(url,'_blank','noopener,noreferrer');return;}
  if(!options.back){if(!$('#detail').open)historyStack.length=0;historyStack.push({id,preview:!!options.preview})}
  const g=context.get(id),isRoot=g.record.id===id,title=cleanTitle(r.title);
- const related=data.filter(record=>record.id!==id&&baseTitle(record.title)===baseTitle(r.title));
+ const related=g.kind==='MV'?[]:data.filter(record=>record.id!==id&&baseTitle(record.title)===baseTitle(r.title));
  const notes=r.notes&&!/质量不高|替换|仅音源|未找到/.test(r.notes)?r.notes.replace(/\[图片\]/g,'').trim():'';
  const description=r.description&&!/替换|cut不全|未找到/.test(r.description)?r.description:'';
  $('#detailContent').innerHTML=`${historyStack.length>1?'<button class="drawer-back" id="detailBack">← 回到上一条</button>':''}<div class="eyebrow">${escapeHtml(g.year==='待补'?'时间待补':g.year+' 年')} · ${escapeHtml(g.kind)}</div><h2>${escapeHtml(title)}</h2>${videoMarkup(r)}<p class="meta">${escapeHtml([r.time,r.platform,r.author,r.work].filter(Boolean).join(' · '))}</p>${!isRoot?`<p class="meta">收录于：${escapeHtml(cleanTitle(g.record.title))}</p>`:''}${description?`<p>${escapeHtml(description)}</p>`:''}${notes?`<p class="detail-notes">${escapeHtml(notes)}</p>`:''}${r.url?`<a class="button primary" href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer">到${escapeHtml(r.platform||'原平台')}${r.platform==='网易云音乐'?'听歌':'查看'} ↗</a>`:isRoot&&g.children.length?'':'<p>这条记录的资源链接还在补充。</p>'}${alternateLinksMarkup(r)}<button class="button" id="modalSave">${saved.has(id)?'♥ 已收藏':'♡ 收进收藏'}</button>${isRoot&&g.children.length&&!(options.preview&&r.id===30)?`<div class="version-list"><span class="eyebrow">沿着这段支流</span>${g.children.map(child=>`<button data-related="${child.id}">${escapeHtml(child.title)} <span class="meta">${escapeHtml(child.time)}</span> ↗</button>`).join('')}</div>`:''}${related.length?`<div class="version-list"><span class="eyebrow">也在这些地方听过</span>${related.map(record=>`<button data-related="${record.id}">${escapeHtml([context.get(record.id).year,cleanTitle(context.get(record.id).record.title),record.time].filter(Boolean).join(' · '))} →</button>`).join('')}</div>`:''}`;
@@ -139,11 +153,12 @@ function renderRecords(){
  const rows=getRecords();
  $('#resultCount').textContent=`${onlySaved?'收藏 · ':''}${rows.length} 条记录`;
  $('#records').innerHTML=rows.slice(0,limit).map((r,i)=>{
-  const isAcoustic=r.category==='指尖与弹唱',cover=singleCoverFor(r);
-  const releaseTime=isAcoustic&&r.date?r.time:context.get(r.id).year;
-  const play=isAcoustic?'<span class="record-video-play"><svg viewBox="0 0 16 16" width="12" height="12" focusable="false"><path d="M5 3.5 12 8l-7 4.5Z" fill="currentColor"/></svg></span>':'';
-  const meta=isAcoustic?`${escapeHtml(r.platform)} ↗` : escapeHtml(r.category||r.platform||'往事');
-  return `<article class="record${isAcoustic?' record-video':''}">${resourceLink(r,'record-open',`<div class="album-art cover${i%4}" aria-hidden="true">${cover?`<img class="single-cover" src="${escapeHtml(cover)}" alt="" width="160" height="160" decoding="async" loading="eager">`:''}${play}</div><h3>${escapeHtml(cleanTitle(r.title))}</h3><p>${meta} · ${escapeHtml(releaseTime)}</p>`)}${songNoteMarkup(r)}<button class="save ${saved.has(r.id)?'saved':''}" data-save="${r.id}" aria-label="${saved.has(r.id)?'取消收藏':'收藏'} ${escapeHtml(r.title)}" aria-pressed="${saved.has(r.id)}">${saved.has(r.id)?'♥':'♡'}</button></article>`;
+  const isMv=r.type==='MV',isVideo=r.category==='指尖与弹唱'||isMv;
+  const cover=isMv?cardCoverFor(r):singleCoverFor(r);
+  const releaseTime=isVideo&&r.date?r.time:context.get(r.id).year;
+  const play=isVideo?'<span class="record-video-play"><svg viewBox="0 0 16 16" width="12" height="12" focusable="false"><path d="M5 3.5 12 8l-7 4.5Z" fill="currentColor"/></svg></span>':'';
+  const meta=isVideo?`${escapeHtml(r.platform)} ↗` : escapeHtml(r.category||r.platform||'往事');
+  return `<article class="record${isVideo?' record-video':''}" data-song-id="${r.id}">${resourceLink(r,'record-open',`<div class="album-art cover${i%4}" aria-hidden="true">${cover?`<img class="single-cover" src="${escapeHtml(cover)}" alt="" width="160" height="160" decoding="async" loading="eager">`:''}${play}</div><h3>${escapeHtml(cleanTitle(r.title))}</h3><p>${meta} · ${escapeHtml(releaseTime)}</p>`)}${songNoteMarkup(r)}${isMv?songLinkMarkup(r):mvLinkMarkup(r)}<button class="save ${saved.has(r.id)?'saved':''}" data-save="${r.id}" aria-label="${saved.has(r.id)?'取消收藏':'收藏'} ${escapeHtml(r.title)}" aria-pressed="${saved.has(r.id)}">${saved.has(r.id)?'♥':'♡'}</button></article>`;
  }).join('');
  $('#loadMore').hidden=rows.length<=limit;$('#emptyState').hidden=rows.length>0;
  document.querySelectorAll('[data-save]').forEach(button=>button.onclick=()=>toggleSave(parseItemId(button.dataset.save)));
@@ -169,13 +184,39 @@ $('#vlogMore').onclick=()=>{vlogLimit+=12;renderVlogs()};
 
 const stages=window.AIR_BOOT_STAGES;
 let stageLimit=6,stageCategory='all';
+const mvList=[...musicVideos].sort((a,b)=>b.date.localeCompare(a.date));
 function updateStagePrograms(){
  const select=$('#stageProgram'),previous=select.value,year=$('#stageYear').value;
  const shows=[...new Set(stages.filter(r=>(stageCategory==='all'||r.category===stageCategory)&&(year==='all'||r.year===year)).sort(window.AIR_STAGE_ORDER).map(r=>r.show))];
  select.innerHTML='<option value="all">全部节目 / 演出</option>'+shows.map(show=>`<option value="${escapeHtml(show)}">${escapeHtml(show)}</option>`).join('');
  select.value=shows.includes(previous)?previous:'all';
 }
-function renderStages(){const year=$('#stageYear').value,program=$('#stageProgram').value;const all=stages.filter(r=>(stageCategory==='all'||r.category===stageCategory)&&(year==='all'||r.year===year)&&(program==='all'||r.show===program)).sort(window.AIR_STAGE_ORDER);$('#stageCount').textContent=`${all.length} 个舞台`;$('#stageEmpty').hidden=all.length>0;const rows=all.slice(0,stageLimit);window.AIR_WARM_VIDEO_COVERS?.(rows.slice(0,3),true);$('#stageCards').innerHTML=rows.map((r,index)=>{const cover=cardCoverFor(r),visual=`<div class="stage-visual${cover?'':' stage-without-cover'}">${cover?`<img class="stage-cover" src="${escapeHtml(cover)}" alt="${escapeHtml(cleanTitle(r.title))}舞台封面" decoding="async" loading="${index<3?'eager':'lazy'}" fetchpriority="${index<2?'high':'auto'}">`:`<span class="stage-cover-label">${escapeHtml(r.show)}</span>`}<span class="play">${previewId(r)?'▷':'↗'}</span><small>${escapeHtml(r.date?r.time:[r.year,r.time].filter(Boolean).join(' · '))}</small>${previewId(r)?'<span class="preview-badge">站内预览</span>':r.platform?`<span class="preview-badge">${escapeHtml(r.platform)} ↗</span>`:''}</div>`;return `<article class="stage-card">${previewId(r)?`<button class="stage-preview-button" data-preview="${r.id}" aria-label="预览${escapeHtml(cleanTitle(r.title))}">${visual}</button>`:resourceLink(r,'stage-preview-button',visual)}<h3>${resourceLink(r,'stage-title',escapeHtml(r.title)+' ↗')}</h3><p>${escapeHtml(r.show)}</p>${alternateLinksMarkup(r,true)}</article>`}).join('');$('#stageMore').hidden=all.length<=stageLimit;bindOpen($('#stageCards'))}
+function stageCardMarkup(record,index,isMv){
+ const cover=cardCoverFor(record),preview=previewId(record),title=escapeHtml(cleanTitle(record.title));
+ const label=escapeHtml(isMv?record.platform:record.show);
+ const date=escapeHtml(record.date?record.time:[record.year,record.time].filter(Boolean).join(' · '));
+ const poster=cover?`<img class="stage-cover" src="${escapeHtml(cover)}" alt="${title}${isMv?' MV':'舞台'}封面" decoding="async" loading="${index<3?'eager':'lazy'}" fetchpriority="${index<2?'high':'auto'}">`:`<span class="stage-cover-label">${isMv?title:label}</span>`;
+ const visual=`<div class="stage-visual${cover?'':' stage-without-cover'}">${poster}<span class="play">${preview?'▷':'↗'}</span><small>${date}</small>${preview?'<span class="preview-badge">站内预览</span>':record.platform?`<span class="preview-badge">${escapeHtml(record.platform)} ↗</span>`:''}</div>`;
+ const action=preview?`<button class="stage-preview-button" data-preview="${record.id}" aria-label="预览${title}">${visual}</button>`:resourceLink(record,'stage-preview-button',visual);
+ return `<article class="stage-card"${isMv?` id="${record.id}"`:''}>${action}<h3>${resourceLink(record,'stage-title',title+' ↗')}</h3><p>${label}</p>${isMv?songLinkMarkup(record):alternateLinksMarkup(record,true)}</article>`;
+}
+function renderStages(){
+ const isMv=stageCategory==='mv';
+ const year=$(isMv?'#mvYear':'#stageYear').value;
+ const program=$('#stageProgram').value,query=$('#mvSearch').value.trim().toLowerCase();
+ const all=isMv?mvList.filter(r=>(year==='all'||r.year===year)&&r.title.toLowerCase().includes(query)):
+  stages.filter(r=>(stageCategory==='all'||r.category===stageCategory)&&(year==='all'||r.year===year)&&(program==='all'||r.show===program)).sort(window.AIR_STAGE_ORDER);
+ $('#stageControls').hidden=isMv;$('#mvControls').hidden=!isMv;
+ $('#stageCount').textContent=`${all.length} ${isMv?'支 MV':'个舞台'}`;
+ $('#stageEmpty').hidden=all.length>0;
+ $('#stageEmpty').textContent=isMv?'没有找到匹配的 MV。':'没有找到匹配的舞台。';
+ const rows=all.slice(0,stageLimit);
+ window.AIR_WARM_VIDEO_COVERS?.(rows.slice(0,3),true);
+ $('#stageCards').innerHTML=rows.map((record,index)=>stageCardMarkup(record,index,isMv)).join('');
+ $('#stageMore').textContent=isMv?'更多 MV ↓':'更多舞台 ↓';
+ $('#stageMore').hidden=all.length<=stageLimit;
+ bindOpen($('#stageCards'));
+}
 function bindOpen(root){root.querySelectorAll('[data-preview]').forEach(button=>button.onclick=()=>openItem(parseItemId(button.dataset.preview),{preview:true}))}
 let interviewType='全部',interviewLimit=12;
 const interviewTypes=['全部','视频','播客','图文'];
@@ -234,26 +275,72 @@ function scrollToMusic(){if(document.body.dataset.route!=='music')location.hash=
 $('#search').addEventListener('input',event=>{query=event.target.value.trim();limit=8;renderRecords()});$('#loadMore').onclick=()=>{limit+=12;renderRecords()};$('#collectionButton').onclick=()=>{onlySaved=!onlySaved;query='';$('#search').value='';limit=8;updateCount();renderFilters();renderRecords();scrollToMusic()};
 $('#stageMore').onclick=()=>{stageLimit+=9;renderStages()};
 $('#stageYear').innerHTML+=[...new Set(stages.map(r=>r.year))].filter(year=>year!=='待补').sort().reverse().map(year=>`<option value="${year}">${year}</option>`).join('');
+$('#mvYear').innerHTML+=[...new Set(mvList.map(r=>r.year))].map(year=>`<option value="${year}">${year}</option>`).join('');
 updateStagePrograms();
 $('#stageYear').onchange=()=>{stageLimit=6;updateStagePrograms();renderStages()};
 $('#stageProgram').onchange=()=>{stageLimit=6;renderStages()};
-$('#stageCategories').querySelectorAll('button').forEach(button=>button.onclick=()=>{
- stageCategory=button.dataset.stageCategory;stageLimit=6;$('#stageProgram').value='all';
- $('#stageCategories').querySelectorAll('button').forEach(item=>{const active=item===button;item.classList.toggle('active',active);item.setAttribute('aria-pressed',String(active))});
- updateStagePrograms();renderStages();
+const stageButtons=$('#stageCategories').querySelectorAll('button');
+function syncStageButtons(){
+ stageButtons.forEach(button=>{const active=button.dataset.stageCategory===stageCategory;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active))});
+}
+stageButtons.forEach(button=>button.onclick=()=>{
+ const category=button.dataset.stageCategory;
+ if(category==='mv'){
+  location.hash='stage/mv';
+  return;
+ }
+ const wasMv=stageCategory==='mv';
+ stageCategory=category;stageLimit=6;$('#stageProgram').value='all';
+ syncStageButtons();updateStagePrograms();
+ if(wasMv)location.hash='stage';else renderStages();
 });
+$('#mvSearch').oninput=$('#mvYear').onchange=()=>{
+ if(location.hash.startsWith('#stage/mv/')){
+  history.replaceState(null,'','#stage/mv');routeKey='stage/mv';routeTarget=null;
+ }
+ stageLimit=6;renderStages();
+};
 $('.close').onclick=()=>$('#detail').close();$('#detail').addEventListener('click',event=>{if(event.target===$('#detail')){const rect=$('#detail').getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)$('#detail').close()}});
 $('#detail').addEventListener('close',()=>{$('#detail').querySelectorAll('iframe').forEach(frame=>frame.remove());$('#detail').classList.remove('media-dialog')});
-const scrollPositions=new Map();let routeKey='';
+const scrollPositions=new Map();let routeKey='',routeTarget=null;
 if('scrollRestoration' in history)history.scrollRestoration='manual';
 const pageTitles={journey:'来时的路',music:'散落的歌',stories:'TMI 时刻',stage:'舞台',vlog:'VLOG',interviews:'访谈',messages:'歌迷寄语'};
+function scrollRoute(){
+ if(routeTarget?.isConnected)routeTarget.scrollIntoView({block:'start',behavior:'instant'});
+ else window.scrollTo({top:scrollPositions.get(routeKey)||0,behavior:'instant'});
+}
 function renderRoute(){
  if(routeKey)scrollPositions.set(routeKey,window.scrollY);
+ routeTarget=null;
  const [requested,requestedChapter,requestedTopic]=location.hash.slice(1).split('/');const legacyLyrics=requested==='lyrics';const page=Object.hasOwn(pageTitles,requested)?requested:'journey';if(!Object.hasOwn(pageTitles,requested))history.replaceState(null,'','#journey');
  if(legacyLyrics)document.body.dataset.openLyrics='true';
  else if($('#lyricsDialog')?.open)$('#lyricsDialog').close();
  if(page==='journey'&&requestedChapter!==undefined&&/^\d$/.test(requestedChapter))chapter=Math.min(4,Number(requestedChapter));
- routeKey=page==='journey'?`journey/${chapter}`:location.hash.slice(1);
+ routeKey=page==='journey'&&!requestedTopic?`journey/${chapter}`:location.hash.slice(1);
+ let targetSong=null,targetMv=null;
+ if(page==='journey'&&/^\d+$/.test(requestedTopic||'')){
+  const id=Number(requestedTopic),group=context.get(id);
+  if(mvBySong.has(id)&&group?.chapter===chapter){
+   targetSong=songsById.get(id);treeFilter='全部';expanded.add(group.record.id);
+  }
+ }
+ if(page==='music'&&requestedChapter==='song'){
+  const song=songsById.get(requestedTopic);
+  if(song?.category&&mvBySong.has(song.id)){
+   targetSong=song;singleCategory=song.category;onlySaved=false;query='';$('#search').value='';
+   limit=Math.max(8,getRecords().findIndex(r=>r.id===song.id)+1);updateCount();renderFilters();
+  }
+ }
+ if(page==='stage'){
+  if(requestedChapter==='mv'){
+   stageCategory='mv';stageLimit=6;
+   targetMv=mvList.find(r=>r.id===requestedTopic);
+   $('#mvSearch').value=targetMv?.title||'';$('#mvYear').value='all';
+  }else if(stageCategory==='mv'){
+   stageCategory='all';stageLimit=6;updateStagePrograms();
+  }
+  syncStageButtons();
+ }
  if(page==='vlog'){
   let topic='';try{topic=decodeURIComponent(requestedTopic||'')}catch{}
   const program=requestedChapter==='show'&&vlogs.some(r=>r.program===topic)?topic:'all';
@@ -270,11 +357,13 @@ function renderRoute(){
  document.body.dataset.route=page;document.title=page==='home'?pageTitles.home:`${pageTitles[page]} · 艾热 AIR`;
  document.querySelectorAll('.nav a').forEach(link=>{if(link.getAttribute('href')==='#'+page)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current')});
  if(page==='journey')renderTree();if(page==='music')renderRecords();if(page==='stage')renderStages();updateCompanion();
- requestAnimationFrame(()=>window.scrollTo({top:scrollPositions.get(routeKey)||0,behavior:'instant'}));
+ if(targetSong)routeTarget=$(`#${page} [data-song-id="${targetSong.id}"]`);
+ if(page==='stage'&&stageCategory==='mv')routeTarget=targetMv?document.getElementById(targetMv.id):$('#stageCategories');
+ requestAnimationFrame(scrollRoute);
  if(legacyLyrics)document.dispatchEvent(new Event('air:open-lyrics'));
 }
 window.addEventListener('hashchange',renderRoute);
 renderTree();renderFilters();renderStories();updateCount();renderRoute();updateMotion();
 // Hash routes should open at the cover, rather than jump to the section's anchor.
-window.addEventListener('load',()=>requestAnimationFrame(()=>window.scrollTo({top:scrollPositions.get(routeKey)||0,behavior:'instant'})));
+window.addEventListener('load',()=>requestAnimationFrame(scrollRoute));
 document.querySelectorAll('.nav a').forEach(link=>link.addEventListener('click',event=>{if(link.hash===location.hash){event.preventDefault();window.scrollTo({top:0,behavior:'instant'})}}));

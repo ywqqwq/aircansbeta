@@ -70,5 +70,5 @@
  // This file runs before the larger timeline and application scripts.
  if(location.hash.split('/')[0]==='#music')warmCategory(firstCategory,true);
  if(location.hash.split('/')[0]==='#vlog')warmVideos(firstVlogs(),true);
- if(location.hash.split('/')[0]==='#stage')warmVideos(firstStages(),true);
+ if(location.hash==='#stage')warmVideos(firstStages(),true);
 })();

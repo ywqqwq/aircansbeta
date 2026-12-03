@@ -180,6 +180,9 @@ body[data-route="journey"][data-chapter="4"] .wave-segment path{stroke:#b89976}
 
 /* Stage categories and text covers for performances without a supplied poster. */
 .stage-categories{margin:0 0 24px;gap:26px}.stage-categories button{font-size:12px;padding:6px 0}
+#stageControls,#mvControls{display:contents}
+#mvControls .search{margin:0;min-width:10rem}
+.stage-card .branch-vlog,.record .branch-vlog{margin-top:6px}
 .stage-visual.stage-without-cover{background:radial-gradient(ellipse at 85% 10%,#edf9fc,transparent 65%),linear-gradient(135deg,#cce5ee,#a9cbdc);padding:28px 24px 42px;display:flex;align-items:center;justify-content:center;gap:16px}
 .stage-without-cover .stage-cover-label{font:normal 19px/1.65 var(--serif);letter-spacing:1px;text-align:left;z-index:1;color:#365e76;max-width:100%;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .stage-without-cover .play{flex:0 0 32px;width:32px;height:32px}.stage-visual.stage-without-cover:after{background:linear-gradient(transparent 65%,#31566e33)}
