@@ -20,11 +20,12 @@ function page() {
     elements.set(id,el);return el;
   };
   element('lyricsYear').value='all';element('lyricsYear').options=[{}];
+  element('lyricsDatabaseLink').href='https://air-lyrics-database.lovable.app/';
   const document={getElementById:element,head:{append(script){scripts.push(script);}},
     createElement:()=>({remove(){}}),addEventListener(){},
     body:{dataset:{},classList:{add(){},remove(){}}}};
   const window={scrollX:0,scrollY:150,scrollTo(){},addEventListener(){}};
-  runInNewContext(source,{document,window,location:{hash:'#journey'},setTimeout,clearTimeout});
+  runInNewContext(source,{document,window,location:{hash:'#journey'},URL,setTimeout,clearTimeout});
   return {element,window,scripts};
 }
 function fakeEngine(window,receive=()=>{}) {
@@ -54,6 +55,51 @@ test('delayed engine loads once and searches the latest query',async()=>{
   assert.equal(received,'千里万里');
   assert.equal(element('lyricsError').hidden,true);
   assert.equal(element('lyricsDialog').getAttribute('aria-busy'),'false');
+});
+test('database link carries the current query even if the local search engine fails',async()=>{
+  const {element,scripts}=page();
+  const card=element('lyricsDatabase');
+  const link=element('lyricsDatabaseLink');
+  const input=element('lyricsSearch');
+  const form=element('lyricsForm');
+  element('lyricsToggle').fire('click');
+  assert.equal(card.hidden,true);
+  scripts[0].onerror();await tick();
+  input.value='  孔雀 & 蓝色+  ';
+  input.fire('input');
+  assert.equal(card.hidden,true);
+  form.fire('submit',{preventDefault(){}});
+  assert.equal(card.hidden,false);
+  scripts[1].onerror();await tick();
+  assert.equal(card.hidden,false);
+  let url=new URL(link.href);
+  assert.equal(url.pathname,'/search');
+  assert.deepEqual([...url.searchParams],[['q','孔雀 & 蓝色+']]);
+  input.value='2025';
+  input.fire('input',{isComposing:true});
+  assert.equal(new URL(link.href).searchParams.get('q'),'孔雀 & 蓝色+');
+  input.fire('compositionend');
+  url=new URL(link.href);
+  assert.equal(JSON.parse(url.searchParams.get('q')),'2025');
+  input.value=' ！ ';
+  input.fire('input');
+  assert.equal(card.hidden,true);
+  assert.equal(link.href,'https://air-lyrics-database.lovable.app/');
+  element('lyricsClose').fire('click');
+});
+test('database card appears for an empty result set and hides when clearing',async()=>{
+  const {element,window}=page();
+  const card=element('lyricsDatabase');
+  fakeEngine(window);
+  element('lyricsToggle').fire('click');
+  await tick();
+  element('lyricsSearch').value='不存在的词';
+  element('lyricsForm').fire('submit',{preventDefault(){}});
+  await tick();
+  assert.equal(element('lyricsEmpty').hidden,false);
+  assert.equal(card.hidden,false);
+  element('lyricsClear').fire('click');
+  assert.equal(card.hidden,true);
 });
 test('retry downloads a fresh engine after a failed request, without reloading the page',async()=>{
   const {element,window,scripts}=page();

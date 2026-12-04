@@ -27,6 +27,29 @@
     return enginePromise;
   }
   const $ = selector => root.querySelector(selector);
+  const databaseCard = $('#lyricsDatabase');
+  const databaseLink = $('#lyricsDatabaseLink');
+  const databaseHome = databaseLink?.href;
+  function updateDatabaseLink(searchStarted = false) {
+    if (!databaseCard || !databaseHome) return;
+    const query = $('#lyricsSearch').value.trim();
+    if (!/[\p{L}\p{N}]/u.test(query.normalize('NFKC'))) {
+      databaseCard.hidden = true;
+      databaseLink.href = databaseHome;
+      return;
+    }
+    if (databaseCard.hidden && !searchStarted) return;
+    const destination = new URL('/search', databaseHome);
+    let encodedQuery = query;
+    try {
+      // The database parses JSON-like URL values, so preserve them as strings.
+      JSON.parse(query);
+      encodedQuery = JSON.stringify(query);
+    } catch { /* Plain text already arrives as a string. */ }
+    destination.searchParams.set('q', encodedQuery);
+    databaseLink.href = destination.href;
+    databaseCard.hidden = false;
+  }
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   let catalog = null, rows = [], limit = 12, generation = 0, timer = null, publicText = null, returnPosition = null;
   async function getClient() {
@@ -61,6 +84,7 @@
   async function search() {
     clearTimeout(timer);
     if (!root.open) return;
+    updateDatabaseLink(true);
     const current = ++generation, query = $('#lyricsSearch').value, group = $('#lyricsYear').value;
     $('#lyricsError').hidden = true; $('#lyricsRetry').hidden = true;
     root.setAttribute('aria-busy', 'true');
@@ -138,10 +162,15 @@
     generation++; clearTimeout(timer); limit = 12;
     $('#lyricsClear').hidden = !$('#lyricsSearch').value;
     if (event.isComposing) return;
+    updateDatabaseLink();
     timer = setTimeout(search, 100);
   });
   $('#lyricsSearch').addEventListener('compositionstart', () => { generation++; clearTimeout(timer); });
-  $('#lyricsSearch').addEventListener('compositionend', () => { clearTimeout(timer); timer = setTimeout(search, 100); });
+  $('#lyricsSearch').addEventListener('compositionend', () => {
+    updateDatabaseLink();
+    clearTimeout(timer);
+    timer = setTimeout(search, 100);
+  });
   $('#lyricsYear').addEventListener('change', () => { limit = 12; search(); });
   $('#lyricsClear').addEventListener('click', () => { $('#lyricsSearch').value = ''; limit = 12; search(); $('#lyricsSearch').focus(); });
   $('#lyricsRetry').addEventListener('click', search);

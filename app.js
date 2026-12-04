@@ -17,7 +17,7 @@ const cleanTitle=value=>String(value??'');
 const titleKey=value=>cleanTitle(value).replace(/[《》]/g,'');
 const baseTitle=value=>titleKey(value).replace(/\s*[(（].*?[)）]/g,'').replace(/\s+/g,'').toLowerCase();
 let saved;try{const stored=JSON.parse(localStorage.getItem('air-archive-saved')||'[]');saved=new Set(Array.isArray(stored)?stored:[])}catch{saved=new Set()}
-let filter='全部',query='',limit=8,onlySaved=false,treeFilter='全部',chapter=0;
+let filter='全部',limit=8,onlySaved=false,treeFilter='全部',chapter=0;
 const expanded=new Set();
 const featuredIds=[88,54,85,52,46,57,76,149];
 const eventIds=new Set(window.AIR_STAGE_CONFIG.eventIds);
@@ -147,7 +147,7 @@ function openItem(id,options={}){
 function toast(message){$('#toast').textContent=message;$('#toast').classList.add('visible');clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>$('#toast').classList.remove('visible'),1900)}
 function toggleSave(id){if(saved.has(id)){saved.delete(id);toast('已取消收藏')}else{saved.add(id);toast('收好了，下次再听')}try{localStorage.setItem('air-archive-saved',JSON.stringify([...saved]))}catch{toast('浏览器未允许保存，收藏仅本次有效')}updateCount();renderRecords()}
 function updateCount(){$('#savedCount').textContent=saved.size;$('#collectionButton').setAttribute('aria-pressed',String(onlySaved))}
-function getRecords(){let rows=onlySaved?allRecords.filter(r=>saved.has(r.id)):singles.filter(r=>r.category===singleCategory);if(query)rows=rows.filter(r=>[r.title,r.description,r.stage,r.category,r.platform].join(' ').toLowerCase().includes(query.toLowerCase()));return rows}
+function getRecords(){return onlySaved?allRecords.filter(r=>saved.has(r.id)):singles.filter(r=>r.category===singleCategory)}
 function singleCoverFor(r){const image=window.AIR_SINGLE_COVERS?.[r.id];return image?.thumbnail||image?.cover||null}
 function renderRecords(){
  const rows=getRecords();
@@ -272,7 +272,7 @@ let scrollQueued=false;
 function updateCompanion(){const y=window.scrollY,range=Math.max(1,document.documentElement.scrollHeight-window.innerHeight),ratio=Math.min(1,y/range);$('.jelly-companion').classList.toggle('visible',document.body.dataset.route!=='home');$('.jelly-companion').style.setProperty('--jelly-drift',motionPaused?'0px':`${Math.sin(ratio*Math.PI*4)*12}px`)}
 window.addEventListener('scroll',()=>{if(!scrollQueued){scrollQueued=true;requestAnimationFrame(()=>{updateCompanion();scrollQueued=false})}},{passive:true});
 function scrollToMusic(){if(document.body.dataset.route!=='music')location.hash='music';else window.scrollTo({top:0,behavior:'instant'})}
-$('#search').addEventListener('input',event=>{query=event.target.value.trim();limit=8;renderRecords()});$('#loadMore').onclick=()=>{limit+=12;renderRecords()};$('#collectionButton').onclick=()=>{onlySaved=!onlySaved;query='';$('#search').value='';limit=8;updateCount();renderFilters();renderRecords();scrollToMusic()};
+$('#loadMore').onclick=()=>{limit+=12;renderRecords()};$('#collectionButton').onclick=()=>{onlySaved=!onlySaved;limit=8;updateCount();renderFilters();renderRecords();scrollToMusic()};
 $('#stageMore').onclick=()=>{stageLimit+=9;renderStages()};
 $('#stageYear').innerHTML+=[...new Set(stages.map(r=>r.year))].filter(year=>year!=='待补').sort().reverse().map(year=>`<option value="${year}">${year}</option>`).join('');
 $('#mvYear').innerHTML+=[...new Set(mvList.map(r=>r.year))].map(year=>`<option value="${year}">${year}</option>`).join('');
@@ -327,7 +327,7 @@ function renderRoute(){
  if(page==='music'&&requestedChapter==='song'){
   const song=songsById.get(requestedTopic);
   if(song?.category&&mvBySong.has(song.id)){
-   targetSong=song;singleCategory=song.category;onlySaved=false;query='';$('#search').value='';
+   targetSong=song;singleCategory=song.category;onlySaved=false;
    limit=Math.max(8,getRecords().findIndex(r=>r.id===song.id)+1);updateCount();renderFilters();
   }
  }
