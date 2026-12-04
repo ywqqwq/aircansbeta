@@ -102,8 +102,13 @@ test('release-year filtering applies to confirmed and unknown years',async()=>{
     assert.deepEqual(Array.from(result.rows,row=>row.id).sort(),catalog.tracks.filter(track=>track.year===year).map(track=>track.id).sort());
   }
   const unknown=await client.search('','unknown-year');
-  assert.deepEqual(Array.from(unknown.rows,track=>track.title).sort(),['白鸽','活血化淤','伤心的歌','微笑','One Mic','Real','LEAVE','回家'].sort());
-  assert.ok((await client.search('活血化淤','unknown-year')).rows.some(track=>track.title==='活血化淤'));
+  assert.deepEqual(Array.from(unknown.rows,track=>track.title),['LEAVE']);
+  assert.ok((await client.search('LEAVE','unknown-year')).rows.some(track=>track.id==='workbook-20261129-57'));
+  for(const [row,title,year] of [[51,'白鸽',2012],[52,'活血化淤',2010],[53,'伤心的歌',2010],
+    [54,'微笑',2013],[55,'One Mic',2015],[56,'Real',2013],[58,'回家',2012]]){
+    const id=`workbook-20261129-${row}`;
+    assert.ok((await client.search(title,String(year))).rows.some(track=>track.id===id&&track.year===year),title);
+  }
   const zhouxuan=(await client.search('可能','2026')).rows.find(track=>track.id==='hot-love-zhouxuan');
   assert.ok(zhouxuan?.lyricMatch);assert.ok(zhouxuan.matchingLines.some(line=>line.includes('可能')));
   assert.ok(!(await client.search('可能','2025')).rows.some(track=>track.id==='hot-love-zhouxuan'));

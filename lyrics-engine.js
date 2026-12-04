@@ -7,7 +7,7 @@
   else global.AirLyricsSearch = factory(global.OpenCC);
 })(globalThis, function (OpenCC) {
   'use strict';
-  const DATA_VERSION = 'bab757c1f756c01a';
+  const DATA_VERSION = '5e18930d573b805c';
   const convert = OpenCC.Converter({from:'tw',to:'cn'});
   const toSimplified = value => convert(String(value ?? ''));
   const baseNormalize = value => String(value ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
