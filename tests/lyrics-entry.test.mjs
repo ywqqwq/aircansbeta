@@ -74,7 +74,7 @@ test('database link carries the current query even if the local search engine fa
   assert.equal(card.hidden,false);
   let url=new URL(link.href);
   assert.equal(url.pathname,'/search');
-  assert.deepEqual([...url.searchParams],[['q','孔雀 & 蓝色+'],['mode','exact']]);
+  assert.deepEqual([...url.searchParams],[['q','孔雀 & 蓝色+']]);
   input.value='2025';
   input.fire('input',{isComposing:true});
   assert.equal(new URL(link.href).searchParams.get('q'),'孔雀 & 蓝色+');

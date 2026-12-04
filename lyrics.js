@@ -47,7 +47,6 @@
       encodedQuery = JSON.stringify(query);
     } catch { /* Plain text already arrives as a string. */ }
     destination.searchParams.set('q', encodedQuery);
-    destination.searchParams.set('mode', 'exact');
     databaseLink.href = destination.href;
     databaseCard.hidden = false;
   }
