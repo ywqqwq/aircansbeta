@@ -1,3 +1,4 @@
+import { handleFan } from '../server/fans.mjs';
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -12,8 +13,12 @@ const port = Number(process.env.LETTERS_PORT || 4178);
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error('Invalid LETTERS_PORT');
 const directory = join(root,'.letters-local');
 await mkdir(directory,{recursive:true});
+const localCodes = ['demo-a','demo-b','demo-c'];
+const previewBar = `<div style="position:sticky;bottom:0;z-index:21;background:#fffdf4f5;display:flex;align-items:center;justify-content:center;gap:12px;padding:10px 0;color:#264d65;font-size:13px">
+本机扫码测试 ${localCodes.map((key,i)=>`<a style="padding:6px 10px;border-radius:16px;color:white;background:#24546b" href="?spot=${i+1}&amp;k=${key}">第 ${i+1} 站</a>`).join('')}</div>`;
 const env = {
-  DB:createD1(join(directory,'letters.sqlite'),await readFile(join(root,'migrations/0001_letters.sql'),'utf8'),[{name:'0002_letter_categories',sql:await readFile(join(root,'migrations/0002_letter_categories.sql'),'utf8')},{name:'0003_letter_privacy',sql:await readFile(join(root,'migrations/0003_letter_privacy.sql'),'utf8')}]),
+  FAN_ID_SECRET:'local-preview-only-not-for-production', FAN_HANGZHOU_KEYS:localCodes.join(','),
+  DB:createD1(join(directory,'letters.sqlite'),await readFile(join(root,'migrations/0001_letters.sql'),'utf8'),[{name:'0002_letter_categories',sql:await readFile(join(root,'migrations/0002_letter_categories.sql'),'utf8')},{name:'0003_letter_privacy',sql:await readFile(join(root,'migrations/0003_letter_privacy.sql'),'utf8')},{name:'0004_fan_footprints',sql:await readFile(join(root,'migrations/0004_fan_footprints.sql'),'utf8')}]),
   PHOTOS:await createR2(join(directory,'photos')),
   OWNER_EMAIL:'owner@aircans.test', RATE_LIMIT_SALT:'loopback-preview-only'
 };
@@ -25,13 +30,19 @@ const server = createServer(async (incoming,outgoing) => {
     let response;
     if (url.pathname.startsWith('/api/')) {
       const request = new Request(url, {method:incoming.method, headers:incoming.headers, ...(!['GET','HEAD'].includes(incoming.method) ? {body:Readable.toWeb(incoming),duplex:'half'} : {})});
-      response = await handleRequest(request,env,{email:env.OWNER_EMAIL});
+      response = url.pathname.startsWith('/api/fan/') ? await handleFan(request,env,{local:true}) : await handleRequest(request,env,{email:env.OWNER_EMAIL});
     } else {
       let path = decodeURIComponent(url.pathname).replace(/^\//,'');
+      if (path === 'events/hangzhou') { outgoing.writeHead(302,{Location:'/events/hangzhou/'+url.search}); outgoing.end(); return; }
+      if (path === 'events/hangzhou/') path='events/hangzhou/index.html';
       if (!path) path = 'index.html'; if (path === 'admin' || path === 'admin/') path = 'admin/index.html';
       if (!['GET','HEAD'].includes(incoming.method) || !isPublicPath(path)) response = new Response('Not found',{status:404});
       else {
-        try { response = new Response(incoming.method === 'HEAD' ? null : await readFile(join(root,path)),{headers:{'Content-Type':mime[extname(path)] || 'application/octet-stream','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}}); }
+        try {
+          let payload = incoming.method === 'HEAD' ? null : await readFile(join(root,path));
+          if (payload && path==='events/hangzhou/index.html' && !url.searchParams.has('demo'))
+            payload = payload.toString().replace('</main>', '</main>'+previewBar);
+          response = new Response(payload,{headers:{'Content-Type':mime[extname(path)] || 'application/octet-stream','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}}); }
         catch { response = new Response('Not found',{status:404}); }
       }
     }
@@ -39,5 +50,5 @@ const server = createServer(async (incoming,outgoing) => {
     if (response.body) Readable.fromWeb(response.body).pipe(outgoing); else outgoing.end();
   } catch { const response = json({error:'本地服务请求失败。'},500); outgoing.writeHead(500,Object.fromEntries(response.headers)); outgoing.end(await response.text()); }
 });
-server.listen(port,'127.0.0.1',() => console.log(`本地寄语预览 http://127.0.0.1:${port}/#messages\n管理后台 http://127.0.0.1:${port}/admin/\n仅监听本机；测试数据保存在 .letters-local/，不会上传。`));
+server.listen(port,'127.0.0.1',() => console.log(`我的足迹 http://127.0.0.1:${port}/#me\n杭州扫码测试 http://127.0.0.1:${port}/events/hangzhou/\n本地寄语预览 http://127.0.0.1:${port}/#messages\n管理后台 http://127.0.0.1:${port}/admin/\n仅监听本机；测试数据保存在 .letters-local/，不会上传。`));
 process.on('SIGINT',() => server.close(() => { env.DB.close(); process.exit(0); }));

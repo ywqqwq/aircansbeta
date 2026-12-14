@@ -304,7 +304,7 @@ $('.close').onclick=()=>$('#detail').close();$('#detail').addEventListener('clic
 $('#detail').addEventListener('close',()=>{$('#detail').querySelectorAll('iframe').forEach(frame=>frame.remove());$('#detail').classList.remove('media-dialog')});
 const scrollPositions=new Map();let routeKey='',routeTarget=null;
 if('scrollRestoration' in history)history.scrollRestoration='manual';
-const pageTitles={journey:'来时的路',music:'散落的歌',stories:'TMI 时刻',stage:'舞台',vlog:'VLOG',interviews:'访谈',messages:'歌迷寄语'};
+const pageTitles={me:'我的足迹',journey:'来时的路',music:'散落的歌',stories:'TMI 时刻',stage:'舞台',vlog:'VLOG',interviews:'访谈',messages:'歌迷寄语'};
 function scrollRoute(){
  if(routeTarget?.isConnected)routeTarget.scrollIntoView({block:'start',behavior:'instant'});
  else window.scrollTo({top:scrollPositions.get(routeKey)||0,behavior:'instant'});
@@ -353,7 +353,7 @@ function renderRoute(){
  }
  if($('#detail').open)$('#detail').close();$('#eggBubble').hidden=true;
  document.querySelectorAll('main > .page').forEach(section=>{section.hidden=section.id!==page});
- $('#journeyCover').hidden=page==='messages';
+ $('#journeyCover').hidden=page==='messages'||page==='me';
  document.body.dataset.route=page;document.title=page==='home'?pageTitles.home:`${pageTitles[page]} · 艾热 AIR`;
  document.querySelectorAll('.nav a').forEach(link=>{if(link.getAttribute('href')==='#'+page)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current')});
  if(page==='journey')renderTree();if(page==='music')renderRecords();if(page==='stage')renderStages();updateCompanion();

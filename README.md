@@ -79,3 +79,7 @@ python3 -m http.server 4175
 水母彩蛋直接显示 `data.js` 中歌曲的 `notes` 原文，不另写标题或简写。专辑与年份来自现有时间线归属，合作艺人只读取歌曲 `description` 中明确列出的艺人；缺失字段不显示。
 
 年度总结维护在 `journey-editorial.js` 的 `additional` 中，以 `coveredYear` 标记回顾年份；`timelineRoot: true` 会将其注册为独立时间线节点，`sortOrder` 决定同年内的顺序。电台维护在 `supplement-data.js` 的 `radios` 中，`chapter` 指定其在阶段末尾作为时间线节点展示的位置，`paragraphs` 保存介绍原文。
+
+## 歌迷 ID 与我的足迹
+
+本地验收、D1 迁移、Cloudflare 密钥与杭州点位配置见 [FAN-SETUP.md](FAN-SETUP.md)。

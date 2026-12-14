@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta name="referrer" content="no-referrer">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#D4F1F7">
+<meta name="description" content="" data-t-attr="content:page.description">
+<title data-t="page.title"></title>
+<link rel="preload" as="image" href="assets/bg.jpg?v=8">
+<link rel="preload" as="image" href="assets/water-wash.jpg">
+<link rel="stylesheet" href="style.css?v=wash3">
+</head>
+<body>
+<header class="nav">
+  <a class="brand" data-t-attr="href:links.home"><span data-t="nav.brand"></span> <i data-t="nav.brandEn"></i></a>
+  <a class="footlink" href="/#me">我的足迹 ↗</a>
+</header>
+
+<main class="page">
+  <section class="sky" id="sky" data-t-attr="aria-label:a11y.sky">
+    <img class="sky-art" src="assets/bg.jpg?v=8" width="1200" height="1754" alt="" data-t-attr="alt:a11y.skyArt">
+    <div class="water-surface" aria-hidden="true">
+      <canvas class="water-bed"></canvas>
+      <div class="water-clearings"></div>
+      <canvas class="water-shade"></canvas>
+      <canvas class="water-film" hidden></canvas>
+      <canvas class="water-over"></canvas>
+    </div>
+    <div class="sky-head">
+      <span class="eyebrow" data-t="sky.eyebrow"></span>
+      <h1 data-t="sky.title"></h1>
+      <p class="count" id="count" aria-live="polite"></p>
+    </div>
+    <div id="stars"></div>
+    <button class="water-motion" type="button" aria-label="暂停水面动效" title="暂停水面动效" hidden>
+      <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path class="pause-icon" d="M7 5v10m6-10v10"/><path class="play-icon" d="m7 5 8 5-8 5Z"/></svg>
+    </button>
+  </section>
+
+  <section class="sheet">
+    <div class="sync" id="sync" role="status">正在读取打卡进度…</div>
+    <p class="lead" data-t="sheet.lead"></p>
+
+    <div class="list" id="list" data-t-attr="aria-label:a11y.list"></div>
+
+    <div class="cta" id="cta" hidden>
+      <button class="btn ghost" id="viewResult" type="button" data-t="sheet.viewResult"></button>
+      <a class="btn" data-t="sheet.goMessage" data-t-attr="href:links.messages"></a>
+    </div>
+
+    <div class="how">
+      <h3 data-t="sheet.howTitle"></h3>
+      <ol id="howSteps"></ol>
+    </div>
+  </section>
+</main>
+
+<div class="demo" id="demo" role="group" data-t-attr="aria-label:a11y.demo" hidden>
+  <span data-t="demo.label"></span><span id="demoSpots"></span><button id="reset" data-t="demo.reset"></button>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<div class="lit-modal" id="lit" role="dialog" aria-modal="true" aria-labelledby="litLyric">
+  <div class="lit-card">
+    <div class="lit-star" aria-hidden="true"><svg viewBox="-40 -40 80 80"><circle class="lit-halo" r="38" fill="url(#haloG)"/><circle class="lit-ring" r="14"/><g transform="scale(1.35)"><path class="lit-core" d="M0-16C2-5 5-2 16 0C5 2 2 5 0 16C-2 5-5 2-16 0C-5-2-2-5 0-16Z"/></g></svg></div>
+    <span class="lit-eyebrow" id="litEyebrow"></span>
+    <h3 class="lit-name" id="litName"></h3>
+    <p class="lit-lyric" id="litLyric"></p>
+    <div class="lit-dots" id="litDots" aria-hidden="true"></div>
+    <button class="btn lit-btn" id="litNext" type="button"></button>
+    <a class="footlink" id="claim" href="/#me" hidden>用 ID 保存进度 ↗</a>
+    <small class="lit-left" id="litLeft"></small>
+  </div>
+</div>
+
+<div class="done" id="done" role="dialog" aria-modal="true" aria-labelledby="doneTitle">
+  <div class="done-inner">
+    <h2 id="doneTitle" data-t="done.title"></h2>
+    <p class="rank" id="doneRank"></p>
+    <figure class="result">
+      <img id="resultImg" alt="" data-t-attr="alt:a11y.resultImg">
+      <span class="result-loading" id="resultLoading" data-t="done.loading"></span>
+    </figure>
+    <p class="hint" data-t="done.hint"></p>
+    <a class="btn" data-t="done.goMessage" data-t-attr="href:links.messages"></a>
+    <a class="footlink" id="archive" href="/#me">我的足迹 ↗</a>
+    <div class="done-tools">
+      <button id="saveImg" type="button" data-t="done.save"></button>
+      <button id="closeDone" type="button" data-t="done.close"></button>
+    </div>
+  </div>
+</div>
+
+<script src="water-scene.js?v=glide5"></script>
+<script src="water.js?v=glide5"></script>
+<script src="/fan-api.js?v=1"></script>
+<script src="poster-v1.js"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>
