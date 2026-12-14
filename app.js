@@ -17,7 +17,7 @@ const cleanTitle=value=>String(value??'');
 const titleKey=value=>cleanTitle(value).replace(/[《》]/g,'');
 const baseTitle=value=>titleKey(value).replace(/\s*[(（].*?[)）]/g,'').replace(/\s+/g,'').toLowerCase();
 let saved;try{const stored=JSON.parse(localStorage.getItem('air-archive-saved')||'[]');saved=new Set(Array.isArray(stored)?stored:[])}catch{saved=new Set()}
-let filter='全部',limit=8,onlySaved=false,treeFilter='全部',chapter=0;
+let filter='全部',limit=8,savedLimit=8,treeFilter='全部',chapter=0;
 const expanded=new Set();
 const featuredIds=[88,54,85,52,46,57,76,149];
 const eventIds=new Set(window.AIR_STAGE_CONFIG.eventIds);
@@ -145,14 +145,24 @@ function openItem(id,options={}){
  if(!$('#detail').open)$('#detail').showModal();else $('#detail').scrollTop=0;
 }
 function toast(message){$('#toast').textContent=message;$('#toast').classList.add('visible');clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>$('#toast').classList.remove('visible'),1900)}
-function toggleSave(id){if(saved.has(id)){saved.delete(id);toast('已取消收藏')}else{saved.add(id);toast('收好了，下次再听')}try{localStorage.setItem('air-archive-saved',JSON.stringify([...saved]))}catch{toast('浏览器未允许保存，收藏仅本次有效')}updateCount();renderRecords()}
-function updateCount(){$('#savedCount').textContent=saved.size;$('#collectionButton').setAttribute('aria-pressed',String(onlySaved))}
-function getRecords(){return onlySaved?allRecords.filter(r=>saved.has(r.id)):singles.filter(r=>r.category===singleCategory)}
+function toggleSave(id){if(saved.has(id)){saved.delete(id);toast('已取消收藏')}else{saved.add(id);toast('收好了，下次再听')}try{localStorage.setItem('air-archive-saved',JSON.stringify([...saved]))}catch{toast('浏览器未允许保存，收藏仅本次有效')}updateCount();renderRecords();if(!$('#profile-saved').hidden)renderSaved()}
+function updateCount(){$('#savedCount').textContent=saved.size}
+function getRecords(){return singles.filter(r=>r.category===singleCategory)}
 function singleCoverFor(r){const image=window.AIR_SINGLE_COVERS?.[r.id];return image?.thumbnail||image?.cover||null}
 function renderRecords(){
  const rows=getRecords();
- $('#resultCount').textContent=`${onlySaved?'收藏 · ':''}${rows.length} 条记录`;
- $('#records').innerHTML=rows.slice(0,limit).map((r,i)=>{
+ $('#resultCount').textContent=`${rows.length} 条记录`;
+ fillRecords($('#records'), rows.slice(0,limit));
+ $('#loadMore').hidden=rows.length<=limit;$('#emptyState').hidden=rows.length>0;
+}
+function renderSaved(){
+ const rows=allRecords.filter(r=>saved.has(r.id));
+ fillRecords($('#savedRecords'), rows.slice(0,savedLimit));
+ $('#moreSaved').hidden=rows.length<=savedLimit;
+ $('#emptySaved').hidden=rows.length>0;
+}
+function fillRecords(grid,rows){
+ grid.innerHTML=rows.map((r,i)=>{
   const isMv=r.type==='MV',isVideo=r.category==='指尖与弹唱'||isMv;
   const cover=isMv?cardCoverFor(r):singleCoverFor(r);
   const releaseTime=isVideo&&r.date?r.time:context.get(r.id).year;
@@ -160,12 +170,11 @@ function renderRecords(){
   const meta=isVideo?`${escapeHtml(r.platform)} ↗` : escapeHtml(r.category||r.platform||'往事');
   return `<article class="record${isVideo?' record-video':''}" data-song-id="${r.id}">${resourceLink(r,'record-open',`<div class="album-art cover${i%4}" aria-hidden="true">${cover?`<img class="single-cover" src="${escapeHtml(cover)}" alt="" width="160" height="160" decoding="async" loading="eager">`:''}${play}</div><h3>${escapeHtml(cleanTitle(r.title))}</h3><p>${meta} · ${escapeHtml(releaseTime)}</p>`)}${songNoteMarkup(r)}${isMv?songLinkMarkup(r):mvLinkMarkup(r)}<button class="save ${saved.has(r.id)?'saved':''}" data-save="${r.id}" aria-label="${saved.has(r.id)?'取消收藏':'收藏'} ${escapeHtml(r.title)}" aria-pressed="${saved.has(r.id)}">${saved.has(r.id)?'♥':'♡'}</button></article>`;
  }).join('');
- $('#loadMore').hidden=rows.length<=limit;$('#emptyState').hidden=rows.length>0;
- document.querySelectorAll('[data-save]').forEach(button=>button.onclick=()=>toggleSave(parseItemId(button.dataset.save)));
+ grid.querySelectorAll('[data-save]').forEach(button=>button.onclick=()=>toggleSave(parseItemId(button.dataset.save)));
 }
 function renderFilters(){
- $('#filters').innerHTML=singleCategories.map((name,index)=>`<button class="song-chapter ${name===singleCategory&&!onlySaved?'active':''}" data-category="${name}" aria-pressed="${name===singleCategory&&!onlySaved}"><span class="song-chapter-number">0${index+1}</span><span class="song-chapter-name">${name}</span><span class="song-chapter-count">${singles.filter(r=>r.category===name).length} ${name==='指尖与弹唱'?'条记录':'首'}</span><span class="song-chapter-line" aria-hidden="true"></span></button>`).join('');
- document.querySelectorAll('[data-category]').forEach(button=>button.onclick=()=>{singleCategory=button.dataset.category;onlySaved=false;limit=8;updateCount();renderFilters();renderRecords()});
+ $('#filters').innerHTML=singleCategories.map((name,index)=>`<button class="song-chapter ${name===singleCategory?'active':''}" data-category="${name}" aria-pressed="${name===singleCategory}"><span class="song-chapter-number">0${index+1}</span><span class="song-chapter-name">${name}</span><span class="song-chapter-count">${singles.filter(r=>r.category===name).length} ${name==='指尖与弹唱'?'条记录':'首'}</span><span class="song-chapter-line" aria-hidden="true"></span></button>`).join('');
+ document.querySelectorAll('[data-category]').forEach(button=>button.onclick=()=>{singleCategory=button.dataset.category;limit=8;updateCount();renderFilters();renderRecords()});
 }
 
 let vlogLimit=12,vlogAutoQuery=null;
@@ -271,8 +280,8 @@ function updateMotion(){document.body.classList.toggle('motion-paused',motionPau
 let scrollQueued=false;
 function updateCompanion(){const y=window.scrollY,range=Math.max(1,document.documentElement.scrollHeight-window.innerHeight),ratio=Math.min(1,y/range);$('.jelly-companion').classList.toggle('visible',document.body.dataset.route!=='home');$('.jelly-companion').style.setProperty('--jelly-drift',motionPaused?'0px':`${Math.sin(ratio*Math.PI*4)*12}px`)}
 window.addEventListener('scroll',()=>{if(!scrollQueued){scrollQueued=true;requestAnimationFrame(()=>{updateCompanion();scrollQueued=false})}},{passive:true});
-function scrollToMusic(){if(document.body.dataset.route!=='music')location.hash='music';else window.scrollTo({top:0,behavior:'instant'})}
-$('#loadMore').onclick=()=>{limit+=12;renderRecords()};$('#collectionButton').onclick=()=>{onlySaved=!onlySaved;limit=8;updateCount();renderFilters();renderRecords();scrollToMusic()};
+$('#loadMore').onclick=()=>{limit+=12;renderRecords()};
+$('#moreSaved').onclick=()=>{savedLimit+=12;renderSaved()};
 $('#stageMore').onclick=()=>{stageLimit+=9;renderStages()};
 $('#stageYear').innerHTML+=[...new Set(stages.map(r=>r.year))].filter(year=>year!=='待补').sort().reverse().map(year=>`<option value="${year}">${year}</option>`).join('');
 $('#mvYear').innerHTML+=[...new Set(mvList.map(r=>r.year))].map(year=>`<option value="${year}">${year}</option>`).join('');
@@ -304,7 +313,7 @@ $('.close').onclick=()=>$('#detail').close();$('#detail').addEventListener('clic
 $('#detail').addEventListener('close',()=>{$('#detail').querySelectorAll('iframe').forEach(frame=>frame.remove());$('#detail').classList.remove('media-dialog')});
 const scrollPositions=new Map();let routeKey='',routeTarget=null;
 if('scrollRestoration' in history)history.scrollRestoration='manual';
-const pageTitles={me:'我的足迹',journey:'来时的路',music:'散落的歌',stories:'TMI 时刻',stage:'舞台',vlog:'VLOG',interviews:'访谈',messages:'歌迷寄语'};
+const pageTitles={me:'个人主页',journey:'来时的路',music:'散落的歌',stories:'TMI 时刻',stage:'舞台',vlog:'VLOG',interviews:'访谈',messages:'歌迷寄语'};
 function scrollRoute(){
  if(routeTarget?.isConnected)routeTarget.scrollIntoView({block:'start',behavior:'instant'});
  else window.scrollTo({top:scrollPositions.get(routeKey)||0,behavior:'instant'});
@@ -327,7 +336,7 @@ function renderRoute(){
  if(page==='music'&&requestedChapter==='song'){
   const song=songsById.get(requestedTopic);
   if(song?.category&&mvBySong.has(song.id)){
-   targetSong=song;singleCategory=song.category;onlySaved=false;
+   targetSong=song;singleCategory=song.category;
    limit=Math.max(8,getRecords().findIndex(r=>r.id===song.id)+1);updateCount();renderFilters();
   }
  }
@@ -356,6 +365,16 @@ function renderRoute(){
  $('#journeyCover').hidden=page==='messages'||page==='me';
  document.body.dataset.route=page;document.title=page==='home'?pageTitles.home:`${pageTitles[page]} · 艾热 AIR`;
  document.querySelectorAll('.nav a').forEach(link=>{if(link.getAttribute('href')==='#'+page)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current')});
+ if(page==='me'){
+  const collection=requestedChapter==='saved';
+  $('#profile-saved').hidden=!collection;
+  $('#fp-content').hidden=collection;
+  document.querySelectorAll('.profile-links a').forEach(link=>{
+   if(link.hash===(collection?'#me/saved':'#me'))link.setAttribute('aria-current','page');
+   else link.removeAttribute('aria-current');
+  });
+  if(collection)renderSaved();
+ }
  if(page==='journey')renderTree();if(page==='music')renderRecords();if(page==='stage')renderStages();updateCompanion();
  if(targetSong)routeTarget=$(`#${page} [data-song-id="${targetSong.id}"]`);
  if(page==='stage'&&stageCategory==='mv')routeTarget=targetMv?document.getElementById(targetMv.id):$('#stageCategories');

@@ -1,29 +1,31 @@
-.fan-entry{display:flex;gap:6px;align-items:center;white-space:nowrap;font-size:12px;min-height:36px}
-@media(max-width:1250px){.fan-entry span{display:none}}
+/* One entry for account progress and browser-local favourites. */
+.fan-entry{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;color:var(--ink)}
+.fan-entry:hover,.fan-entry[aria-current="page"]{background:#ffffff7d;color:#194965}
+.profile-links{display:flex;align-items:baseline;justify-content:center;gap:36px;margin:0 auto 28px}
+.profile-links a{display:inline-flex;align-items:center;gap:7px;font:18px/1.5 var(--serif);letter-spacing:2px;color:#48697a;border-bottom:2px solid transparent;padding:9px 0}
+.profile-links a[aria-current="page"]{color:#153f59;border-color:#285e76;font-weight:600}
+#savedCount{font:14px Georgia;letter-spacing:0}
+#profile-saved{max-width:960px;margin:auto}
+.saved-note,.saved-empty{text-align:center;color:#44687a;font-size:13px}
+.saved-note{margin:0 0 24px}
+.saved-empty{padding:45px 8px;font-size:15px;line-height:1.85}
 @media(min-width:701px) and (max-width:960px){.nav{padding:0 3%;gap:10px}.nav nav{gap:12px;white-space:nowrap}.nav-tools{gap:8px}}
 body[data-route="me"] :is(.submission-bottom,.jelly-companion){display:none}
 #me{padding:clamp(32px,7vh,96px) 6% 80px;min-height:84vh;--deep:#194965;color:#254f67}
 #me [hidden]{display:none!important}
-#me h1,#me h2,#me h3{font-family:var(--serif);font-weight:500;color:var(--deep);letter-spacing:.12em;line-height:1.35}
-#me h1{font-size:clamp(30px,4vw,38px);margin:10px 0}
-#me h2{font-size:clamp(21px,3vw,30px);margin:10px 0}
-#me h3{font-size:18px;margin:36px 0 16px}
-#me p{font-size:14px;color:#43657a;line-height:1.8;margin:5px 0}
+#fp-content h2,#fp-content h3{font-family:var(--serif);font-weight:500;color:var(--deep);letter-spacing:.12em;line-height:1.35}
+#fp-content h2{font-size:clamp(21px,3vw,30px);margin:10px 0}
+#fp-content h3{font-size:18px;margin:36px 0 16px}
+#fp-content p{font-size:14px;color:#43657a;line-height:1.8;margin:5px 0}
 .fp-label{font:italic 13px Georgia,var(--serif);letter-spacing:.18em;color:#386d88}
 .fp-row{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .fp-welcome,.fp-card{border:1px solid #fff9;box-shadow:0 18px 70px -36px #3567805e;border-radius:20px;overflow:hidden;background:linear-gradient(120deg,#effaffee,#fffdf4f2);display:grid}
-.fp-welcome{max-width:870px;grid-template-columns:46% 54%;margin:auto}
-.fp-art{position:relative;isolation:isolate;background:url(events/hangzhou/assets/water-wash.jpg) center/cover;min-height:505px;display:grid;place-items:center}
-.fp-art:before{position:absolute;content:'';inset:0;z-index:-1;background:url(events/hangzhou/assets/bg.jpg) center/100% 100%;mask-image:linear-gradient(black 36%,transparent 87%)}
-.fp-art img{width:57%;position:absolute;bottom:4%;left:7%;filter:drop-shadow(0 0 12px white)}
-.fp-art span{position:absolute;right:6%;bottom:6%;font:600 12px var(--serif);letter-spacing:.08em}
-.fp-orbit{position:absolute;inset:11% 6% 27%;border:1px solid #ffffffe0;border-radius:50%;transform:rotate(-15deg)}
-.fp-orbit i{position:absolute;color:white;font:30px Georgia;text-shadow:0 0 8px #298ad6;transform:rotate(15deg)}
-.fp-orbit i:first-child{top:17%;left:4%}.fp-orbit i:nth-child(2){top:2%;right:18%}.fp-orbit i:last-child{bottom:6%;right:12%}
-.fp-intro{padding:44px clamp(28px,4vw,62px);align-self:center}
-.fp-tabs{display:flex;gap:25px;margin:22px 0 16px;border-bottom:1px solid #a8cad7}
-.fp-tabs button{font:16px var(--serif);letter-spacing:2px;padding:10px 1px;color:#587788;border-bottom:2px solid transparent}
-.fp-tabs [aria-pressed="true"]{color:var(--deep);border-color:#316685;font-weight:600}
+.fp-welcome{max-width:410px;padding:34px 36px 20px;margin:auto;display:block}
+.fp-switch{text-align:center;margin-top:8px}
+.fp-switch button{font-size:13px;line-height:44px;color:#285e76}
+.fp-switch button:hover{text-decoration:underline;text-underline-offset:4px}
+#fp-content .fp-merge{margin:0 0 20px}
+#fan-logout{white-space:nowrap}
 #fan-form label,.fp-link,.fp-field button,.fp-download{font-size:13px}
 .fp-link,.fp-download,.fp-browse a{color:#205877;text-decoration:underline;text-underline-offset:4px;padding:6px 0}
 .fp-field{display:flex;background:#fff;border:1px solid #afcfdc;border-radius:9px;overflow:hidden;margin-top:8px}
@@ -38,7 +40,8 @@ body[data-route="me"] :is(.submission-bottom,.jelly-companion){display:none}
 #fan-enter{width:100%}
 .fp-primary:hover{background:#28627f}
 #me button:disabled{opacity:.6}
-.fp-browse,.fp-wait{text-align:center;margin:26px 0;font-size:14px}
+.fp-browse,.fp-wait{text-align:center;margin:22px 0;font-size:13px}
+.fp-browse{display:flex;flex-wrap:wrap;justify-content:center;gap:14px}
 .fp-gallery{max-width:780px;margin:auto}
 .fp-card{grid-template-columns:35% 65%;align-items:center;margin-top:24px}
 .fp-thumb{display:block;position:relative;aspect-ratio:1200/1754;overflow:hidden}
@@ -50,13 +53,13 @@ body[data-route="me"] :is(.submission-bottom,.jelly-companion){display:none}
 .fp-progress strong{font:italic 20px Georgia;color:var(--deep)}
 .fp-download{margin-left:22px;white-space:nowrap}
 @media(max-width:720px){
- #me{padding:22px 5% 60px}.fp-welcome{display:block;max-width:430px}.fp-art{min-height:0;height:clamp(150px,47vw,210px)}
- .fp-art:before{background-size:64% auto;background-position:right 12%;background-repeat:no-repeat;mask-image:linear-gradient(105deg,transparent 35%,black 58%)}
- .fp-art img{width:42%;left:5%;bottom:25%}.fp-art span{left:7%;bottom:12%}.fp-orbit{inset:8% 7% -50% 40%}
- .fp-intro{padding:22px 7% 28px}.fp-tabs{margin:10px 0 12px}.fp-browse{margin:16px}
+ #me{padding:34px 5% 60px}.fp-welcome{padding:26px 7% 16px}.fp-browse{margin:16px}
+ .profile-links{margin-bottom:22px;gap:26px}
+ .profile-links a{font-size:17px}
+ .nav-tools{gap:10px}
  .fp-card{grid-template-columns:40% 60%;border-radius:14px}.fp-details{padding:14px}.fp-thumb{height:100%;width:100%;aspect-ratio:auto}.fp-thumb img{object-fit:cover}
  #me .fp-details p{font-size:12px}.fp-details .fp-primary{font-size:13px;line-height:40px;padding:0 14px;margin-top:5px}
- .fp-download{display:block;margin:6px 0 0}.fp-art{overflow:hidden}
+ .fp-download{display:block;margin:6px 0 0}
 }
 #fan-copy{margin-left:14px}
 @media(max-width:720px){
@@ -69,5 +72,4 @@ body[data-route="me"] :is(.submission-bottom,.jelly-companion){display:none}
  .fp-complete .fp-progress{display:inline-block}
  .fp-complete .fp-details p{margin:3px 0}
  .fp-complete .fp-primary{margin-top:11px}
- .fp-orbit i:nth-child(2){right:6%;top:16%}
 }

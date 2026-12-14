@@ -1,32 +1,28 @@
 (() => {
-  const root = document.querySelector('#me');
+  const root = document.querySelector('#fp-content');
   const $ = s=>root.querySelector(s);
   const count = e=>Object.keys(e.stars).length;
   const complete = e=>count(e)===e.total;
   const esc = text=>String(text).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
   let version = 0;
-  const picture = `<div class="fp-art" aria-hidden="true">
-    <div class="fp-orbit"><i>✦</i><i>✦</i><i>✦</i></div>
-    <img src="/events/hangzhou/assets/title.png" alt="">
-    <span>艾热 AIR · 太热爱杭州站</span></div>`;
-
   function login(records) {
     const n = records.reduce((sum,e)=>sum+count(e),0);
-    root.innerHTML = `<div class="fp-welcome">${picture}
-      <div class="fp-intro"><div class="fp-label">AIR · FOOTPRINTS</div>
-        <h1>我的足迹</h1>
-        <p>${n?'本浏览器已点亮 '+n+' 颗星，继续后会并入你的足迹。':'把每一站点亮的星，收进同一本纪念册。'}</p>
+    const available=records.filter(e=>e.open || count(e));
+    const browse=available.length===1
+      ? `<a href="${esc(available[0].path)}">${n?'回到打卡页':'查看打卡活动'} ↗</a>`
+      : available.map(e=>`<a href="${esc(e.path)}">${esc(e.title)} ↗</a>`).join('');
+    root.innerHTML = `<div class="fp-welcome">
+        ${n?`<p class="fp-merge">已点亮 ${n} 颗星，登录后会并入你的足迹。</p>`:''}
         <form id="fan-form">
-          <div class="fp-tabs"><button type="button" data-action="login">登录</button><button type="button" data-action="register">创建 ID</button></div>
           <div class="fp-row"><label for="fan-id">私密 ID</label><span><button type="button" class="fp-link" id="fan-random">随机生成</button><button type="button" class="fp-link" id="fan-copy" hidden>复制 ID</button></span></div>
           <div class="fp-field"><input type="password" id="fan-id" required autocapitalize="none" spellcheck="false" aria-describedby="fan-help"><button type="button" id="fan-show">显示</button></div>
           <p id="fan-help"></p>
           <label class="fp-ack" hidden><input type="checkbox" id="fan-ack">我已保存 ID，知道丢失后无法找回</label>
           <p class="fp-error" role="alert"></p>
           <button class="fp-primary" id="fan-enter" type="submit"></button>
+          <div class="fp-switch"><button type="button" data-action="register">第一次来？创建 ID</button><button type="button" data-action="login" hidden>已有 ID？登录</button></div>
         </form>
-      </div>
-    </div><div class="fp-browse"><a href="/events/hangzhou/">${n?'回到杭州星图':'先看看杭州站'} ↗</a></div>`;
+    </div><div class="fp-browse">${browse}</div>`;
     const input = $('#fan-id'), show = $('#fan-show'), ack = $('#fan-ack');
     const submit = $('#fan-enter'), error = $('.fp-error');
     let mode;
@@ -37,14 +33,14 @@
     function switchMode(action) {
       mode=action;
       const create=mode==='register';
-      root.querySelectorAll('[data-action]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.action===mode)));
+      root.querySelectorAll('[data-action]').forEach(b=>{ b.hidden=b.dataset.action===mode; });
       ack.checked=false; ack.required=create;
       $('.fp-ack').hidden=!create;
       $('#fan-random').hidden=!create;
       $('#fan-copy').hidden=!create;
       input.autocomplete=create?'new-password':'current-password';
       input.placeholder=create?'12～64 个字符，不含空格':'输入你的登录 ID';
-      $('#fan-help').textContent=create?'只有这一个 ID。请使用难猜的长短语或随机生成，单独保存，切勿公开。':'无需密码。ID 区分大小写，不会印在海报上。';
+      $('#fan-help').textContent=create?'请用难猜的长短语，或随机生成。不要分享给他人。':'只需 ID，区分大小写。请勿分享。';
       submit.textContent=(create?'创建 ID':'登录')+(n?'并合并足迹':'');
       error.textContent=''; reveal(false);
     }
@@ -138,9 +134,7 @@
     const other=events.filter(e=>!count(e)&&e.open);
     const ordered=mine.sort((a,b)=>Number(complete(a))-Number(complete(b)) || b.completed-a.completed);
     root.innerHTML=`<div class="fp-gallery">
-      <div class="fp-row"><div class="fp-label">AIR · FOOTPRINTS</div><button class="fp-link" id="fan-logout">退出登录</button></div>
-      <h1>我的足迹</h1>
-      <p>${mine.length?'走过 '+cities+' 座城市　·　集齐 '+mine.filter(complete).length+' 场　·　点亮 '+mine.reduce((n,e)=>n+count(e),0)+' 颗星':'还没有打卡记录。从下一次相遇开始吧。'}</p>
+      <div class="fp-row"><p>${mine.length?'走过 '+cities+' 座城市　·　集齐 '+mine.filter(complete).length+' 场　·　点亮 '+mine.reduce((n,e)=>n+count(e),0)+' 颗星':'还没有打卡记录。从下一次相遇开始吧。'}</p><button class="fp-link" id="fan-logout">退出登录</button></div>
       <p class="fp-error" role="alert"></p>
       ${ordered.map(card).join('')}
       ${other.length?'<h3>可以参加的活动</h3>'+other.map(card).join(''):''}
@@ -159,7 +153,7 @@
   async function refresh() {
     const v=++version;
     root.replaceChildren();
-    if (location.hash.split('/')[0]!=='#me') return;
+    if (location.hash!=='#me') return;
     root.innerHTML='<p class="fp-wait" role="status">正在读取足迹…</p>';
     try {
       const data=await AirFan.api('me');
