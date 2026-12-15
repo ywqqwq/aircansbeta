@@ -7,10 +7,10 @@
   let version = 0;
   function login(records) {
     const n = records.reduce((sum,e)=>sum+count(e),0);
-    const available=records.filter(e=>e.open || count(e));
-    const browse=available.length===1
-      ? `<a href="${esc(available[0].path)}">${n?'回到打卡页':'查看打卡活动'} ↗</a>`
-      : available.map(e=>`<a href="${esc(e.path)}">${esc(e.title)} ↗</a>`).join('');
+    const visited=records.filter(count);
+    const browse=visited.length===1
+      ? `<a href="${esc(visited[0].path)}">回到打卡页 ↗</a>`
+      : visited.map(e=>`<a href="${esc(e.path)}">${esc(e.title)} ↗</a>`).join('');
     root.innerHTML = `<div class="fp-welcome">
         ${n?`<p class="fp-merge">已点亮 ${n} 颗星，登录后会并入你的足迹。</p>`:''}
         <form id="fan-form">
@@ -26,7 +26,7 @@
           <button class="fp-primary" id="fan-enter" type="submit"></button>
           <div class="fp-switch"><button type="button" data-action="register">第一次来？创建 ID</button><button type="button" data-action="login" hidden>已有 ID？登录</button></div>
         </form>
-    </div><div class="fp-browse">${browse}</div>`;
+    </div>${browse?`<div class="fp-browse">${browse}</div>`:''}`;
     const input = $('#fan-id'), show = $('#fan-show'), ack = $('#fan-ack');
     const submit = $('#fan-enter'), error = $('.fp-error');
     let mode;
@@ -45,7 +45,7 @@
       $('#fan-copy').hidden=!create;
       input.autocomplete=create?'new-password':'current-password';
       input.placeholder=create?'12～64 个字符，不含空格':'输入你的登录 ID';
-      $('#fan-help').textContent=create?'请用难猜的长短语，或随机生成。不要分享给他人。':'只需 ID，区分大小写。请勿分享。';
+      $('#fan-help').textContent=create?'私密 ID 是唯一登录标识，生成后不可修改，请务必小心保存。':'只需 ID，区分大小写。请勿分享。';
       submit.textContent=(create?'创建 ID':'登录')+(n?'并合并足迹':'');
       error.textContent=''; reveal(false);
     }
