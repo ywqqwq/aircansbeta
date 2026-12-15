@@ -14,10 +14,15 @@ async function keyed(secret, text) {
 
 // The private ID is the only factor. A stable, secret-keyed lookup is required
 // because there is no public username to look up a per-account salt.
-async function credential(secret, input) {
+async function credential(secret, input, creating=false) {
   const id = typeof input === 'string' ? input.trim().normalize('NFC') : '';
   if ([...id].length < 12 || [...id].length > 64 || /[\s\p{C}]/u.test(id) || new Set(id).size < 5)
     fail(400,'请用 12～64 个字符，不含空格，避免简单重复。');
+  const simple = id.toLowerCase().replace(/^(aircans|air|password|qwerty|abcdef)/,'');
+  if (creating && (/^(.{1,8})\1+$/iu.test(id) ||
+      ['12345678901234567890','098765432109876543210','abcdefghijklmnopqrstuvwxyz','qwertyuiopasdfghjklzxcvbnm']
+        .some(sequence=>sequence.includes(simple))))
+    fail(400,'这个 ID 太容易猜到，请换一个或随机生成。');
   const material = await keyed(secret, 'aircans/fan/v1/' + id);
   const key = await crypto.subtle.importKey('raw',encoder.encode(material),'PBKDF2',false,['deriveBits']);
   return hex(await crypto.subtle.deriveBits({
@@ -44,52 +49,57 @@ async function bodyOf(request) {
   fail(400,'请求内容无效');
 }
 
-async function limit(db, secret, ip, action, now) {
-  const window = Math.floor(now / 600);
-  const bucket = await keyed(secret,['limit',action,window,ip].join('/'));
-  const hits = await db.prepare(`INSERT INTO fan_limits VALUES (?,1,?)
-    ON CONFLICT(bucket) DO UPDATE SET hits=hits+1 RETURNING hits`)
-    .bind(bucket,(window+1)*600).first('hits');
-  if (hits > (action === 'scan' ? 360 : 60)) fail(429,'操作太频繁，请稍后再试。');
-  if (hits === 1) {
-    await db.batch([
-      db.prepare('DELETE FROM fan_limits WHERE expires_at<=?').bind(now),
-      db.prepare('DELETE FROM fan_sessions WHERE expires_at<=?').bind(now),
-      db.prepare(`DELETE FROM fan_profiles WHERE credential IS NULL AND created_at<?
-        AND NOT EXISTS (SELECT 1 FROM fan_sessions WHERE owner=fan_profiles.id)`).bind(now-30*day)
-    ]);
-  }
+const compact = value => value.normalize('NFKC').toLowerCase().replace(/[\p{Z}\p{P}\p{S}\p{C}\p{M}\s]/gu,'');
+
+async function displayName(db, input, {id, secret, existingKey}) {
+  if (input!=null && typeof input!=='string') fail(400,'请输入用户名。');
+  const name = input?.trim().normalize('NFC') ||
+    '热气球' + String(crypto.getRandomValues(new Uint32Array(1))[0]%10000).padStart(4,'0');
+  const plain = compact(name);
+  const length = [...name].length;
+  if (!plain || length>24 || /\p{C}|[\p{Zl}\p{Zp}]/u.test(name))
+    fail(400,'用户名最多 24 个字符，请包含文字或数字。');
+  // The ID is private. On rename we only have its derived key to compare.
+  if ((id && (name.includes(id) || (compact(id) && plain.includes(compact(id))))) ||
+      (existingKey && length>=12 && !/\s/u.test(name) && new Set(name).size>=5 &&
+       await credential(secret,name)===existingKey))
+    fail(400,'请不要把私密 ID 作为用户名。');
+  const {results} = await db.prepare('SELECT term,match_mode FROM fan_name_rules WHERE enabled=1').all();
+  if (results.some(rule=>{
+    const term = compact(rule.term);
+    return term && (rule.match_mode==='exact' ? plain===term : plain.includes(term));
+  })) fail(400,'这个用户名不可用，请换一个。');
+  return name;
 }
 
-// D1 batch serializes the check-in and allocation together. A guest gets a
-// permanent position only on claiming the collection. Repeated scans are inert.
-function finish(db, owner, event) {
-  return db.prepare(`INSERT INTO fan_finishes (owner,event,position,completed)
-    SELECT ?,?,COALESCE((SELECT MAX(position) FROM fan_finishes WHERE event=?),0)+1,
-           MAX(arrived) FROM fan_checkins
-    WHERE owner=? AND event=? AND spot IN (${event.spots.map(()=>'?').join(',')})
-    HAVING COUNT(*)=? ON CONFLICT(owner,event) DO NOTHING`)
-    .bind(owner,event.id,event.id,owner,event.id,...event.spots,event.spots.length);
+// Allocate once, in the same D1 batch as the scan or guest merge.
+function finish(db, userId, event) {
+  return db.prepare(`UPDATE fan_checkins
+    SET rank=(SELECT COALESCE(MAX(rank),0)+1 FROM fan_checkins WHERE event_id=?),
+        completed_at=(SELECT MAX(value) FROM json_each(fan_checkins.spots))
+    WHERE user_id=? AND event_id=? AND rank IS NULL AND
+      (SELECT COUNT(*) FROM json_each(fan_checkins.spots) WHERE key IN (${event.spots.map(()=>'?').join(',')}))=?`)
+    .bind(event.id,userId,event.id,...event.spots,event.spots.length);
 }
 
 async function snapshot(db, profile) {
-  const [marks, finishes] = profile ? await db.batch([
-    db.prepare('SELECT event,spot,arrived FROM fan_checkins WHERE owner=?').bind(profile.id),
-    db.prepare('SELECT event,position,completed FROM fan_finishes WHERE owner=?').bind(profile.id)
-  ]) : [{results:[]},{results:[]}];
+  const {results} = await db.prepare(
+    'SELECT event_id,spots,rank,completed_at FROM fan_checkins WHERE user_id=?'
+  ).bind(profile?.id ?? null).all();
   return {
-    member: !!profile?.member,
+    member: !!profile?.credential,
+    displayName: profile?.display_name ?? null,
     events: events.map(({id,title,city,path,open,spots}) => {
-      const result = finishes.results.find(f=>f.event===id);
-      const stars = Object.fromEntries(marks.results.filter(r=>r.event===id && spots.includes(r.spot))
-        .map(r=>[r.spot,{t:r.arrived}]));
-      return {id,title,city,path,open,stars,total:spots.length,rank:result?.position ?? null,completed:result?.completed ?? null};
+      const row = results.find(r=>r.event_id===id);
+      const times = JSON.parse(row?.spots ?? '{}');
+      const stars = Object.fromEntries(spots.filter(s=>Object.hasOwn(times,s)).map(s=>[s,{t:times[s]}]));
+      return {id,title,city,path,open,stars,total:spots.length,rank:row?.rank ?? null,completed:row?.completed_at ?? null};
     })
   };
 }
 
-export async function handleFan(request, env, {local=false}={}) {
-  const {DB:db,FAN_ID_SECRET:secret} = env;
+export async function handleFan(request, env, {local=false,localCodes=[]}={}) {
+  const {FAN_DB:db,FAN_ID_SECRET:secret} = env;
   const url = new URL(request.url);
   const action = url.pathname.slice('/api/fan/'.length);
   const now = Date.now(), seconds = Math.floor(now/1000);
@@ -99,14 +109,14 @@ export async function handleFan(request, env, {local=false}={}) {
   const cookie = (token,age) => headers.set('Set-Cookie',name+'='+token+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+age+(local?'':'; Secure'));
   try {
     if (!db || typeof secret!=='string' || secret.length<32) fail(503,'足迹服务尚未配置，请稍后再试。');
-    if (!['me','scan','login','register','logout'].includes(action)) fail(404,'地址无效');
+    if (!['me','scan','login','register','logout','name'].includes(action)) fail(404,'地址无效');
     if (request.method !== (action==='me'?'GET':'POST')) fail(405,'请求方法无效');
     if (action!=='me' && (request.headers.get('origin')!==url.origin || request.headers.get('X-Air-Fan')!=='1'))
       fail(403,'请从本站重新打开。');
     const raw = (request.headers.get('cookie')||'').split(';').map(s=>s.trim()).find(s=>s.startsWith(name+'='))?.slice(name.length+1);
     const hash = raw && /^[a-f0-9]{64}$/.test(raw) ? await digest(raw) : null;
-    const current = hash ? await db.prepare(`SELECT p.id,p.credential IS NOT NULL AS member FROM fan_sessions s
-      JOIN fan_profiles p ON p.id=s.owner WHERE s.digest=? AND s.expires_at>?`).bind(hash,seconds).first() : null;
+    const current = hash ? await db.prepare(`SELECT p.id,p.credential,p.display_name FROM fan_sessions s
+      JOIN fan_profiles p ON p.id=s.user_id WHERE s.digest=? AND s.expires_at>?`).bind(hash,seconds).first() : null;
     if (action==='me') return reply(await snapshot(db,current));
     if (action==='logout') {
       if (hash) await db.prepare('DELETE FROM fan_sessions WHERE digest=?').bind(hash).run();
@@ -114,51 +124,74 @@ export async function handleFan(request, env, {local=false}={}) {
       return reply({ok:true});
     }
     const body = await bodyOf(request);
-    await limit(db,secret,request.headers.get('CF-Connecting-IP')||'local',action==='scan'?'scan':'auth',seconds);
+    if (action==='name') {
+      if (!current?.credential) fail(401,'请先登录。');
+      if (typeof body.displayName!=='string' || !body.displayName.trim()) fail(400,'请输入用户名。');
+      const value = await displayName(db,body.displayName,{secret,existingKey:current.credential});
+      await db.prepare('UPDATE fan_profiles SET display_name=? WHERE id=?').bind(value,current.id).run();
+      return reply(await snapshot(db,{...current,display_name:value}));
+    }
+
     const ops = [];
     const issue = async (id,age) => {
       const token = random();
-      ops.push(db.prepare('INSERT INTO fan_sessions VALUES (?,?,?)').bind(await digest(token),id,seconds+age));
+      // Guests have a single session. Remove expired guests before their sessions.
+      ops.push(db.prepare(`DELETE FROM fan_profiles WHERE credential IS NULL AND id IN
+        (SELECT user_id FROM fan_sessions WHERE expires_at<=?)`).bind(seconds));
+      ops.push(db.prepare('DELETE FROM fan_sessions WHERE expires_at<=?').bind(seconds));
+      ops.push(db.prepare('INSERT INTO fan_sessions(digest,user_id,expires_at) VALUES (?,?,?)').bind(await digest(token),id,seconds+age));
       return () => cookie(token,age);
     };
     if (action==='scan') {
       const event = events.find(e=>e.id===body.event);
       if (!event || !event.open) fail(400,'这场活动未开放打卡。');
-      const codes = (env[event.keys]||'').split(',').map(x=>x.trim());
-      if (codes.length!==event.spots.length || codes.some(k=>!k)) fail(503,'点位还没有配置。');
       const index = event.spots.indexOf(body.spot);
-      if (index<0 || codes[index]!==body.key) fail(400,'链接无效，请在现场重新扫码。');
-      const profile = current || {id:crypto.randomUUID(),member:false};
-      if (!current) ops.push(db.prepare('INSERT INTO fan_profiles VALUES (?,NULL,?)').bind(profile.id,seconds));
+      if (index<0 || typeof body.key!=='string' ||
+          (!(local && body.key===localCodes[index]) && await digest(body.key)!==event.hashes[index]))
+        fail(400,'链接无效，请在现场重新扫码。');
+      const profile = current || {id:crypto.randomUUID()};
+      if (!current) ops.push(db.prepare('INSERT INTO fan_profiles(id,created_at) VALUES (?,?)').bind(profile.id,seconds));
       const setCookie = current ? null : await issue(profile.id,30*day);
-      ops.push(db.prepare(`INSERT INTO fan_checkins VALUES (?,?,?,?) ON CONFLICT DO NOTHING RETURNING spot`)
-        .bind(profile.id,event.id,body.spot,now));
+      ops.push(db.prepare(`INSERT INTO fan_checkins(user_id,event_id,spots) VALUES(?,?,json_object(?,?))
+        ON CONFLICT(user_id,event_id) DO UPDATE SET spots=json_patch(fan_checkins.spots,excluded.spots)
+        WHERE NOT EXISTS(SELECT 1 FROM json_each(fan_checkins.spots) WHERE key=?) RETURNING user_id`)
+        .bind(profile.id,event.id,body.spot,now,body.spot));
       const i = ops.length-1;
-      if (profile.member) ops.push(finish(db,profile.id,event));
+      if (profile.credential) ops.push(finish(db,profile.id,event));
       const result = await db.batch(ops);
       setCookie?.();
       return reply({...await snapshot(db,profile),added:!!result[i].results.length});
     }
 
-    if (current?.member) fail(409,'已经登录，请先退出当前账户。');
+    if (current?.credential) fail(409,'已经登录，请先退出当前账户。');
     if (current && body.merge!==true) fail(409,'本机有新的打卡记录，请刷新后确认合并。');
-    const key = await credential(secret,body.id);
-    let target = await db.prepare('SELECT id FROM fan_profiles WHERE credential=?').bind(key).first();
+    const key = await credential(secret,body.id,action==='register');
+    let target = await db.prepare('SELECT id,credential,display_name FROM fan_profiles WHERE credential=?').bind(key).first();
     if (action==='register') {
       if (target) fail(409,'ID 不可用，请换一个或选择登录。');
-      target = {id:crypto.randomUUID()};
-      ops.push(db.prepare('INSERT INTO fan_profiles VALUES (?,?,?)').bind(target.id,key,seconds));
+      const value = await displayName(db,body.displayName,{id:body.id.trim().normalize('NFC')});
+      target = {id:crypto.randomUUID(),credential:key,display_name:value};
+      ops.push(db.prepare('INSERT INTO fan_profiles(id,credential,display_name,created_at) VALUES (?,?,?,?)').bind(target.id,key,value,seconds));
     } else if (!target) fail(401,'登录 ID 不正确，请检查大小写或先创建 ID。');
     if (current) {
-      ops.push(db.prepare(`INSERT INTO fan_checkins SELECT ?,event,spot,arrived FROM fan_checkins
-        WHERE owner=? ON CONFLICT(owner,event,spot) DO UPDATE SET arrived=MIN(arrived,excluded.arrived)`).bind(target.id,current.id));
+      // Keep the first arrival for overlapping spots. Never replace a claimed rank.
+      ops.push(db.prepare(`INSERT INTO fan_checkins(user_id,event_id,spots)
+        SELECT ?,event_id,spots FROM fan_checkins WHERE user_id=?
+        ON CONFLICT(user_id,event_id) DO UPDATE SET spots=(
+          SELECT json_group_object(key,t) FROM (
+            SELECT key,MIN(value) AS t FROM (
+              SELECT key,value FROM json_each(excluded.spots)
+              UNION ALL SELECT key,value FROM json_each(fan_checkins.spots)
+            ) GROUP BY key
+          )
+        )`).bind(target.id,current.id));
       for (const e of events) ops.push(finish(db,target.id,e));
       ops.push(db.prepare('DELETE FROM fan_profiles WHERE id=? AND credential IS NULL').bind(current.id));
     }
     const setCookie = await issue(target.id,90*day);
     await db.batch(ops);
     setCookie();
-    return reply(await snapshot(db,{id:target.id,member:true}));
+    return reply(await snapshot(db,target));
   } catch (err) {
     if (err.status) return reply({error:err.message},err.status);
     if (/UNIQUE constraint failed: fan_profiles.credential/.test(err.message)) return reply({error:'ID 不可用，请换一个或选择登录。'},409);

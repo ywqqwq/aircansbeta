@@ -1,5 +1,5 @@
 // Both the archive and the event use this versioned renderer. Never pass a login ID.
-window.hangzhouPoster = async (T, rank) => {
+window.hangzhouPoster = async (T, rank, displayName = '') => {
   const SPOTS = T.spots;
   const BG = '/events/hangzhou/assets/bg.jpg?v=8', TITLE = '/events/hangzhou/assets/title.png?v=2';
   const STAR = 'M0-16C2-5 5-2 16 0C5 2 2 5 0 16C-2 5-5 2-16 0C-5-2-2-5 0-16Z';
@@ -90,6 +90,14 @@ window.hangzhouPoster = async (T, rank) => {
       posterText(ctx, R.rankAfter, L, rankY + 42, {size: 30, weight: 600, maxWidth: block});
     } else {
       posterText(ctx, R.noRank, L, rankY, {size: 41, weight: 750, maxWidth: block});
+    }
+    if (rank && displayName) {
+      const chars = Array.from(displayName);
+      ctx.font = '600 26px ' + SANS;
+      while (chars.length && ctx.measureText('@' + chars.join('') + '…').width > block) chars.pop();
+      const label = chars.join('');
+      posterText(ctx, '@' + label + (label===displayName ? '' : '…'), L, rankY + 91,
+        {size: 26, weight: 600, color: blue, maxWidth: block});
     }
     posterText(ctx, R.footer, L, H * .931, {size: 25, weight: 700, maxWidth: block});
 

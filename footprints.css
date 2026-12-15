@@ -73,3 +73,9 @@ body[data-route="me"] :is(.submission-bottom,.jelly-companion){display:none}
  .fp-complete .fp-details p{margin:3px 0}
  .fp-complete .fp-primary{margin-top:11px}
 }
+#fan-name-field{margin:16px 0}
+.fp-account .fp-link{white-space:nowrap}
+#fp-content #fan-display{font-size:clamp(20px,3vw,26px);letter-spacing:.05em;overflow-wrap:anywhere}
+#fan-logout{margin-left:auto}
+#fan-rename{max-width:410px;font-size:13px;margin:12px 0}
+@media(max-width:480px){.fp-account{gap:10px}.fp-account .fp-link{font-size:12px}}

@@ -17,6 +17,10 @@
           <div class="fp-row"><label for="fan-id">私密 ID</label><span><button type="button" class="fp-link" id="fan-random">随机生成</button><button type="button" class="fp-link" id="fan-copy" hidden>复制 ID</button></span></div>
           <div class="fp-field"><input type="password" id="fan-id" required autocapitalize="none" spellcheck="false" aria-describedby="fan-help"><button type="button" id="fan-show">显示</button></div>
           <p id="fan-help"></p>
+          <div id="fan-name-field" hidden>
+            <label for="fan-name">用户名（选填，可修改）</label>
+            <div class="fp-field"><input id="fan-name" autocomplete="off" placeholder="留空自动生成，最多 24 个字符"></div>
+          </div>
           <label class="fp-ack" hidden><input type="checkbox" id="fan-ack">我已保存 ID，知道丢失后无法找回</label>
           <p class="fp-error" role="alert"></p>
           <button class="fp-primary" id="fan-enter" type="submit"></button>
@@ -36,6 +40,7 @@
       root.querySelectorAll('[data-action]').forEach(b=>{ b.hidden=b.dataset.action===mode; });
       ack.checked=false; ack.required=create;
       $('.fp-ack').hidden=!create;
+      $('#fan-name-field').hidden=!create;
       $('#fan-random').hidden=!create;
       $('#fan-copy').hidden=!create;
       input.autocomplete=create?'new-password':'current-password';
@@ -69,10 +74,12 @@
       controls.forEach(el=>el.disabled=true);
       error.textContent=''; reveal(false);
       try {
-        const data = await AirFan.api(mode,{id:input.value,merge:n>0});
+        const body={id:input.value,merge:n>0};
+        if (mode==='register') body.displayName=$('#fan-name').value;
+        const data = await AirFan.api(mode,body);
         input.value='';
         AirFan.changed();
-        if (version===targetVersion) gallery(data.events);
+        if (version===targetVersion) gallery(data);
         else refresh();
       } catch(e) { error.textContent=e.message; }
       finally { controls.forEach(el=>el.disabled=false); }
@@ -103,7 +110,7 @@
       if (e.id!=='hangzhou-01') return;
       if (!window.hangzhouPoster) await new Promise((resolve,reject)=>{
         const script=document.createElement('script');
-        script.src='/events/hangzhou/poster-v1.js';script.onload=resolve;script.onerror=reject;
+        script.src='/events/hangzhou/poster-v1.js?v=2';script.onload=resolve;script.onerror=reject;
         document.head.append(script);
       });
       const url=await window.hangzhouPoster(content,e.rank);
@@ -128,13 +135,22 @@
     }
   }
 
-  function gallery(events) {
+  function gallery({events,displayName}) {
     const mine=events.filter(count);
     const cities=new Set(mine.map(e=>e.city)).size;
     const other=events.filter(e=>!count(e)&&e.open);
     const ordered=mine.sort((a,b)=>Number(complete(a))-Number(complete(b)) || b.completed-a.completed);
     root.innerHTML=`<div class="fp-gallery">
-      <div class="fp-row"><p>${mine.length?'走过 '+cities+' 座城市　·　集齐 '+mine.filter(complete).length+' 场　·　点亮 '+mine.reduce((n,e)=>n+count(e),0)+' 颗星':'还没有打卡记录。从下一次相遇开始吧。'}</p><button class="fp-link" id="fan-logout">退出登录</button></div>
+      <div class="fp-row fp-account">
+        <h2 id="fan-display"></h2>
+        <button class="fp-link" id="fan-edit" aria-expanded="false" aria-controls="fan-rename">修改用户名</button>
+        <button class="fp-link" id="fan-logout">退出登录</button>
+      </div>
+      <form id="fan-rename" hidden>
+        <label for="fan-new-name">新用户名（最多 24 个字符，请勿填写私密 ID）</label>
+        <div class="fp-field"><input id="fan-new-name" autocomplete="off" required><button type="submit">保存</button></div>
+      </form>
+      <p>${mine.length?'走过 '+cities+' 座城市　·　集齐 '+mine.filter(complete).length+' 场　·　点亮 '+mine.reduce((n,e)=>n+count(e),0)+' 颗星':'还没有打卡记录。从下一次相遇开始吧。'}</p>
       <p class="fp-error" role="alert"></p>
       ${ordered.map(card).join('')}
       ${other.length?'<h3>可以参加的活动</h3>'+other.map(card).join(''):''}
@@ -143,6 +159,28 @@
       const event=events.find(e=>e.id===node.dataset.event);
       decorate(event,node).catch(()=>{ /* The full event page remains available. */ });
     });
+    $('#fan-display').textContent=displayName || '热气球';
+    const form=$('#fan-rename'), edit=$('#fan-edit'), input=$('#fan-new-name');
+    const error=$('.fp-error'), logout=$('#fan-logout');
+    edit.onclick=()=>{
+      form.hidden=!form.hidden;
+      error.textContent='';
+      edit.textContent=form.hidden?'修改用户名':'取消';
+      edit.setAttribute('aria-expanded',String(!form.hidden));
+      if (!form.hidden) { input.value=displayName || ''; input.select(); }
+    };
+    form.onsubmit=async event=>{
+      event.preventDefault();
+      if (input.disabled) return;
+      input.disabled=edit.disabled=logout.disabled=true;
+      error.textContent='';
+      try {
+        const data=await AirFan.api('name',{displayName:input.value});
+        AirFan.changed();
+        if (form.isConnected) gallery(data);
+      } catch(e) { error.textContent=e.message; }
+      finally { input.disabled=edit.disabled=logout.disabled=false; }
+    };
     $('#fan-logout').onclick=async()=>{
       const button=$('#fan-logout');button.disabled=true;
       try { await AirFan.api('logout',{});AirFan.changed();refresh(); }
@@ -158,7 +196,7 @@
     try {
       const data=await AirFan.api('me');
       if (v!==version) return;
-      if (data.member) gallery(data.events); else login(data.events);
+      if (data.member) gallery(data); else login(data.events);
     } catch(e) {
       if (v!==version) return;
       root.innerHTML='<div class="fp-wait"><p role="alert"></p><button class="fp-link">重新加载</button></div>';
@@ -166,7 +204,7 @@
     }
   }
   document.addEventListener('visibilitychange',()=>{
-    if (!document.hidden && $('.fp-gallery')) refresh();
+    if (!document.hidden && $('#fan-rename')?.hidden) refresh();
   });
   window.addEventListener('hashchange',refresh);
   refresh();

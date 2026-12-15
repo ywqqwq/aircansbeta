@@ -1,31 +1,25 @@
 # 我的足迹 · 杭州接入
 
-开发分支 `feature/fan-footprints` 基于 `main` 的 `81eb0d9`。杭州素材、原版水波和海报画法来自 `snjor-kii/airstarwater` 的 `8f6b5f8`。本分支在 Aircans 同一域名内运行，保留原站的管理员登录、寄语、歌词与收藏逻辑。没有修改 GitHub Pages 的独立打卡站。
+`fan-test` 基于 `main` 的 `81eb0d9`，包含此前 `voice-test` 的更新。杭州素材、原版水波和海报画法来自 `snjor-kii/airstarwater` 的 `8f6b5f8`。个人主页的「我的收藏」沿用本机浏览器存储。寄语、语音和后台登录沿用原有流程。
+
+## Cloudflare Pages
+
+- 在 Preview 和 Production 分别绑定 `FAN_DB` 到同一个 D1 库 `aircans-fans`，并设置相同的加密变量 `FAN_ID_SECRET`（至少 32 个字符）。请安全备份该值，替换后原 ID 无法登录。保留寄语与语音原有绑定。无需新增 R2、点位密钥变量或限流表。
+- 只有创建空库时才执行一次 [四表初始化脚本](setup/fan-database.sql)。已初始化的库无需再执行。不要在寄语或语音库执行。用户、会话、打卡、用户名规则分别存在 `fan_profiles`、`fan_sessions`、`fan_checkins`、`fan_name_rules`。
+- 构建命令沿用 `node scripts/prepare-site.mjs`，输出目录为 `.site`。Pages Functions 从根目录的 `functions/` 构建。勿发布仓库根目录、密钥或 `.letters-local/`。请只对可信分支开放可访问共享库的预览构建。
+- [个人主页](https://fan-test.aircansbeta.pages.dev/#me) 和正式站共享数据，两个域名需分别登录。预览的真实扫码会影响正式记录和名次。仅看画面可用[杭州演示](https://fan-test.aircansbeta.pages.dev/events/hangzhou/?demo=1)，不会读写歌迷库。
+- 确认杭州三个实际地点后修改 `events/hangzhou/content.json` 的 `place`。在保存原始 `.letters-local/hangzhou-links.txt` 的机器上运行 `node scripts/prepare-fan-setup.mjs`，核对原始链接并生成 `.letters-local/fan-test-links.txt`。只将原始正式域名链接用于二维码和 NFC。固定链接可被转发，仅用于纪念。旧独立站记录不会自动迁移。
+
+## 账号和打卡
+
+1. 登录只需区分大小写的私密 ID。创建时可自填 12～64 个字符或随机生成，另可填写最多 24 个字符的用户名，留空会自动生成，之后可改。请勿分享 ID，丢失后无法找回。服务器使用带密钥的摘要和 PBKDF2 派生查询值，数据库不保存明文登录 ID。当前未启用歌迷登录限流。
+2. 用户名在创建和修改时读取启用的规则，匹配会统一全半角和大小写、忽略空格及标点。直接在 D1 管理规则即可，新增规则不会追溯修改历史用户名。例如仅屏蔽完整名称可用 `INSERT INTO fan_name_rules(term,match_mode) VALUES('示例名称','exact');`，若要屏蔽含指定词的名称，使用 `contains`。将对应行的 `enabled` 设为 0 即可停用。
+3. 服务器只保存随机会话令牌的摘要。线上 Cookie 使用 HttpOnly、Secure、SameSite=Lax。登录会话有效期 90 天，游客从首次扫码起保留 30 天。退出只撤销当前会话。请在清除 Cookie 前登录合并游客记录。
+4. 每个账户每场一行，点位编号对应首次到达的毫秒时间戳。重复打卡不重复计数。游客集齐可看无编号海报，登录合并后分配该场序号。编号按完整记录首次归档的顺序分配。主页和活动页共用海报模板，按需生成 JPEG，无需存图。默认匿名，登录后可在结果页勾选用户名署名。
+5. 在 `server/fan-events.mjs` 为新场次增加唯一编号、点位及对应高随机性点位码的 SHA-256 摘要。为该场次发布活动目录、素材和海报模板，更新 `scripts/public-files.mjs` 和 `footprints.js` 的预览逻辑。保留往期配置和素材，活动结束后将 `open` 改为 false 即可停止新增扫码。
 
 ## 本机验收
 
-在本仓库用 Node 24 运行 `LETTERS_PORT=4196 node scripts/serve-letters.mjs`。服务只监听本机，测试库在忽略目录 `.letters-local/`。重新启动后原有本地测试数据仍在。
+使用 Node 24 运行 `node --test tests/*.test.mjs` 和 `node scripts/prepare-site.mjs`。用 `LETTERS_PORT=4197 node scripts/serve-letters.mjs` 启动本机预览。测试数据保存在忽略目录 `.letters-local/` 的独立 `fans.sqlite`，不会访问云端。
 
-1. 打开 [杭州站](http://127.0.0.1:4196/events/hangzhou/)，点击底部任一站。第一次会得到游客记录。
-2. 打开 [我的足迹](http://127.0.0.1:4196/#me)，选择「创建 ID」。可以自填 12～64 字符的私密长短语或随机生成。使用测试 ID，单独保存好。没有公开用户名或额外密码，丢失 ID 无法找回。登录时大小写敏感。
-3. 在另一浏览器中扫描第二站，输入同一 ID，确认合并。回到主页检查 2/3。重复扫一站不会多记。第三站完成后可看图、下载并跨浏览器回看。
-4. 底栏由本地服务注入，正式构建不包含。另有 [纯动效演示](http://127.0.0.1:4196/events/hangzhou/?demo=1)，不保存、不计排名。
-
-## 上线清单
-
-1. 核对 `events/hangzhou/content.json` 中三个 `place`，把「地点待定」改为真实位置。确认有权在主站使用原项目插画和素材。
-2. 先在独立预览环境验证。备份目标 D1 数据库，在 Aircans 项目现有的 `DB` 绑定对应的数据库执行 `migrations/0004_fan_footprints.sql`。只新增表和索引，可重复执行。不要重建寄语库。若原来用 Wrangler 管理迁移，先检查已经应用的迁移，再通过原有流程追加。此次无需新增 R2 绑定。
-3. 在部署机运行一次 `node scripts/prepare-fan-setup.mjs`。当前本机已生成，重复运行沿用已有密钥。文件 `.letters-local/fan-cloudflare.env` 由两行组成。在 Cloudflare Pages 项目 Settings → Variables and Secrets 为对应环境添加两项加密 Secret，每行等号前为名称，等号后为完整值。预览和正式环境的数据库与密钥都要分开。请把正式配置另外保存在安全的凭据管理工具中，勿发群、勿提交 Git。
-   - `FAN_ID_SECRET` 是登录 ID 的服务端密钥。上线后必须保持稳定，丢失或更换会导致已有用户无法重新登录。换电脑部署应沿用原生产 Secret，不能把新生成的密钥覆盖到生产。
-   - `FAN_HANGZHOU_KEYS` 是三个点位码，英文逗号分隔，顺序与 `server/fan-events.mjs` 对应。变更会使已印的码失效。
-4. 确认本地测试通过后，将开发分支推送到 GitHub，按项目流程预览、合并到 main 并部署。沿用 `node scripts/prepare-site.mjs` 和输出目录 `.site`。确保 Pages Functions 启用，`/api/fan/*` 与主站同源，不缓存接口响应，主站固定使用 `https://aircans.top`。不要将仓库根目录或 `.letters-local` 作为公开部署目录。
-5. 验证生产 `/#me`、`/events/hangzhou/` 和演示模式正常。用 `.letters-local/hangzhou-links.txt` 里的三条链接分别制作二维码、写入 NFC。本机生成的链接需等对应域名、密钥和新版本生效后使用。打开真实点位链接会记入打卡。固定链接可以被转发，仅用于纪念。旧版链接和浏览器 localStorage 不会自动合并，已印旧码需另行安排换码或在旧站配置过渡入口。
-6. 保留历史模板和数据库备份。出问题时可回退前端与函数版本，保留 D1 新表。停止活动时将相应条目的 open 改为 false，保留其余元数据和静态页面，以便继续回看。
-
-## 保存方式和边界
-
-- 只有私密 ID 可登录。D1 存经专属密钥处理和 PBKDF2 派生的查询值。会话使用随机令牌，数据库只存摘要。正式环境使用 HttpOnly、Secure、SameSite=Lax 的主机 Cookie。浏览器登录 90 天，游客会话从首次打卡起 30 天。退出只撤销当前会话。禁止 Cookie、手动清除或丢失游客会话后，未合并记录无法取回。无需设备指纹。限流仅使用短时加密散列的网络地址标记。ID 若泄露，持有者就能访问同一份足迹，当前不提供重置或找回。
-- 星星由 D1 按账号、场次和点位去重。每场独立编号，游客集齐可以先看无编号海报，登录归档后按该场成功存档的顺序分配名次。没有沿用旧版公共计数器。打卡需联网，请求失败时保留原链接供重试。
-- 保存点位、时间和完成序号，主页和活动页共用 `poster-v1.js` 及对应素材重新生成 1080 像素宽的 JPEG，不上传原始图片。不同平台字体可能略有区别。私密 ID 不印在海报上。若要长期保持版本一致，请勿覆盖旧活动素材、模板、署名或文案。
-- 新站在 `server/fan-events.mjs` 增加独立场次及专属点位环境变量，发布对应目录、文案、海报渲染器，登记 `scripts/public-files.mjs` 并补充 `footprints.js` 中的海报预览。服务端可处理不同站数，杭州原版水波针对三站，其他站数要另适配。新场次不要复用旧编号。
-- 本地回归命令为 `node --test tests/*.test.mjs` 与 `node scripts/prepare-site.mjs`。部署后仍需在真实预览 D1 和手机浏览器验证，不使用正式账号和点位测试合并。
+先进入[杭州站](http://127.0.0.1:4197/events/hangzhou/)点击底部任一站，再进入[我的足迹](http://127.0.0.1:4197/#me)创建 ID。在另一浏览器扫码后用同一 ID 登录，检查合并、重复扫码、改名、集齐和保存结果图。本机测试按钮和测试码只在本地服务生效。

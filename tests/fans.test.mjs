@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -5,14 +6,17 @@ import { createD1 } from '../scripts/local-storage.mjs';
 import { handleFan } from '../server/fans.mjs';
 import { events } from '../server/fan-events.mjs';
 
-const migration=readFileSync(new URL('../migrations/0004_fan_footprints.sql',import.meta.url),'utf8');
+const migration=readFileSync(new URL('../setup/fan-database.sql',import.meta.url),'utf8');
 const id='cloudy-waters-4567';
 const origin='https://aircans.test';
+const digest=code=>createHash('sha256').update(code).digest('hex');
 function setup(t) {
   const DB=createD1(':memory:',migration);
-  DB.exec(migration);
+  const original=events[0].hashes;
+  events[0].hashes=['aaa','bbb','ccc'].map(digest);
+  t.after(()=>{events[0].hashes=original;});
   t.after(()=>DB.close());
-  const env={DB,FAN_ID_SECRET:'private-test-pepper'.repeat(3),FAN_HANGZHOU_KEYS:'aaa,bbb,ccc'};
+  const env={FAN_DB:DB,FAN_ID_SECRET:'private-test-pepper'.repeat(3)};
   async function request(path,body,cookie='',extra={}) {
     const req=new Request(origin+'/api/fan/'+path,{
       method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,
@@ -68,15 +72,14 @@ test('scan before joining, explicit merge and repeated out-of-order scans preser
   await scan(1,other.cookie);
   const results=await Promise.all([scan(3,other.cookie),scan(3,other.cookie),scan(1,a.cookie)]);
   assert.deepEqual(results.map(r=>r.json.events[0].rank),[2,2,1]);
-  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM fan_finishes').first('n'),2);
-  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM fan_checkins').first('n'),6);
+  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM fan_checkins WHERE rank IS NOT NULL').first('n'),2);
+  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM fan_checkins').first('n'),2);
 });
 
 test('a second event, even in the same city, has independent points and ranking',async t=>{
   const {env,request,scan}=setup(t);
-  events.push({...events[0],id:'second',spots:['x'],keys:'TEST_POINTS'});
+  events.push({...events[0],id:'second',spots:['x'],hashes:[digest('second-key')]});
   t.after(()=>events.pop());
-  env.TEST_POINTS='second-key';
   const member=await request('register',{id});
   await scan(2,member.cookie);
   const r=await request('scan',{event:'second',spot:'x',key:'second-key'},member.cookie);
@@ -95,8 +98,57 @@ test('missing settings, malformed scans, short IDs, cross-origin writes and retr
   assert.equal((await request('login',{id:'short'})).status,400);
   assert.equal((await request('register',{id:'aaaaaaaaaaaaaaaaa'})).status,400);
   assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM fan_profiles').first('n'),0);
-  DB.exec('UPDATE fan_limits SET hits=60');
-  assert.equal((await request('login',{id})).status,429);
+  assert.equal((await request('scan',{event:'hangzhou-01',spot:'1',key:'demo-a'})).status,400);
+  assert.equal((await request('register',{id:'123456789012'})).status,400);
+  assert.equal((await request('register',{id:'aircans123456'})).status,400);
+  assert.equal((await request('register',{id:'abcdefabcdef'})).status,400);
+  env.DB=DB;
+  delete env.FAN_DB;
+  assert.equal((await request('me')).status,503);
+  env.FAN_DB=DB;
   delete env.FAN_ID_SECRET;
   assert.equal((await request('me')).status,503);
+});
+
+test('display names are optional, checked on creation and edit, and separate from private IDs',async t=>{
+  const {request,DB}=setup(t);
+  assert.equal(await DB.prepare("SELECT COUNT(*) AS n FROM sqlite_schema WHERE type='table' AND name GLOB 'fan_*'").first('n'),4);
+  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM fan_name_rules').first('n'),22);
+  for(const displayName of ['Ａ．ＩＲ','艾 热','这是艾热·工 作 室','用户\u202e名','a'.repeat(25),id]){
+    assert.equal((await request('register',{id,displayName})).status,400);
+  }
+  const a=await request('register',{id,displayName:'  今天喜欢艾热  '});
+  assert.equal(a.json.displayName,'今天喜欢艾热');
+  assert.deepEqual(Object.keys(a.json).sort(),['displayName','events','member']);
+  assert.equal((await request('name',{displayName:'杭州星星'})).status,401);
+  for(const displayName of [id,'','ＡＩＲ','官方 客服01']){
+    assert.equal((await request('name',{displayName},a.cookie)).status,400);
+  }
+  DB.exec("INSERT INTO fan_name_rules(term,match_mode) VALUES('杭州','contains')");
+  assert.equal((await request('name',{displayName:'杭州星星'},a.cookie)).status,400);
+  DB.exec("UPDATE fan_name_rules SET enabled=0 WHERE term='杭州'");
+  assert.equal((await request('name',{displayName:'杭州星星'},a.cookie)).json.displayName,'杭州星星');
+  assert.equal((await request('login',{id})).json.displayName,'杭州星星');
+  const b=await request('register',{id:id+'X'});
+  assert.match(b.json.displayName,/^热气球\d{4}$/);
+});
+
+test('guest completion waits for login, keeps first timestamps and never reassigns a rank',async t=>{
+  const {request,scan,DB}=setup(t);
+  const guest=await scan(1);
+  await scan(2,guest.cookie);
+  const done=await scan(3,guest.cookie);
+  assert.equal(done.json.events[0].rank,null);
+  const a=await request('register',{id,merge:true},guest.cookie);
+  assert.equal(a.json.events[0].rank,1);
+  assert.equal(a.json.events[0].completed,done.json.events[0].stars['3'].t);
+  const g=await scan(2);
+  const again=await request('login',{id,merge:true},g.cookie);
+  assert.deepEqual(again.json.events,a.json.events);
+  const expired=await scan(1);
+  DB.exec('UPDATE fan_sessions SET expires_at=0');
+  await request('login',{id});
+  assert.equal((await request('me',null,expired.cookie)).json.member,false);
+  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM fan_profiles').first('n'),1);
+  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM fan_checkins').first('n'),1);
 });

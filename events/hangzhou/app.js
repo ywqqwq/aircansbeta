@@ -19,7 +19,7 @@
   const SPOTS = T.spots;
   const STAR = 'M0-16C2-5 5-2 16 0C5 2 2 5 0 16C-2 5-5 2-16 0C-5-2-2-5 0-16Z';
   const byId = Object.fromEntries(SPOTS.map(s => [s.id,s]));
-  let state = {stars:{},all:null}, member=false, resultUrl='';
+  let state = {stars:{},all:null}, member=false, resultUrl='', displayName='', generation=0;
   // 文案工具：tpl 把 {name} 这类占位符换成实际值；html 版会先转义文案，再把占位符换成传入的 HTML
   const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const tpl = (str, vars = {}) => String(str).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
@@ -122,20 +122,32 @@
   };
 
   function toResult() { showDone(); }
-  const makeResult = () => window.hangzhouPoster(T,state.all);
-  async function showDone() {
+  async function drawResult() {
+    const id = ++generation;
+    const loading = $('#resultLoading');
+    resultUrl = '';
+    $('#resultImg').removeAttribute('src');
+    $('#saveImg').disabled = true;
+    loading.hidden = false;
+    loading.textContent = T.done.loading;
+    try {
+      const url = await window.hangzhouPoster(T,state.all,$('#signed').checked ? displayName : '');
+      if (id!==generation) return;
+      resultUrl = url;
+      $('#resultImg').src = url;
+      $('#saveImg').disabled = false;
+      loading.hidden = true;
+    } catch {
+      if (id===generation) loading.textContent = T.done.failed;
+    }
+  }
+  $('#signed').onchange = drawResult;
+  function showDone() {
     $('#done').classList.add('show');
     document.body.style.overflow = 'hidden';
     $('#doneRank').innerHTML = state.all ? tplHtml(T.done.rank, { rank: `<b>${num(state.all)}</b>` }) : esc(T.done.noRank);
-    if (!resultUrl) {
-      try {
-        resultUrl = await makeResult();
-        $('#resultImg').src = resultUrl;
-        $('#resultLoading').hidden = true;
-      } catch (e) {
-        $('#resultLoading').textContent = T.done.failed;
-      }
-    }
+    $('#signature').hidden = !member || !displayName;
+    if (!resultUrl) drawResult();
   }
   function hideDone() { $('#done').classList.remove('show'); document.body.style.overflow = ''; }
 
@@ -163,7 +175,7 @@
     });
     $('#reset').onclick = () => {
       clearTimeout(arrivalTimer);
-      state = {stars:{},all:null}; resultUrl = '';
+      state = {stars:{},all:null}; resultUrl = ''; generation++;
       $('#resultImg').removeAttribute('src');
       $('#resultLoading').hidden = false;
       hideLit(); hideDone(); render(); toast(T.toast.reset);
@@ -174,6 +186,7 @@
 
   function load(data) {
     member = data.member;
+    displayName = data.displayName || '';
     const entry = data.events.find(e => e.id === event);
     state = {stars:entry.stars, all:entry.rank};
     const status = $('#sync');
