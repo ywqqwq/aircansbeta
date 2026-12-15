@@ -8,7 +8,28 @@
 - 只有创建空库时才执行一次 [四表初始化脚本](setup/fan-database.sql)。已初始化的库无需再执行。不要在寄语或语音库执行。用户、会话、打卡、用户名规则分别存在 `fan_profiles`、`fan_sessions`、`fan_checkins`、`fan_name_rules`。
 - 构建命令沿用 `node scripts/prepare-site.mjs`，输出目录为 `.site`。Pages Functions 从根目录的 `functions/` 构建。勿发布仓库根目录、密钥或 `.letters-local/`。请只对可信分支开放可访问共享库的预览构建。
 - [个人主页](https://fan-test.aircansbeta.pages.dev/#me) 和正式站共享数据，两个域名需分别登录。预览的真实扫码会影响正式记录和名次。仅看画面可用[杭州演示](https://fan-test.aircansbeta.pages.dev/events/hangzhou/?demo=1)，不会读写歌迷库。
-- 确认杭州三个实际地点后修改 `events/hangzhou/content.json` 的 `place`。在保存原始 `.letters-local/hangzhou-links.txt` 的机器上运行 `node scripts/prepare-fan-setup.mjs`，核对原始链接并生成 `.letters-local/fan-test-links.txt`。只将原始正式域名链接用于二维码和 NFC。固定链接可被转发，仅用于纪念。旧独立站记录不会自动迁移。
+- 确认杭州三个实际地点后修改 `events/hangzhou/content.json` 的 `place`。固定链接可被转发，仅用于纪念。旧独立站记录不会自动迁移。
+
+## 杭州短链接
+
+每个点位使用独立的 16 位随机字母数字短码，区分大小写。正式二维码和 NFC 使用 `https://hz.aircans.top/<短码>`。私下保存 `.letters-local/hangzhou-links.txt`。在有这份文件的机器上运行 `node scripts/prepare-fan-setup.mjs` 核对点位并生成 `.letters-local/fan-test-links.txt`，可直接测试预览分支。旧的带点位参数链接已停用，D1 里的进度和排名不变。
+
+在 Cloudflare 的 aircans.top 区域为已代理的 hz 子域名保留两条单一重定向规则。先保存草稿，等主站部署了杭州短链接版本并验证后再启用。两条规则均使用 302，关闭「保留查询字符串」。
+
+1. 首页使用静态目标 `https://aircans.top/events/hangzhou/`，匹配表达式为 `(http.host eq "hz.aircans.top" and http.request.uri.path eq "/")`。
+2. 三个打卡点共用一条名为「HZ 杭州站打卡」的动态规则。匹配表达式如下，路径总长度包含开头的斜线。
+
+```text
+(http.host eq "hz.aircans.top" and len(http.request.uri.path) eq 17)
+```
+
+动态目标表达式如下。
+
+```text
+concat("https://aircans.top/events/hangzhou/s", http.request.uri.path)
+```
+
+Pages 通过 `_redirects` 内部加载杭州页面。浏览器只提交场次和短码，服务端根据该场次的摘要匹配点位。打卡成功或重复扫码后地址回到杭州首页。网络异常会保留原链接，方便重试。无需在 Cloudflare 规则中保存点位明码。
 
 ## 账号和打卡
 

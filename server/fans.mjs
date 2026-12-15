@@ -145,22 +145,25 @@ export async function handleFan(request, env, {local=false,localCodes=[]}={}) {
     if (action==='scan') {
       const event = events.find(e=>e.id===body.event);
       if (!event || !event.open) fail(400,'这场活动未开放打卡。');
-      const index = event.spots.indexOf(body.spot);
-      if (index<0 || typeof body.key!=='string' ||
-          (!(local && body.key===localCodes[index]) && await digest(body.key)!==event.hashes[index]))
+      // Only the server maps a code to a spot. Never accept a client-selected spot.
+      if (typeof body.code!=='string' || !/^[A-Za-z0-9]{16}$/.test(body.code))
         fail(400,'链接无效，请在现场重新扫码。');
+      let index = event.hashes.indexOf(await digest(body.code));
+      if (index<0 && local && event.id==='hangzhou-01') index = localCodes.indexOf(body.code);
+      const spot = event.spots[index];
+      if (!spot) fail(400,'链接无效，请在现场重新扫码。');
       const profile = current || {id:crypto.randomUUID()};
       if (!current) ops.push(db.prepare('INSERT INTO fan_profiles(id,created_at) VALUES (?,?)').bind(profile.id,seconds));
       const setCookie = current ? null : await issue(profile.id,30*day);
       ops.push(db.prepare(`INSERT INTO fan_checkins(user_id,event_id,spots) VALUES(?,?,json_object(?,?))
         ON CONFLICT(user_id,event_id) DO UPDATE SET spots=json_patch(fan_checkins.spots,excluded.spots)
         WHERE NOT EXISTS(SELECT 1 FROM json_each(fan_checkins.spots) WHERE key=?) RETURNING user_id`)
-        .bind(profile.id,event.id,body.spot,now,body.spot));
+        .bind(profile.id,event.id,spot,now,spot));
       const i = ops.length-1;
       if (profile.credential) ops.push(finish(db,profile.id,event));
       const result = await db.batch(ops);
       setCookie?.();
-      return reply({...await snapshot(db,profile),added:!!result[i].results.length});
+      return reply({...await snapshot(db,profile),spot,added:!!result[i].results.length});
     }
 
     if (current?.credential) fail(409,'已经登录，请先退出当前账户。');

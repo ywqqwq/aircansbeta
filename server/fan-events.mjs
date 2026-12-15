@@ -4,8 +4,8 @@ export const events = [{
   id: 'hangzhou-01', title: '太热爱杭州站', city: '杭州',
   path: '/events/hangzhou/', spots: ['1','2','3'],
   hashes: [
-    '472200715866ba1c215ea0e0ce5e961ec99fcfc643ea225bc9b217949eec6857',
-    '939ba8f436bfc3982ff3ddc7791e6ebd7b115d10ac714900eea1d0657c35e8d7',
-    'ab6e18760db48c248ce89b67f5ac6fa9ec01891a0d1ce48e651bf8f17b20f2f5'
+    '0356b7cc5ed2f224d129031175b33484e5cf21850081300a7c993a747d9d43ae',
+    '0bad54d9002664c5befc14c2f66501c7d7355a83ff2c71270879b262302ee092',
+    '3aa77f967c12d0f7537f33b9db337bf1a3f16c486f94eb9bb822972616e4c68b'
   ], open: true
 }];

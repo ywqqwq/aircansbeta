@@ -10,7 +10,7 @@ window.AirFan = (() => {
       });
       if (!res.headers.get('content-type')?.includes('application/json')) throw Error('足迹服务尚未接通。');
       const data = await res.json();
-      if (!res.ok) throw Error(data.error || '请求失败，请重试。');
+      if (!res.ok) throw Object.assign(Error(data.error || '请求失败，请重试。'),{status:res.status});
       return data;
     } catch (err) {
       if (err instanceof TypeError || err.name==='AbortError') throw Error('连接中断，请检查网络后重试。');

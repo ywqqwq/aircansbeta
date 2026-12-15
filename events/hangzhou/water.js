@@ -64,7 +64,7 @@ function createWaterSurface(sky, spots) {
   const pigment = plate.getContext('2d');
   LagoonScene.paintWater(pigment, plate.width, plate.height);
   const wash = new Image();
-  wash.src = new URL('assets/water-wash.jpg', document.baseURI).href;
+  wash.src = '/events/hangzhou/assets/water-wash.jpg';
   const washReady = wash.decode().then(() => {
     LagoonScene.paintWater(pigment, plate.width, plate.height, wash);
     if (!gpu) refresh();

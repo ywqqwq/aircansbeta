@@ -3,7 +3,9 @@
   const params = new URLSearchParams(location.search);
   const demo = params.has('demo');
   const event = 'hangzhou-01';
-  const spot = params.get('spot'), key = params.get('k');
+  const home = '/events/hangzhou/';
+  const scanPath = home + 's/';
+  const code = location.pathname.startsWith(scanPath) ? location.pathname.slice(scanPath.length) : null;
   const retry = message => {
     const status = $('#sync');
     status.textContent = message + ' ';
@@ -14,7 +16,7 @@
   };
   let T;
   try {
-    T = await (await fetch('content.json',{cache:'no-cache'})).json();
+    T = await (await fetch(home+'content.json',{cache:'no-cache'})).json();
   } catch { return retry('加载失败。'); }
   const SPOTS = T.spots;
   const STAR = 'M0-16C2-5 5-2 16 0C5 2 2 5 0 16C-2 5-5 2-16 0C-5-2-2-5 0-16Z';
@@ -199,15 +201,30 @@
     $('#archive').textContent = member ? '回到我的足迹 ↗' : '用 ID 保存到我的足迹 ↗';
   }
   try {
-    if (spot && navigator.cookieEnabled===false) return retry('请先允许浏览器保存 Cookie，再重新打卡。');
+    if (code && navigator.cookieEnabled===false) return retry('请先允许浏览器保存 Cookie，再重新打卡。');
     const data = await AirFan.api('me');
     load(data);
     render();
-    if (spot) {
+    if (code===null ? params.has('spot') || params.has('k') : !/^[A-Za-z0-9]{16}$/.test(code)) {
+      toast(T.toast.invalidLink);
+      history.replaceState(null,'',home);
+      return;
+    }
+    if (code) {
       $('#sync').textContent = '正在保存本次打卡…';
-      const updated = await AirFan.api('scan',{event,spot,key});
+      let updated;
+      try {
+        updated = await AirFan.api('scan',{event,code});
+      } catch (error) {
+        if (error.status!==400) throw error;
+        history.replaceState(null,'',home);
+        load(data);
+        toast(error.message);
+        return;
+      }
+      const spot = updated.spot;
       load(updated);
-      history.replaceState(null,'',location.pathname);
+      history.replaceState(null,'',home);
       if (updated.added) animate(spot);
       else { render(); toast(tpl(T.toast.already,{name:byId[spot].name})); }
     } else if (params.has('poster') && litCount()===SPOTS.length) {

@@ -9,11 +9,12 @@ import { events } from '../server/fan-events.mjs';
 const migration=readFileSync(new URL('../setup/fan-database.sql',import.meta.url),'utf8');
 const id='cloudy-waters-4567';
 const origin='https://aircans.test';
+const codes=['fanTestPoint0001','fanTestPoint0002','fanTestPoint0003'];
 const digest=code=>createHash('sha256').update(code).digest('hex');
 function setup(t) {
   const DB=createD1(':memory:',migration);
   const original=events[0].hashes;
-  events[0].hashes=['aaa','bbb','ccc'].map(digest);
+  events[0].hashes=codes.map(digest);
   t.after(()=>{events[0].hashes=original;});
   t.after(()=>DB.close());
   const env={FAN_DB:DB,FAN_ID_SECRET:'private-test-pepper'.repeat(3)};
@@ -27,7 +28,7 @@ function setup(t) {
     assert.match(r.headers.get('cache-control'),/no-store/);
     return {status:r.status,json:await r.json(),cookie:setCookie?.split(';')[0]||cookie,setCookie};
   }
-  const scan=(n,cookie)=>request('scan',{event:'hangzhou-01',spot:String(n),key:['aaa','bbb','ccc'][n-1]},cookie);
+  const scan=(n,cookie)=>request('scan',{event:'hangzhou-01',code:codes[n-1]},cookie);
   return {DB,env,request,scan};
 }
 
@@ -78,15 +79,16 @@ test('scan before joining, explicit merge and repeated out-of-order scans preser
 
 test('a second event, even in the same city, has independent points and ranking',async t=>{
   const {env,request,scan}=setup(t);
-  events.push({...events[0],id:'second',spots:['x'],hashes:[digest('second-key')]});
+  events.push({...events[0],id:'second',spots:['x'],hashes:[digest('secondTestKey001')]});
   t.after(()=>events.pop());
   const member=await request('register',{id});
   await scan(2,member.cookie);
-  const r=await request('scan',{event:'second',spot:'x',key:'second-key'},member.cookie);
+  assert.equal((await request('scan',{event:'second',code:codes[1]},member.cookie)).status,400);
+  const r=await request('scan',{event:'second',code:'secondTestKey001'},member.cookie);
   assert.equal(r.json.events[0].rank,null);
   assert.equal(r.json.events[1].rank,1);
   events[1].open=false;
-  assert.equal((await request('scan',{event:'second',spot:'x',key:'second-key'},member.cookie)).status,400);
+  assert.equal((await request('scan',{event:'second',code:'secondTestKey001'},member.cookie)).status,400);
   assert.equal((await request('me',null,member.cookie)).json.events[1].rank,1);
 });
 
@@ -98,7 +100,7 @@ test('missing settings, malformed scans, short IDs, cross-origin writes and retr
   assert.equal((await request('login',{id:'short'})).status,400);
   assert.equal((await request('register',{id:'aaaaaaaaaaaaaaaaa'})).status,400);
   assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM fan_profiles').first('n'),0);
-  assert.equal((await request('scan',{event:'hangzhou-01',spot:'1',key:'demo-a'})).status,400);
+  assert.equal((await request('scan',{event:'hangzhou-01',code:'localDemoPoint01'})).status,400);
   assert.equal((await request('register',{id:'123456789012'})).status,400);
   assert.equal((await request('register',{id:'aircans123456'})).status,400);
   assert.equal((await request('register',{id:'abcdefabcdef'})).status,400);
@@ -151,4 +153,32 @@ test('guest completion waits for login, keeps first timestamps and never reassig
   assert.equal((await request('me',null,expired.cookie)).json.member,false);
   assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM fan_profiles').first('n'),1);
   assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM fan_checkins').first('n'),1);
+});
+
+test('only the short code selects the spot, invalid or old links create no guest',async t=>{
+  const {request,DB}=setup(t);
+  const event='hangzhou-01';
+  for(const code of [null,{},'',codes[0].toLowerCase(),codes[1]+'0','0000000000000000','a/'.repeat(8)]) {
+    const bad=await request('scan',{event,code});
+    assert.equal(bad.status,400);
+    assert.equal(bad.setCookie,null);
+  }
+  assert.equal((await request('scan',{event,spot:'1',key:codes[0]})).status,400);
+  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM fan_profiles').first('n'),0);
+  const good=await request('scan',{event,code:codes[2],spot:'1'});
+  assert.equal(good.json.spot,'3');
+  assert.deepEqual(Object.keys(good.json.events[0].stars),['3']);
+  assert.ok(!JSON.stringify(good.json).includes(codes[2]));
+  const again=await request('scan',{event,code:codes[2]},good.cookie);
+  assert.equal(again.json.added,false);
+  assert.equal(again.json.spot,'3');
+  assert.deepEqual(again.json.events,good.json.events);
+});
+
+test('live event metadata maps each spot to a distinct code digest',()=>{
+  for(const e of events) {
+    assert.equal(e.hashes.length,e.spots.length);
+    assert.equal(new Set(e.hashes).size,e.spots.length);
+    assert.ok(e.hashes.every(h=>/^[a-f0-9]{64}$/.test(h)));
+  }
 });
