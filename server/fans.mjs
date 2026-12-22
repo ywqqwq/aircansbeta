@@ -56,24 +56,31 @@ async function bodyOf(request) {
 
 const compact = value => value.normalize('NFKC').toLowerCase().replace(/[\p{Z}\p{P}\p{S}\p{C}\p{M}\s]/gu,'');
 
-async function displayName(db, input, {id, secret, existingKey}) {
+function containsId(name,id) {
+  const normalized = compact(id);
+  return name.includes(id) || (normalized && compact(name).includes(normalized));
+}
+
+async function displayName(db, input, {id, secret, existingKey, poster=false}) {
+  const label = poster ? '昵称' : '用户名';
+  const max = poster ? 16 : 24;
   if (input!=null && typeof input!=='string') fail(400,'请输入用户名。');
   const name = input?.trim().normalize('NFC') ||
     '热气球' + String(crypto.getRandomValues(new Uint32Array(1))[0]%10000).padStart(4,'0');
   const plain = compact(name);
   const length = [...name].length;
-  if (!plain || length>24 || /\p{C}|[\p{Zl}\p{Zp}]/u.test(name))
-    fail(400,'用户名最多 24 个字符，请包含文字或数字。');
+  if (!plain || length>max || /\p{C}|[\p{Zl}\p{Zp}]/u.test(name))
+    fail(400,`${label}最多 ${max} 个字符，请包含文字或数字。`);
   // The ID is private. On rename we only have its derived key to compare.
-  if ((id && (name.includes(id) || (compact(id) && plain.includes(compact(id))))) ||
+  if ((id && containsId(name,id)) ||
       (existingKey && length>=minIdLength && !/\s/u.test(name) && new Set(name).size>=5 &&
        await credential(secret,name)===existingKey))
-    fail(400,'请不要把私密 ID 作为用户名。');
+    fail(400,`请不要把私密 ID 作为${label}。`);
   const {results} = await db.prepare('SELECT term,match_mode FROM fan_name_rules WHERE enabled=1').all();
   if (results.some(rule=>{
     const term = compact(rule.term);
     return term && (rule.match_mode==='exact' ? plain===term : plain.includes(term));
-  })) fail(400,'这个用户名不可用，请换一个。');
+  })) fail(400,`这个${label}不可用，请换一个。`);
   return name;
 }
 
@@ -81,10 +88,10 @@ async function displayName(db, input, {id, secret, existingKey}) {
 function finish(db, userId, event) {
   return db.prepare(`UPDATE fan_checkins
     SET rank=(SELECT COALESCE(MAX(rank),0)+1 FROM fan_checkins WHERE event_id=?),
-        completed_at=(SELECT MAX(value) FROM json_each(fan_checkins.spots))
+        completed_at=(SELECT MAX(value) FROM json_each(fan_checkins.spots) WHERE key IN (${event.spots.map(()=>'?').join(',')}))
     WHERE user_id=? AND event_id=? AND rank IS NULL AND
       (SELECT COUNT(*) FROM json_each(fan_checkins.spots) WHERE key IN (${event.spots.map(()=>'?').join(',')}))=?`)
-    .bind(event.id,userId,event.id,...event.spots,event.spots.length);
+    .bind(event.id,...event.spots,userId,event.id,...event.spots,event.spots.length);
 }
 
 async function snapshot(db, profile) {
@@ -98,7 +105,7 @@ async function snapshot(db, profile) {
       const row = results.find(r=>r.event_id===id);
       const times = JSON.parse(row?.spots ?? '{}');
       const stars = Object.fromEntries(spots.filter(s=>Object.hasOwn(times,s)).map(s=>[s,{t:times[s]}]));
-      return {id,title,city,path,open,stars,total:spots.length,rank:row?.rank ?? null,completed:row?.completed_at ?? null};
+      return {id,title,city,path,open,stars,total:spots.length,posterName:times._posterName ?? null,rank:row?.rank ?? null,completed:row?.completed_at ?? null};
     })
   };
 }
@@ -114,7 +121,7 @@ export async function handleFan(request, env, {local=false,localCodes=[]}={}) {
   const cookie = (token,age) => headers.set('Set-Cookie',name+'='+token+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+age+(local?'':'; Secure'));
   try {
     if (!db || typeof secret!=='string' || secret.length<32) fail(503,'足迹服务尚未配置，请稍后再试。');
-    if (!['me','scan','login','register','logout','name'].includes(action)) fail(404,'地址无效');
+    if (!['me','scan','login','register','logout','name','poster'].includes(action)) fail(404,'地址无效');
     if (request.method !== (action==='me'?'GET':'POST')) fail(405,'请求方法无效');
     if (action!=='me' && (request.headers.get('origin')!==url.origin || request.headers.get('X-Air-Fan')!=='1'))
       fail(403,'请从本站重新打开。');
@@ -135,6 +142,24 @@ export async function handleFan(request, env, {local=false,localCodes=[]}={}) {
       const value = await displayName(db,body.displayName,{secret,existingKey:current.credential});
       await db.prepare('UPDATE fan_profiles SET display_name=? WHERE id=?').bind(value,current.id).run();
       return reply(await snapshot(db,{...current,display_name:value}));
+    }
+
+    // Poster signatures belong to one edition. An empty string is an explicit
+    // anonymous choice, while a missing _posterName means we have not asked yet.
+    if (action==='poster') {
+      if (!current) fail(409,'登录状态已改变，请刷新星图。');
+      const event = events.find(e=>e.id===body.event);
+      if (!event || typeof body.nickname!=='string') fail(400,'请检查场次和昵称。');
+      const name = body.nickname.trim().replace(/^[@＠]+/u,'').trim();
+      if (!name && body.nickname!=='') fail(400,'请输入昵称，或选择匿名生成。');
+      const posterName = name ? await displayName(db,name,{poster:true,secret,existingKey:current.credential}) : '';
+      const saved = await db.prepare(`UPDATE fan_checkins
+        SET spots=json_set(spots,'$._posterName',?)
+        WHERE user_id=? AND event_id=? AND
+          (SELECT COUNT(*) FROM json_each(fan_checkins.spots) WHERE key IN (${event.spots.map(()=>'?').join(',')}))=?
+        RETURNING event_id`).bind(posterName,current.id,event.id,...event.spots,event.spots.length).first();
+      if (!saved) fail(409,'请先集齐这一站的星星。');
+      return reply({posterName});
     }
 
     const ops = [];
@@ -183,12 +208,20 @@ export async function handleFan(request, env, {local=false,localCodes=[]}={}) {
       ops.push(db.prepare('INSERT INTO fan_profiles(id,credential,display_name,created_at) VALUES (?,?,?,?)').bind(target.id,key,value,seconds));
     } else if (!target) fail(401,'登录 ID 不正确，请检查大小写或先创建 ID。');
     if (current) {
-      // Keep the first arrival for overlapping spots. Never replace a claimed rank.
+      const {results} = await db.prepare(`SELECT json_extract(spots,'$._posterName') AS nickname
+        FROM fan_checkins WHERE user_id=? AND json_type(spots,'$._posterName')='text'`).bind(current.id).all();
+      const privateId = body.id.trim().normalize('NFC');
+      if (results.some(row=>row.nickname && containsId(row.nickname,privateId)))
+        fail(400,'海报昵称不能包含私密 ID，请先修改昵称或匿名生成。');
+      // Keep the earliest timestamps and the latest guest signature, including anonymous.
+      // A previously claimed rank and completion time never change.
       ops.push(db.prepare(`INSERT INTO fan_checkins(user_id,event_id,spots)
         SELECT ?,event_id,spots FROM fan_checkins WHERE user_id=?
         ON CONFLICT(user_id,event_id) DO UPDATE SET spots=(
           SELECT json_group_object(key,t) FROM (
-            SELECT key,MIN(value) AS t FROM (
+            SELECT key,CASE WHEN key='_posterName' THEN
+                COALESCE(json_extract(excluded.spots,'$._posterName'),MIN(value))
+              ELSE MIN(value) END AS t FROM (
               SELECT key,value FROM json_each(excluded.spots)
               UNION ALL SELECT key,value FROM json_each(fan_checkins.spots)
             ) GROUP BY key

@@ -4,7 +4,21 @@
   const count = e=>Object.keys(e.stars).length;
   const complete = e=>count(e)===e.total;
   const esc = text=>String(text).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-  let version = 0;
+  let version = 0, posterAssets;
+  function releasePosters() {
+    for (const a of root.querySelectorAll('.fp-download')) URL.revokeObjectURL(a.href);
+  }
+  function loadPosterAssets() {
+    if (!posterAssets) posterAssets=Promise.all(['fonts.css?v=1','poster-v1.js?v=3'].map(file=>new Promise((resolve,reject)=>{
+      const url='/events/hangzhou/'+file;
+      const asset=document.createElement(file.startsWith('fonts')?'link':'script');
+      if (asset.tagName==='LINK') { asset.rel='stylesheet'; asset.href=url; }
+      else asset.src=url;
+      asset.onload=resolve; asset.onerror=reject;
+      document.head.append(asset);
+    }))).catch(error=>{ posterAssets=null; throw error; });
+    return posterAssets;
+  }
   function login(records) {
     const n = records.reduce((sum,e)=>sum+count(e),0);
     const visited=records.filter(count);
@@ -42,17 +56,15 @@
   }
 
   async function decorate(e,node) {
-    const response = await fetch(e.path+'content.json');
+    const response = await fetch(e.path+'content.json',{cache:'no-cache'});
     const content = await response.json();
     const frame=node.querySelector('.fp-thumb');
     if (complete(e)) {
       if (e.id!=='hangzhou-01') return;
-      if (!window.hangzhouPoster) await new Promise((resolve,reject)=>{
-        const script=document.createElement('script');
-        script.src='/events/hangzhou/poster-v1.js?v=2';script.onload=resolve;script.onerror=reject;
-        document.head.append(script);
-      });
-      const url=await window.hangzhouPoster(content,e.rank);
+      await loadPosterAssets();
+      const blob=await window.hangzhouPoster.makeResult(content,e.rank,e.posterName);
+      if (!node.isConnected) return;
+      const url=URL.createObjectURL(blob);
       frame.querySelector('img').src=url;
       const save=document.createElement('a');
       save.className='fp-download';save.href=url;save.download=content.result.fileName;save.textContent='下载原图';
@@ -62,19 +74,20 @@
         if (!e.stars[s.id]) continue;
         const patch=document.createElement('img');
         patch.alt=''; patch.src=e.path+'assets/bg.jpg';
-        patch.style.maskImage='radial-gradient(circle at '+s.x+'% '+s.y+'%, black 15%,transparent 48%)';
+        patch.style.maskImage='radial-gradient(circle at '+(s.sky?.[0] ?? s.x)+'% '+(s.sky?.[1] ?? s.y)+'%, black 15%,transparent 48%)';
         frame.append(patch);
       }
       for (const s of content.spots) {
         const mark=document.createElement('span');
         mark.textContent=e.stars[s.id]?'✦':'✧';
-        mark.style.left=s.x+'%'; mark.style.top=s.y+'%';
+        mark.style.left=(s.sky?.[0] ?? s.x)+'%'; mark.style.top=(s.sky?.[1] ?? s.y)+'%';
         frame.append(mark);
       }
     }
   }
 
   function gallery({events,displayName}) {
+    releasePosters();
     const mine=events.filter(count);
     const cities=new Set(mine.map(e=>e.city)).size;
     const other=events.filter(e=>!count(e)&&e.open);
@@ -129,6 +142,7 @@
 
   async function refresh() {
     const v=++version;
+    releasePosters();
     root.replaceChildren();
     if (location.hash!=='#me') return;
     root.innerHTML='<p class="fp-wait" role="status">正在读取足迹…</p>';

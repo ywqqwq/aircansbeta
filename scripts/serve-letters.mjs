@@ -14,7 +14,7 @@ if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error('Invalid
 const directory = join(root,'.letters-local');
 await mkdir(directory,{recursive:true});
 const localCodes = ['localDemoPoint01','localDemoPoint02','localDemoPoint03'];
-const previewBar = `<div style="position:sticky;bottom:0;z-index:21;background:#fffdf4f5;display:flex;align-items:center;justify-content:center;gap:12px;padding:10px 0;color:#264d65;font-size:13px">
+const previewBar = `<div style="position:relative;background:#fffdf4f5;display:flex;align-items:center;justify-content:center;gap:12px;padding:10px 0;color:#264d65;font-size:13px">
 本机扫码测试 ${localCodes.map((code,i)=>`<a style="padding:6px 10px;border-radius:16px;color:white;background:#24546b" href="/events/hangzhou/s/${code}">第 ${i+1} 站</a>`).join('')}</div>`;
 const env = {
   FAN_ID_SECRET:'local-preview-only-not-for-production',

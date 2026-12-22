@@ -1,18 +1,63 @@
-// Both the archive and the event use this versioned renderer. Never pass a login ID.
-window.hangzhouPoster = async (T, rank, displayName = '') => {
-  const SPOTS = T.spots;
-  const BG = '/events/hangzhou/assets/bg.jpg?v=8', TITLE = '/events/hangzhou/assets/title.png?v=2';
-  const STAR = 'M0-16C2-5 5-2 16 0C5 2 2 5 0 16C-2 5-5 2-16 0C-5-2-2-5 0-16Z';
-  const SANS = 'system-ui, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
-  const loadImg = src => new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = src; });
+// Shared by the Hangzhou event and the fan archive. Based on snjor-kii/airwaterfinal.
+window.hangzhouPoster = (() => {
+  const home = '/events/hangzhou/assets/';
+  const ART = home + 'illustration-revealed.webp';
+  const JPEG = home + 'bg.jpg';
+  const LETTERING = home + 'opening-lettering.png';
+  const SERIF = '"Noto Serif SC","Noto Serif SC Names","Source Han Serif SC","Songti SC",STSong,serif';
+  const riaPaths = [
+    "M5 80C15 80 16 78 19 70L38 11 49 9 29 71Q26 80 39 80L38 82H5Z",
+    "M23 25C27 30 21 35 16 32C13 31 12 29 12 26C12 15 37 8 56 8C77 8 87 14 87 25C87 39 72 47 47 48L36 48 37 46 44 46C61 46 75 39 75 23C75 15 70 10 56 10C39 10 16 17 16 26Q19 21 23 25Z",
+    "M39 46L48 46C83 46 56 95 99 95C121 95 143 86 165 86C178 86 188 89 196 96Q197 97 196 97C187 92 177 90 167 90C143 90 124 101 96 101C45 101 68 48 39 48Z",
+    "M79 80C89 80 90 78 93 70L110 20Q113 11 100 11L101 9H135L134 11C124 11 123 13 120 21L103 71Q100 80 113 80L112 82H78Z",
+    "M119 80C125 80 128 78 134 70L183 7H186L182 71Q181 80 192 80L191 82H158L159 80Q170 80 171 71L174.5 22 136 72Q130 80 143 80L142 82H118Z M149 54H177V57H147Z"
+  ];
+  function loadImg(src, timeout = 12000, retry = false) {
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      const timer = setTimeout(() => {
+        finish(false);
+        image.removeAttribute('src');
+      }, timeout);
+      function finish(loaded) {
+        clearTimeout(timer);
+        image.onload = image.onerror = null;
+        if (loaded && image.naturalWidth && image.naturalHeight) resolve(image);
+        else reject(new Error('Could not load ' + src));
+      }
+      image.onload = () => finish(true);
+      image.onerror = () => finish(false);
+      const suffix = retry ? '?retry=' + Date.now() : '';
+      image.src = src + suffix;
+    });
+  }
+  const resultInk = '#143f66';
+  const resultBlue = '#205787';
 
-  function posterText(ctx, text, x, y, {size, weight = 500, color = '#1d4657', align = 'left', maxWidth = 1080}) {
+  function posterText(ctx, text, x, y, {size, weight = 400, color = resultInk, align = 'left', width = Infinity, tracking = 0}) {
     ctx.save();
-    ctx.font = weight + ' ' + size + 'px ' + SANS;
+    const chars = Array.from(text);
+    const measure = () => tracking
+      ? chars.reduce((sum, char, i) => sum + ctx.measureText(char).width + (i ? size * tracking : 0), 0)
+      : ctx.measureText(text).width;
+    ctx.font = weight + ' ' + size + 'px ' + SERIF;
+    const full = measure();
+    if (full > width) {
+      size *= width / full;
+      ctx.font = weight + ' ' + size + 'px ' + SERIF;
+    }
+    const length = measure();
     ctx.fillStyle = color;
-    ctx.textAlign = align;
-    ctx.fillText(text, x, y, maxWidth);
+    if (align === 'right') x -= length;
+    if (align === 'center') x -= length / 2;
+    if (tracking) {
+      for (const char of chars) {
+        ctx.fillText(char, x, y);
+        x += ctx.measureText(char).width + size * tracking;
+      }
+    } else ctx.fillText(text, x, y);
     ctx.restore();
+    return length;
   }
 
   function wash(ctx, x, y, rx, ry, a) {
@@ -27,85 +72,80 @@ window.hangzhouPoster = async (T, rank, displayName = '') => {
     ctx.restore();
   }
 
-  function drawStar(ctx, cx, cy, s) {
-    const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, s * 3.2);
-    halo.addColorStop(0, 'rgba(242,251,255,.95)');
-    halo.addColorStop(.4, 'rgba(150,210,245,.6)');
-    halo.addColorStop(1, 'rgba(185,225,247,0)');
-    ctx.fillStyle = halo;
-    ctx.beginPath(); ctx.arc(cx, cy, s * 3.2, 0, Math.PI * 2); ctx.fill();
-    ctx.save();
-    ctx.translate(cx, cy); ctx.scale(s / 16, s / 16);
-    const p = new Path2D(STAR);
-    const fill = ctx.createRadialGradient(0, 0, 0, 0, 0, 16);
-    fill.addColorStop(0, '#fff'); fill.addColorStop(.45, '#E6F6FF'); fill.addColorStop(1, '#7EC4EE');
-    ctx.shadowColor = 'rgba(90,175,230,.95)'; ctx.shadowBlur = 30;
-    ctx.fillStyle = fill; ctx.fill(p);
-    ctx.shadowBlur = 0; ctx.lineWidth = 1.2; ctx.strokeStyle = '#ffffff'; ctx.stroke(p);
-    ctx.restore();
+  function posterCredit(T,all) {
+    const rank = Number.isSafeInteger(all) && all>0 ? all.toLocaleString('zh-CN') : '';
+    const number = rank ? String(all).padStart(3,'0') : '';
+    return {
+      number,
+      serial: number ? 'NO.' + number : '',
+      copy: rank ? T.done.rank.replace('{rank}',rank) : T.done.noRank,
+    };
   }
 
-
-    const [img, title] = await Promise.all([loadImg(BG), loadImg(TITLE)]);
-    if (document.fonts && document.fonts.ready) await document.fonts.ready;
-    const W = 1080, H = Math.round(W * img.height / img.width);
+  // Use the artwork's own dimensions. Coordinates below are in the original 1080-wide layout.
+  async function makeResult(T, all, name) {
+    const {number, serial} = posterCredit(T,all);
+    const {headerLead, headerTrail} = T.sky;
+    const caption = headerLead + headerTrail + serial;
+    const [img, signature] = await Promise.all([
+      loadImg(ART).catch(() => loadImg(JPEG)), loadImg(LETTERING),
+      document.fonts?.load('400 32px ' + SERIF, caption + (name || '')).catch(() => {}),
+      document.fonts?.load('600 42px "Noto Serif SC"', headerLead + serial).catch(() => {})
+    ]);
+    const W = 1080, H = 1579, inset = 64;
     const c = document.createElement('canvas');
-    c.width = W; c.height = H;
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
     const ctx = c.getContext('2d');
-    ctx.drawImage(img, 0, 0, W, H);
-    const L = 66, block = 348;
-    const R = T.result;
-    const blue = '#245775', muted = '#35617a';
+    ctx.drawImage(img,0,0);
+    ctx.scale(c.width/W,c.height/H);
 
-    // Keep the typography in the pale margins so the illustration stays prominent.
-    wash(ctx, W * .18, H * .105, W * .35, H * .15, .69);
-    posterText(ctx, R.eyebrow.replaceAll('{total}', SPOTS.length), L, H * .053,
-      {size: 25, weight: 650, color: muted, maxWidth: block});
-    R.title.forEach((line, i) => posterText(ctx, line, L, H * .104 + i * 76,
-      {size: 64, weight: 750, maxWidth: block}));
-
-    SPOTS.forEach(s => {
-      const x = W * s.x / 100, y = H * s.y / 100;
-      drawStar(ctx, x, y, W * .034);
-      const labelY = y + W * .069;
-      wash(ctx, x, labelY - 8, W * .088, H * .036, .58);
-      posterText(ctx, s.name, x, labelY, {size: 25, weight: 650, color: blue, align: 'center', maxWidth: 140});
-    });
-
-    // Anchor the completion block in the lower-left margin, above the event name.
-    wash(ctx, W * .18, H * .837, W * .34, H * .16, .69);
-    wash(ctx, W * .16, H * .936, W * .28, H * .094, .57);
-    const rankY = H * .821;
-    if (rank) {
-      const value = rank.toLocaleString('zh-CN');
-      const weight = 750;
-      ctx.font = weight + ' 78px ' + SANS;
-      const size = Math.min(78, Math.floor(78 * (block - 86) / ctx.measureText(value).width));
-      ctx.font = weight + ' ' + size + 'px ' + SANS;
-      const x = L + 38;
-      const width = ctx.measureText(value).width;
-      posterText(ctx, R.rankPrefix, L, rankY, {size: 29, weight: 650, color: blue});
-      posterText(ctx, value, x, rankY, {size, weight, color: blue});
-      posterText(ctx, R.rankSuffix, x + width + 13, rankY, {size: 29, weight: 650, color: blue});
-      posterText(ctx, R.rankAfter, L, rankY + 42, {size: 30, weight: 600, maxWidth: block});
-    } else {
-      posterText(ctx, R.noRank, L, rankY, {size: 41, weight: 750, maxWidth: block});
-    }
-    if (rank && displayName) {
-      const chars = Array.from(displayName);
-      ctx.font = '600 26px ' + SANS;
-      while (chars.length && ctx.measureText('@' + chars.join('') + '…').width > block) chars.pop();
-      const label = chars.join('');
-      posterText(ctx, '@' + label + (label===displayName ? '' : '…'), L, rankY + 91,
-        {size: 26, weight: 600, color: blue, maxWidth: block});
-    }
-    posterText(ctx, R.footer, L, H * .931, {size: 25, weight: 700, maxWidth: block});
-
-    const tw = W * .5, th = tw * title.height / title.width;
+    // Use the actual RIA paths so the screen and exported image share the same lettering.
     ctx.save();
-    ctx.shadowColor = 'rgba(255,255,255,.95)'; ctx.shadowBlur = 18;
-    ctx.drawImage(title, W - tw - W * .07, H - th - H * .05, tw, th);
+    ctx.translate(inset-5,45);
+    ctx.fillStyle = resultInk;
+    for (const path of riaPaths) ctx.fill(new Path2D(path));
     ctx.restore();
+    posterText(ctx,headerLead,W-inset,85,{align:'right',weight:600,size:38,tracking:.19,width:500});
+    posterText(ctx,headerTrail,W-inset,132,{align:'right',size:25,tracking:.1,width:500,color:resultBlue});
 
-    return c.toDataURL('image/jpeg', .9);
-  };
+    // Follow the unpainted area left of the figures with the original handwritten title.
+    const mark = document.createElement('canvas');
+    mark.width = 626; mark.height = 744;
+    const ink = mark.getContext('2d');
+    ink.drawImage(signature,250,125,626,744,0,0,626,744);
+    ink.globalCompositeOperation = 'source-in';
+    ink.fillStyle = resultBlue;
+    ink.fillRect(0,0,mark.width,mark.height);
+    wash(ctx,212,1200,230,224,.37);
+    const markWidth = 384, markHeight = markWidth*mark.height/mark.width;
+    ctx.drawImage(mark,inset,1326-markHeight,markWidth,markHeight);
+
+    // Reserve the open patch of water to the left of the shoe for the edition and ID.
+    const id=name ? T.result.idPrefix+name : '';
+    ctx.font='30px '+SERIF;
+    const twoLines=number && id && ctx.measureText(id).width>318;
+    const base=H-(twoLines ? 137 : 83);
+    if (number || id) wash(ctx,310,base-10,397,132,.48);
+    let next=inset;
+    if (number) {
+      next+=posterText(ctx,'NO.',next,base-1,{size:25,tracking:.1,color:resultBlue})+10;
+      next+=posterText(ctx,number,next,base,{size:59,weight:500,tracking:.035,width:186});
+    }
+    if (twoLines) {
+      posterText(ctx,id,inset,base+55,{size:34,width:585});
+    } else if (id) {
+      if (number) {
+        ctx.fillStyle='#42779db3';
+        ctx.fillRect(next+28,base-37,1.5,42);
+        next+=56;
+      }
+      posterText(ctx,id,next,base-4,{size:40,width:666-next});
+    }
+
+    return new Promise((resolve,reject) =>
+      c.toBlob(blob => blob ? resolve(blob) : reject(new Error('JPEG export failed')), 'image/jpeg', .96));
+  }
+
+  return {loadImg, posterCredit, makeResult};
+})();

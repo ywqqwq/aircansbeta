@@ -234,3 +234,87 @@ test('guest progress follows the same 30-day session across pages and scans',asy
   DB.exec('UPDATE fan_sessions SET expires_at=0');
   assert.deepEqual((await request('me',null,first.cookie)).json.events[0].stars,{});
 });
+
+test('guest poster signature belongs to the completed event and survives registration',async t=>{
+  const {request,scan}=setup(t);
+  const event='hangzhou-01';
+  const guest=await scan(1);
+  const sign=nickname=>request('poster',{event,nickname},guest.cookie);
+  assert.equal((await sign('未集齐')).status,409);
+  await scan(2,guest.cookie);
+  const done=await scan(3,guest.cookie);
+  assert.equal(done.json.events[0].posterName,null);
+  assert.equal((await request('poster',{event,nickname:'错误会话'})).status,409);
+  for(const bad of ['  ','＠','哈'.repeat(17),'艾热官方','Ａ.I.R',true]){
+    assert.equal((await sign(bad)).status,400);
+  }
+  assert.equal((await sign(' ＠小云朵 ')).json.posterName,'小云朵');
+  const before=(await request('me',null,guest.cookie)).json.events[0];
+  assert.equal(before.posterName,'小云朵');
+  assert.equal(before.rank,null);
+  assert.deepEqual(before.stars,done.json.events[0].stars);
+  const saved=await request('register',{id,merge:true},guest.cookie);
+  assert.equal(saved.json.events[0].rank,1);
+  assert.equal(saved.json.events[0].completed,before.stars['3'].t);
+  assert.equal(saved.json.events[0].posterName,'小云朵');
+  assert.notEqual(saved.json.displayName,'小云朵');
+  assert.equal((await request('poster',{event,nickname:'改名'},saved.cookie)).json.posterName,'改名');
+  saved.json.events[0].posterName='改名';
+  await request('name',{displayName:'另一座城市'},saved.cookie);
+  assert.deepEqual((await request('login',{id})).json.events,saved.json.events);
+});
+
+test('guest nickname or explicit anonymity merges into existing ID without overwriting profile or rank',async t=>{
+  const {request,scan}=setup(t);
+  const event='hangzhou-01';
+  const account=await request('register',{id,displayName:'晴空'});
+  await scan(2,account.cookie);
+  let previous;
+  for(const nickname of ['云边','星星','']){
+    const guest=await scan(1);
+    await scan(2,guest.cookie);
+    await scan(3,guest.cookie);
+    assert.equal((await request('poster',{event,nickname},guest.cookie)).status,200);
+    const merged=await request('login',{id,merge:true},guest.cookie);
+    assert.equal(merged.status,200);
+    assert.equal(merged.json.displayName,'晴空');
+    const record=merged.json.events[0];
+    assert.equal(record.posterName,nickname);
+    assert.equal(record.rank,1);
+    assert.equal(typeof record.completed,'number');
+    assert.equal(Object.keys(record.stars).length,3);
+    if (previous) assert.equal(record.completed,previous.completed);
+    previous=record;
+  }
+});
+
+test('a guest must change a signature that would expose the private ID before claiming',async t=>{
+  const {request,scan}=setup(t);
+  const guest=await scan(1);
+  await scan(2,guest.cookie);
+  await scan(3,guest.cookie);
+  const event='hangzhou-01', privateId='HelloSky82';
+  const sign=nickname=>request('poster',{event,nickname},guest.cookie);
+  await sign(privateId);
+  const blocked=await request('register',{id:privateId,merge:true},guest.cookie);
+  assert.equal(blocked.status,400);
+  assert.match(blocked.json.error,/海报昵称/);
+  await sign('');
+  const saved=await request('register',{id:privateId,merge:true},guest.cookie);
+  assert.equal(saved.json.events[0].posterName,'');
+  assert.equal(saved.json.events[0].rank,1);
+});
+
+test('members cannot use their private ID for the poster signature',async t=>{
+  const {request,scan}=setup(t);
+  const id='Summer62';
+  const {cookie}=await request('register',{id});
+  for (const i of [3,1,2]) await scan(i,cookie);
+  const sign=nickname=>request('poster',{event:'hangzhou-01',nickname},cookie);
+  assert.equal((await sign('@'+id)).status,400);
+  assert.equal((await sign('云朵')).json.posterName,'云朵');
+  assert.equal((await sign('')).json.posterName,'');
+  const [record]=(await request('me',null,cookie)).json.events;
+  assert.equal(record.rank,1);
+  assert.equal(record.posterName,'');
+});
