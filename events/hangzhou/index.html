@@ -15,8 +15,8 @@
 <link rel="preload" as="image" href="/events/hangzhou/assets/reveal-preview.jpg" media="(max-width:760px)" fetchpriority="high">
 <link rel="preload" as="font" href="/events/hangzhou/assets/fonts/airstar-noto-serif-sc.woff2" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/events/hangzhou/fonts.css?v=1">
-<link rel="stylesheet" href="/events/hangzhou/style.css?v=ria25">
-<link rel="stylesheet" href="/fan-access.css?v=1">
+<link rel="stylesheet" href="/events/hangzhou/style.css?v=ria26">
+
 </head>
 <body>
 <main class="page">
@@ -90,7 +90,6 @@
       <strong data-t="guide.gift"></strong>
     </p>
     <button class="btn lit-btn" id="closeGuide" type="button" data-t="guide.close"></button>
-    <button type="button" id="claim" class="id-anon" hidden>用 ID 保存进度</button>
   </section>
 </div>
 
@@ -101,9 +100,9 @@
     <h2 class="lit-name id-title" id="idTitle" data-t="idModal.title"></h2>
     <p class="id-note" id="idNote" role="status"></p>
     <label class="id-label" for="idInput" data-t="idModal.placeholder">输入你的昵称</label>
-    <div class="id-field"><span aria-hidden="true">@</span><input aria-describedby="idNote" id="idInput" type="text" maxlength="16" enterkeyhint="done"></div>
+    <div class="id-field"><span aria-hidden="true">@</span><input aria-describedby="idNote" id="idInput" type="text" maxlength="16" autocapitalize="none" spellcheck="false" enterkeyhint="done"></div>
     <button class="btn lit-btn" type="submit" data-t="idModal.submit"></button>
-    <button class="id-anon" id="idAnon" type="button" data-t="idModal.anonymous"></button>
+    <button class="id-anon" id="cancelName" type="button" data-t="idModal.cancel"></button>
   </form>
 </div>
 
@@ -115,7 +114,6 @@
       <button class="done-back" id="closeDone" type="button" data-t-attr="aria-label:done.close;title:done.close">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 12H5m6-6-6 6 6 6"/></svg>
       </button>
-      <button class="edit-name" type="button" id="editName" data-t="done.edit"></button>
     </div>
     <figure class="result">
       <img id="resultImg" width="1200" height="1754" alt="" data-t-attr="alt:a11y.resultImg" hidden>
@@ -123,8 +121,7 @@
     </figure>
     <p class="poster-rank" id="posterRank" hidden></p>
     <div id="archiveRow" class="poster-rank" hidden>
-      <button type="button" id="saveProgress" aria-haspopup="dialog">用私密 ID 保存到我的足迹</button>
-      <a id="archive" href="/#me" hidden>查看我的足迹 ↗</a>
+      <a id="archive" href="/#me">前往 Aircans · 我的足迹 ↗</a>
     </div>
     <div class="done-actions">
       <a class="btn done-save" id="saveImg" aria-disabled="true" download>
@@ -137,21 +134,14 @@
   </div>
 </div>
 
-<dialog id="saveDialog" aria-labelledby="saveTitle">
-  <button type="button" id="cancelSave" aria-label="关闭">×</button>
-  <h2 id="saveTitle">保存打卡进度</h2>
-  <p id="saveCount"></p>
-  <div id="fan-access"></div>
-</dialog>
-
 <script src="/fan-api.js?v=2"></script>
-<script src="/fan-access.js?v=2"></script>
+
 <script src="/events/hangzhou/poster-v1.js?v=3"></script>
 <script src="/events/hangzhou/star-trails.js?v=ria24"></script>
 <script src="/events/hangzhou/water-scene.js?v=ria14"></script>
 <script src="/events/hangzhou/ripple.js?v=ria24"></script>
 <script src="/events/hangzhou/water.js?v=ria23"></script>
 <script src="/events/hangzhou/wind-chime.js?v=ria10"></script>
-<script src="/events/hangzhou/app.js?v=ria25"></script>
+<script src="/events/hangzhou/app.js?v=ria26"></script>
 </body>
 </html>

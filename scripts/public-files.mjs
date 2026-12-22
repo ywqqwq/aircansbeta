@@ -1,6 +1,6 @@
 import { lyricFiles } from '../lyrics-data/files.mjs';
 export const publicFiles = [
-  'footprints.js','footprints.css','fan-api.js','fan-access.css','fan-access.js',
+  'footprints.js','footprints.css','fan-api.js',
   ...['index.html','style.css','content.json','app.js','poster-v1.js','water.js','water-scene.js',
     'ripple.js','star-trails.js','wind-chime.js','fonts.css','assets/fonts/NotoSerifSC-OFL.txt',
     'assets/fonts/airstar-noto-serif-sc.woff2','assets/fonts/airstar-noto-serif-sc-names.woff2',

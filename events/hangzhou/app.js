@@ -18,7 +18,7 @@
   };
   let T;
   try {
-    T = await (await fetch(home+'content.json?v=3',{cache:'no-cache'})).json();
+    T = await (await fetch(home+'content.json?v=4',{cache:'no-cache'})).json();
   } catch { return retry('加载失败。'); }
   const posterPreview = DEMO && params.get('preview') === 'poster';
   document.body.classList.toggle('is-demo', DEMO);
@@ -31,10 +31,10 @@
   const STAR = 'M0-16C2-5 5-2 16 0C5 2 2 5 0 16C-2 5-5 2-16 0C-5-2-2-5 0-16Z';
   const byId = Object.fromEntries(SPOTS.map(s => [s.id, s]));
 
-  let member = false, hasProgress = false, syncing = !DEMO;
-  // Missing name means we haven't asked yet. An empty name is explicitly anonymous.
+  let syncing = !DEMO;
+  // The live poster is available only after the nickname has been saved.
   let state = posterPreview
-    ? {stars:Object.fromEntries(SPOTS.map((spot,i)=>[spot.id,{t:i+1}])),all:null,name:''}
+    ? {stars:Object.fromEntries(SPOTS.map((spot,i)=>[spot.id,{t:i+1}])),all:null,name:'小云朵'}
     : {stars:{},all:null};
 
   // 文案工具：tpl 把 {name} 这类占位符换成实际值；html 版会先转义文案，再把占位符换成传入的 HTML
@@ -287,14 +287,14 @@
     if ($('#lit').dataset.done) toResult();
   };
 
-  // ---------- 海报署名：集齐后、看结果图前填一次，可以匿名 ----------
+  // ---------- 海报署名：首次集齐后填写一次 ----------
   let idDone = null;
   function askName() {
-    $('#idNote').textContent = T.idModal.note;
+    $('#idNote').textContent = DEMO ? '仅供演示，不会保存到我的足迹。' : T.idModal.note;
     $('#idNote').classList.remove('warn');
     $('#idInput').value = state.name || '';
     const m = $('#idm');
-    dialog(m,true,$('#idAnon'));
+    dialog(m,true,$('#cancelName'));
     fitKeyboard();
     return new Promise(ok => { idDone = ok; });
   }
@@ -318,16 +318,24 @@
     if (savingName) return;
     savingName = true;
     const form = $('#idForm');
+    form.setAttribute('aria-busy','true');
     for (const control of form.elements) control.disabled = true;
     try {
-      state.name = DEMO ? name : (await AirFan.api('poster',{event,nickname:name})).posterName;
-      if (!DEMO) AirFan.changed();
+      if (DEMO) {
+        const nickname=name.normalize('NFKC');
+        if (!/^[\p{Script=Han}A-Za-z0-9]{2,16}$/u.test(nickname)) throw Error('昵称请用 2～16 个汉字、英文字母或数字。');
+        state.name=nickname;
+      } else {
+        load(await AirFan.api('claim',{event,nickname:name}));
+        AirFan.changed();
+      }
     } catch (err) {
       $('#idNote').textContent = err.message;
       $('#idNote').classList.add('warn');
       return;
     } finally {
       savingName = false;
+      form.removeAttribute('aria-busy');
       for (const control of form.elements) control.disabled = false;
     }
     releasePoster();
@@ -342,7 +350,7 @@
     $('#idInput').blur();
     setName(name);
   };
-  $('#idAnon').onclick = () => setName('');
+  $('#cancelName').onclick = cancelName;
 
   async function toResult() {
     if (state.name === undefined && !(await askName())) return;
@@ -388,8 +396,6 @@
       $('#posterRank').textContent = credit.copy;
       $('#posterRank').hidden = !credit.serial;
       $('#archiveRow').hidden = DEMO;
-      $('#saveProgress').hidden = member;
-      $('#archive').hidden = !member;
       result.alt = [T.a11y.resultImg,state.name && T.result.idPrefix+state.name,credit.serial].filter(Boolean).join('，');
       result.src = backing.src = resultUrl;
       result.hidden = backing.hidden = $('#doneHint').hidden = false;
@@ -407,11 +413,6 @@
   }
 
   $('#closeDone').onclick = hideDone;
-  $('#editName').onclick = async () => {
-    hideDone();
-    await askName();
-    showDone();
-  };
   $('#done').addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.preventDefault(); hideDone(); }
     if (e.key !== 'Tab') return;
@@ -445,54 +446,13 @@
     return;
   }
 
-  const saveDialog = $('#saveDialog');
-  function openSave() {
-    if (member || saveDialog.open) return;
-    $('#saveTitle').textContent = state.name!==undefined ? '保存到我的足迹' : hasProgress ? '保存打卡进度' : '我的足迹';
-    $('#saveCount').textContent = T.sky.headerLead+' · 已点亮 '+litCount()+' / '+SPOTS.length+' 颗星';
-    const input = mountFanAccess($('#fan-access'),{
-      merge:hasProgress,
-      onSuccess(data,action) {
-        saveDialog.close();
-        if (guide.classList.contains('show')) closeGuide();
-        hideDone();
-        releasePoster();
-        hideLit();
-        load(data);
-        render();
-        // A guest may already have opened the unranked poster, or login may
-        // supply the last missing star. Rebuild from the merged server state.
-        if (litCount()===SPOTS.length) {
-          toResult();
-        }
-        toast(hasProgress ? '已保存到我的足迹' : action==='register' ? 'ID 已创建' : '登录成功');
-      }
-    });
-    input.autofocus = true;
-    saveDialog.showModal();
-  }
-  $('#claim').onclick = $('#saveProgress').onclick = openSave;
-  $('#cancelSave').onclick = () => {
-    if (!$('#fan-form')?.hasAttribute('aria-busy')) saveDialog.close();
-  };
-  saveDialog.oncancel = e => {
-    if ($('#fan-form')?.hasAttribute('aria-busy')) e.preventDefault();
-  };
-  saveDialog.onclose = () => {
-    if (!saveDialog.open) $('#fan-access').replaceChildren();
-  };
-
   function load(data) {
-    member = data.member;
-    hasProgress = data.events.some(e=>Object.keys(e.stars).length>0);
     const entry = data.events.find(e => e.id === event);
     state = {stars:entry.stars, all:entry.rank, name:entry.posterName ?? undefined};
-    $('#claim').hidden = member || litCount()===SPOTS.length;
-    $('#claim').textContent = hasProgress ? '用 ID 保存进度' : '创建 ID 或登录';
   }
   try {
     if (code && navigator.cookieEnabled===false) return retry('请先允许浏览器保存 Cookie，再重新打卡。');
-    const data = await AirFan.api('me');
+    const data = await AirFan.api('progress',{event});
     load(data);
     render();
     if (code===null ? params.has('spot') || params.has('k') : !/^[A-Za-z0-9]{16}$/.test(code)) {
@@ -501,7 +461,6 @@
       return;
     }
     if (code) {
-      $('#claim').hidden = true;
       let updated;
       try {
         updated = await AirFan.api('scan',{event,code});

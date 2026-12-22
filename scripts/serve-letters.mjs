@@ -17,8 +17,10 @@ const localCodes = ['localDemoPoint01','localDemoPoint02','localDemoPoint03'];
 const previewBar = `<div style="position:relative;background:#fffdf4f5;display:flex;align-items:center;justify-content:center;gap:12px;padding:10px 0;color:#264d65;font-size:13px">
 本机扫码测试 ${localCodes.map((code,i)=>`<a style="padding:6px 10px;border-radius:16px;color:white;background:#24546b" href="/events/hangzhou/s/${code}">第 ${i+1} 站</a>`).join('')}</div>`;
 const env = {
-  FAN_ID_SECRET:'local-preview-only-not-for-production',
-  FAN_DB:createD1(join(directory,'fans.sqlite'),'',[{name:'fans_v1',sql:await readFile(join(root,'setup/fan-database.sql'),'utf8')}]),
+  FAN_DB:createD1(join(directory,'fans.sqlite'),'',[
+    {name:'fans_v1',sql:await readFile(join(root,'setup/fan-database.sql'),'utf8')},
+    {name:'fans_nickname',sql:await readFile(join(root,'setup/fan-nickname.sql'),'utf8')}
+  ]),
   DB:createD1(join(directory,'letters.sqlite'),await readFile(join(root,'migrations/0001_letters.sql'),'utf8'),[{name:'0002_letter_categories',sql:await readFile(join(root,'migrations/0002_letter_categories.sql'),'utf8')},{name:'0003_letter_privacy',sql:await readFile(join(root,'migrations/0003_letter_privacy.sql'),'utf8')}]),
   PHOTOS:await createR2(join(directory,'photos')),
   OWNER_EMAIL:'owner@aircans.test', RATE_LIMIT_SALT:'loopback-preview-only'

@@ -4,8 +4,8 @@
 
 ## Cloudflare Pages
 
-- 在 Preview 和 Production 分别绑定 `FAN_DB` 到同一个 D1 库 `aircans-fans`，并设置相同的加密变量 `FAN_ID_SECRET`（至少 32 个字符）。请安全备份该值，替换后原 ID 无法登录。保留寄语与语音原有绑定。无需新增 R2、点位密钥变量或限流表。
-- 只有创建空库时才执行一次 [四表初始化脚本](setup/fan-database.sql)。已初始化的库无需再执行。不要在寄语或语音库执行。用户、会话、打卡、用户名规则分别存在 `fan_profiles`、`fan_sessions`、`fan_checkins`、`fan_name_rules`。
+- Preview 和 Production 绑定同一 `FAN_DB` 时，测试和正式环境读写同一份数据。新版本不再使用私密 ID，旧版本下线前保留 `FAN_ID_SECRET`。寄语、语音和管理后台使用原有绑定。
+- **空库**先执行[四表初始化脚本](setup/fan-database.sql)，再执行[昵称升级脚本](setup/fan-nickname.sql)。**已有四张表**先运行 `PRAGMA table_info(fan_profiles)`，只有缺少 `nickname` 时才执行昵称升级脚本。已执行过的库不用重复执行或安装触发器。通过 `PRAGMA index_list(fan_profiles)` 确认存在唯一索引 `fan_nickname_unique`。
 - 构建命令沿用 `node scripts/prepare-site.mjs`，输出目录为 `.site`。Pages Functions 从根目录的 `functions/` 构建。勿发布仓库根目录、密钥或 `.letters-local/`。请只对可信分支开放可访问共享库的预览构建。
 - [个人主页](https://fan-test.aircansbeta.pages.dev/#me) 和正式站共享数据，两个域名需分别登录。预览的真实扫码会影响正式记录和名次。仅看画面可用[杭州演示](https://fan-test.aircansbeta.pages.dev/events/hangzhou/?demo=1)，不会读写歌迷库。
 - 杭州三站沿用参考版的花墙、互动板和痛店合照框，发布前请核对 `events/hangzhou/content.json` 的 `place` 和 `guide.gift` 领礼物说明。固定链接可被转发，仅用于纪念。旧独立站记录不会自动迁移。
@@ -31,16 +31,15 @@ concat("https://aircans.top/events/hangzhou/s", http.request.uri.path)
 
 Pages 通过 `_redirects` 内部加载杭州页面。浏览器只提交场次和短码，服务端根据该场次的摘要匹配点位。打卡成功或重复扫码后地址回到杭州首页。网络异常会保留原链接，方便重试。无需在 Cloudflare 规则中保存点位明码。
 
-## 账号和打卡
+## 昵称与足迹
 
-1. 登录只需区分大小写的私密 ID。出发前可从「集星指南」创建 ID 或登录，点亮一两颗星后可在「集星指南」选择「用 ID 保存进度」，集齐后可在海报下选择「用私密 ID 保存到我的足迹」，自填 8～64 个字符或随机生成，点「创建 ID 并保存进度」即可原地保存。已有 ID 时选「登录并合并进度」。用户名自动生成，可在个人主页修改，最多 24 个字符。请勿分享 ID，丢失后无法找回。服务器使用带密钥的摘要和 PBKDF2 派生查询值，数据库不保存明文登录 ID。当前未启用歌迷登录限流。
-2. 用户名和海报昵称在创建和修改时读取启用的规则，匹配会统一全半角和大小写、忽略空格及标点。直接在 D1 管理规则即可，新增规则不会追溯修改历史用户名。例如仅屏蔽完整名称可用 `INSERT INTO fan_name_rules(term,match_mode) VALUES('示例名称','exact');`，若要屏蔽含指定词的名称，使用 `contains`。将对应行的 `enabled` 设为 0 即可停用。
-3. 服务器只保存随机会话令牌的摘要。线上 Cookie 使用 HttpOnly、Secure、SameSite=Lax。登录会话有效期 90 天，游客从首次扫码起保留 30 天。退出只撤销当前会话。请在清除 Cookie 前登录合并游客记录。
-4. 每个账户每场一行，点位编号对应首次到达的毫秒时间戳。重复打卡不重复计数。游客集齐可看无编号海报，登录合并后分配该场序号。编号按完整记录首次归档的顺序分配。主页和活动页共用海报模板，按需生成 JPEG，无需存图。首次生成时填写昵称或选择「不署名，直接生成」，结果页可改署名。海报昵称与个人主页用户名独立。沿用四张表，在 `fan_checkins.spots` 的 JSON 内以 `_posterName` 保存本场署名，空字符串表示匿名，缺少此键表示尚未选择。合并时保留游客明确选择的昵称或匿名状态，未选择则保留账户原有署名。
-5. 在 `server/fan-events.mjs` 为新场次增加唯一编号、点位及对应高随机性点位码的 SHA-256 摘要。为该场次发布活动目录、素材和海报模板，更新 `scripts/public-files.mjs` 和 `footprints.js` 的预览逻辑。保留往期配置和素材，活动结束后将 `open` 改为 false 即可停止新增扫码。
+1. 首次打卡创建 30 天浏览器会话。三站顺序不限，请使用同一浏览器。集齐后输入一次 2～16 个汉字、英文字母或数字组成的昵称。服务端进行全半角规范化和屏蔽词检查，英文字母不区分大小写，保留首次署名。通过 D1 的 `fan_name_rules` 维护规则。
+2. 相同昵称对应同一份公开足迹。没有身份验证，同名用户可能归档到一起。首次确定昵称后，本浏览器在会话内继续使用该昵称，可在主页选择「切换打卡人」退出。会话过期后已署名记录仍保留。旧 ID、随机用户名、旧海报署名和未绑定的游客进度不自动公开。
+3. 只有服务端验证过的扫码能增加进度。已完成场次按首次归档分配编号，重复扫码和再次提交同名记录均不改动完成时间、点位或编号。主页和当前场次按同一模板生成 JPEG，保留已发布的各场模板和素材。
+4. 打卡页只请求本场进度。Aircans 的「我的足迹」支持按昵称只读查询、放大和下载海报，查询不会切换打卡人。未署名的本机进度在同一浏览器查看。新增城市时，在 `server/fan-events.mjs` 配置独立场次编号与点位短码摘要，增加对应活动页和海报模板，并在 `scripts/public-files.mjs` 和 `footprints.js` 注册资源。设置 `open: false` 停止接收新扫码，保留历史查询。
 
-## 本机验收
+## 本机验收和上线前清理
 
-使用 Node 24 运行 `node --test tests/*.test.mjs` 和 `node scripts/prepare-site.mjs`。用 `LETTERS_PORT=4197 node scripts/serve-letters.mjs` 启动本机预览。测试数据保存在忽略目录 `.letters-local/` 的独立 `fans.sqlite`，不会访问云端。
+运行 `node --test tests/*.test.mjs` 和 `node scripts/prepare-site.mjs`。用 `LETTERS_PORT=4197 node scripts/serve-letters.mjs` 启动本机预览。首次运行自动升级本地 SQLite。进入[杭州站](http://127.0.0.1:4197/events/hangzhou/)，向下滚动到本机测试栏，点三站后署名。在另一浏览器打开[我的足迹](http://127.0.0.1:4197/#me)查询该昵称。
 
-先进入[杭州站](http://127.0.0.1:4197/events/hangzhou/)向下滚动到本机测试栏，依次点三站，生成署名或匿名海报，创建 ID 后在[我的足迹](http://127.0.0.1:4197/#me)核对。在另一浏览器扫码后用同一 ID 登录，检查合并、重复扫码、改名、集齐和保存结果图。本机测试按钮和测试码只在本地服务生效。
+本机的 `.letters-local/fans.sqlite` 与远端 D1 相互独立。只清理本机不会重置线上编号。线上预览和正式站共享 D1 时，先备份并确认库中全部是测试记录，再清理 `fan_checkins`、`fan_sessions`、`fan_profiles` 的测试行。保留表结构、索引和 `fan_name_rules`。清空所有打卡记录后各场编号从 1 开始。发布后只用演示模式看画面，避免写入测试记录。

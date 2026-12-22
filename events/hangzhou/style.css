@@ -149,7 +149,6 @@ button:active,a:active{transform:scale(.95);opacity:.7}
 .done-inner{width:min(100%,max(235px,(100 * var(--vh) - 202px - env(safe-area-inset-bottom) - env(safe-area-inset-top)) * .684),555px);margin:auto}
 .done-tools{position:relative;justify-content:center;min-height:52px;letter-spacing:.16em;font-size:14px}
 .done-back{position:absolute;left:-10px;width:44px;display:grid;place-items:center}
-.edit-name{position:absolute;right:0;font-size:13px;letter-spacing:.08em;color:var(--blue)}
 .poster-rank{display:flex;align-items:center;justify-content:center;gap:12px;font-size:14px;letter-spacing:.1em;line-height:26px;color:var(--ink);margin:20px 0 4px;text-align:center}
 .poster-rank:before,.poster-rank:after{content:"";width:clamp(18px,8vw,46px);height:1px;background:linear-gradient(90deg,transparent,#5481aa99)}
 .poster-rank:after{transform:rotate(180deg)}
@@ -221,23 +220,17 @@ button:active,a:active{transform:scale(.95);opacity:.7}
 body.night .demo{color:#edf8ff;--line:#cbeaff57}
 body.night .demo>span:first-child{color:#d2e8f8}
 
-/* Only the guide and finished poster offer account actions. */
+/* The archive is only available on the Aircans profile. */
 #sync{font:13px var(--ui);pointer-events:auto}
 #sync button,#archiveRow>*{text-decoration:underline;text-underline-offset:4px}
-#archiveRow{margin:8px 0 0}
+#archiveRow{margin:-4px 0;color:var(--blue);font-size:12px}
 #archiveRow>*{min-height:36px;line-height:36px;letter-spacing:.06em}
 #archiveRow:before,#archiveRow:after{display:none}
-#archiveRow:has(#archive:not([hidden])){margin:-4px 0;color:var(--blue);font-size:12px}
-.done-inner:has(#archive:not([hidden])){width:min(100%,max(235px,(100 * var(--vh) - 238px - env(safe-area-inset-bottom) - env(safe-area-inset-top)) * .684),555px)}
+.done-inner:has(#archiveRow:not([hidden])){width:min(100%,max(235px,(100 * var(--vh) - 238px - env(safe-area-inset-bottom) - env(safe-area-inset-top)) * .684),555px)}
 @media(max-height:630px),(max-width:360px){
-  .done-inner:has(#archive:not([hidden])) #posterRank{font-size:12px;letter-spacing:.03em;gap:5px;margin:3px 0 0}
-  .done-inner:has(#archive:not([hidden])) #posterRank:before,.done-inner:has(#archive:not([hidden])) #posterRank:after{width:12px}
-  .done-inner:has(#archive:not([hidden])) .done-actions{margin-top:0}
+  .done-inner:has(#archiveRow:not([hidden])) #posterRank{font-size:12px;letter-spacing:.03em;gap:5px;margin:3px 0 0}
+  .done-inner:has(#archiveRow:not([hidden])) #posterRank:before,.done-inner:has(#archiveRow:not([hidden])) #posterRank:after{width:12px}
+  .done-inner:has(#archiveRow:not([hidden])) .done-actions{margin-top:0}
 }
-#saveDialog{--serif:var(--type);margin:auto;width:min(390px,92vw);max-height:90dvh;padding:28px 24px 14px;border:1px solid #fff;border-radius:22px;color:var(--ink);background:linear-gradient(140deg,#edfaff,#fffdf5);box-shadow:0 25px 70px -28px #143c57aa}
-#saveDialog::backdrop{background:#143c5759;backdrop-filter:blur(6px)}
-#cancelSave{position:absolute;right:8px;top:8px;background:none;color:var(--ink);border:0;width:44px;height:44px;font:24px system-ui}
-#saveTitle{font:normal 23px/1.5 var(--serif);letter-spacing:.08em}
-#saveCount{font-size:13px;color:#44687a;margin:4px 0 12px}
-body:has(#saveDialog[open]){overflow:hidden}
-@media(max-width:360px){#saveDialog{padding:24px 16px 10px}}
+.id-note{white-space:pre-line;font-size:13px}
+#idForm[aria-busy] button{opacity:.6}
