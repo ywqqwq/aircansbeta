@@ -9,7 +9,8 @@
 <title data-t="page.title"></title>
 <link rel="preload" as="image" href="/events/hangzhou/assets/bg.jpg?v=8">
 <link rel="preload" as="image" href="/events/hangzhou/assets/water-wash.jpg">
-<link rel="stylesheet" href="/events/hangzhou/style.css?v=wash3">
+<link rel="stylesheet" href="/events/hangzhou/style.css?v=wash4">
+<link rel="stylesheet" href="/fan-access.css?v=1">
 </head>
 <body>
 <header class="nav">
@@ -70,7 +71,7 @@
     <p class="lit-lyric" id="litLyric"></p>
     <div class="lit-dots" id="litDots" aria-hidden="true"></div>
     <button class="btn lit-btn" id="litNext" type="button"></button>
-    <a class="footlink" id="claim" href="/#me" hidden>用 ID 保存进度 ↗</a>
+    <button class="footlink" type="button" id="claim" hidden>用 ID 保存进度</button>
     <small class="lit-left" id="litLeft"></small>
   </div>
 </div>
@@ -86,7 +87,8 @@
     <label id="signature" hidden><input id="signed" type="checkbox"> 在纪念图上显示用户名</label>
     <p class="hint" data-t="done.hint"></p>
     <a class="btn" data-t="done.goMessage" data-t-attr="href:links.messages"></a>
-    <a class="footlink" id="archive" href="/#me">我的足迹 ↗</a>
+    <button class="footlink" type="button" id="saveProgress" hidden>用 ID 保存进度</button>
+    <a class="footlink" id="archive" href="/#me" hidden>回到我的足迹 ↗</a>
     <div class="done-tools">
       <button id="saveImg" type="button" data-t="done.save"></button>
       <button id="closeDone" type="button" data-t="done.close"></button>
@@ -94,10 +96,18 @@
   </div>
 </div>
 
+<dialog id="saveDialog" aria-labelledby="saveTitle">
+  <button type="button" id="cancelSave" aria-label="关闭">×</button>
+  <h2 id="saveTitle">保存打卡进度</h2>
+  <p id="saveCount"></p>
+  <div id="fan-access"></div>
+</dialog>
+
 <script src="/events/hangzhou/water-scene.js?v=glide5"></script>
 <script src="/events/hangzhou/water.js?v=glide6"></script>
 <script src="/fan-api.js?v=2"></script>
+<script src="/fan-access.js?v=1"></script>
 <script src="/events/hangzhou/poster-v1.js?v=2"></script>
-<script src="/events/hangzhou/app.js?v=3"></script>
+<script src="/events/hangzhou/app.js?v=4"></script>
 </body>
 </html>

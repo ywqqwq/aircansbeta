@@ -182,3 +182,23 @@ test('live event metadata maps each spot to a distinct code digest',()=>{
     assert.ok(e.hashes.every(h=>/^[a-f0-9]{64}$/.test(h)));
   }
 });
+
+test('one-field registration saves guest progress, conflicts and typos keep it unclaimed',async t=>{
+  const {request,scan,DB}=setup(t);
+  const taken=await request('register',{id});
+  const guest=await scan(1);
+  const before=guest.json.events;
+  const conflict=await request('register',{id,merge:true},guest.cookie);
+  assert.equal(conflict.status,409);
+  assert.equal(conflict.setCookie,null);
+  assert.equal((await request('login',{id:id+'typo',merge:true},guest.cookie)).status,401);
+  assert.equal((await request('register',{id:id+'missing',merge:true})).status,409);
+  assert.deepEqual((await request('me',null,guest.cookie)).json.events,before);
+  assert.deepEqual((await request('me',null,taken.cookie)).json.events[0].stars,{});
+  const saved=await request('register',{id:id+'unique',merge:true},guest.cookie);
+  assert.equal(saved.status,200);
+  assert.match(saved.json.displayName,/^热气球\d{4}$/);
+  assert.deepEqual(saved.json.events,before);
+  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM fan_profiles').first('n'),2);
+  assert.deepEqual((await request('login',{id:id+'unique'})).json.events,before);
+});

@@ -167,6 +167,7 @@ export async function handleFan(request, env, {local=false,localCodes=[]}={}) {
     }
 
     if (current?.credential) fail(409,'已经登录，请先退出当前账户。');
+    if (!current && body.merge===true) fail(409,'未找到本机的游客进度，请刷新页面再试。');
     if (current && body.merge!==true) fail(409,'本机有新的打卡记录，请刷新后确认合并。');
     const key = await credential(secret,body.id,action==='register');
     let target = await db.prepare('SELECT id,credential,display_name FROM fan_profiles WHERE credential=?').bind(key).first();

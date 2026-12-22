@@ -186,19 +186,61 @@
     return;
   }
 
+  const dialog = $('#saveDialog');
+  let hasProgress = false;
+  function openSave() {
+    if (member || dialog.open) return;
+    $('#saveTitle').textContent = hasProgress ? '保存打卡进度' : '我的足迹';
+    $('#saveCount').textContent = T.sky.title+' · 已点亮 '+litCount()+' / '+SPOTS.length+' 颗星';
+    const input = mountFanAccess($('#fan-access'),{
+      merge:hasProgress,
+      onSuccess(data,action) {
+        dialog.close();
+        clearTimeout(arrivalTimer);
+        hideLit();
+        load(data);
+        render();
+        // A guest may already have opened the unranked poster, or login may
+        // supply the last missing star. Rebuild from the merged server state.
+        if (litCount()===SPOTS.length) {
+          resultUrl = '';
+          showDone();
+        }
+        toast(hasProgress ? '已保存到我的足迹' : action==='register' ? 'ID 已创建' : '登录成功');
+      }
+    });
+    input.autofocus = true;
+    dialog.showModal();
+  }
+  $('#claim').onclick = $('#saveProgress').onclick = openSave;
+  $('#cancelSave').onclick = () => {
+    if (!$('#fan-form')?.hasAttribute('aria-busy')) dialog.close();
+  };
+  dialog.oncancel = e => {
+    if ($('#fan-form')?.hasAttribute('aria-busy')) e.preventDefault();
+  };
+  dialog.onclose = () => {
+    if (!dialog.open) $('#fan-access').replaceChildren();
+  };
+
   function load(data) {
     member = data.member;
+    hasProgress = data.events.some(e=>Object.keys(e.stars).length>0);
     displayName = data.displayName || '';
     const entry = data.events.find(e => e.id === event);
     state = {stars:entry.stars, all:entry.rank};
     const status = $('#sync');
     status.textContent = member ? '进度已同步到我的足迹' : '游客进度仅在本浏览器保留 30 天';
     if (!member) {
-      const link = document.createElement('a');
-      link.href = '/#me'; link.textContent = '用 ID 保存 ↗';
-      status.append(' · ',link);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = hasProgress ? '用 ID 保存进度' : '创建 ID 或登录';
+      button.onclick = openSave;
+      status.append(' · ',button);
     }
-    $('#archive').textContent = member ? '回到我的足迹 ↗' : '用 ID 保存到我的足迹 ↗';
+    $('#archive').hidden = !member;
+    $('#saveProgress').hidden = member;
+    $('#claim').hidden = member;
   }
   try {
     if (code && navigator.cookieEnabled===false) return retry('请先允许浏览器保存 Cookie，再重新打卡。');

@@ -1,6 +1,6 @@
 import { lyricFiles } from '../lyrics-data/files.mjs';
 export const publicFiles = [
-  'footprints.js','footprints.css','fan-api.js',
+  'footprints.js','footprints.css','fan-api.js','fan-access.css','fan-access.js',
   ...['index.html','style.css','content.json','app.js','poster-v1.js','water.js','water-scene.js',
     'assets/bg-blur.jpg','assets/bg.jpg','assets/title.png','assets/water-wash.jpg'].map(file=>'events/hangzhou/'+file),
   'featured-voice.js','voice.html','voice-player.js','letter-voice.js','voice-admin.html','admin/voice.js',

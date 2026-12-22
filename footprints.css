@@ -21,23 +21,16 @@ body[data-route="me"] :is(.submission-bottom,.jelly-companion){display:none}
 .fp-row{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .fp-welcome,.fp-card{border:1px solid #fff9;box-shadow:0 18px 70px -36px #3567805e;border-radius:20px;overflow:hidden;background:linear-gradient(120deg,#effaffee,#fffdf4f2);display:grid}
 .fp-welcome{max-width:410px;padding:34px 36px 20px;margin:auto;display:block}
-.fp-switch{text-align:center;margin-top:8px}
-.fp-switch button{font-size:13px;line-height:44px;color:#285e76}
-.fp-switch button:hover{text-decoration:underline;text-underline-offset:4px}
 #fp-content .fp-merge{margin:0 0 20px}
 #fan-logout{white-space:nowrap}
-#fan-form label,.fp-link,.fp-field button,.fp-download{font-size:13px}
+.fp-link,.fp-field button,.fp-download{font-size:13px}
 .fp-link,.fp-download,.fp-browse a{color:#205877;text-decoration:underline;text-underline-offset:4px;padding:6px 0}
 .fp-field{display:flex;background:#fff;border:1px solid #afcfdc;border-radius:9px;overflow:hidden;margin-top:8px}
 .fp-field:focus-within{outline:2px solid #6aa7c0}
 .fp-field input{min-width:0;width:100%;font:16px system-ui;border:0;background:none;color:var(--deep);padding:13px;outline:0}
 .fp-field button{flex:none;padding:0 14px;color:#285570}
-#me #fan-help{font-size:12px;line-height:1.65;margin:10px 0}
-.fp-ack{display:flex;align-items:center;gap:6px;cursor:pointer}
-.fp-ack input{width:16px;height:16px;accent-color:var(--deep)}
 #me .fp-error{color:#953c2d;font-size:13px}
 .fp-primary{display:inline-block;background:var(--deep);font:16px/46px var(--serif);letter-spacing:.12em;text-align:center;color:white;border-radius:28px;margin-top:14px;padding:0 26px}
-#fan-enter{width:100%}
 .fp-primary:hover{background:#28627f}
 #me button:disabled{opacity:.6}
 .fp-browse,.fp-wait{text-align:center;margin:22px 0;font-size:13px}
@@ -61,7 +54,6 @@ body[data-route="me"] :is(.submission-bottom,.jelly-companion){display:none}
  #me .fp-details p{font-size:12px}.fp-details .fp-primary{font-size:13px;line-height:40px;padding:0 14px;margin-top:5px}
  .fp-download{display:block;margin:6px 0 0}
 }
-#fan-copy{margin-left:14px}
 @media(max-width:720px){
  .fp-complete{display:flex;flex-direction:column;align-items:stretch;padding:18px}
  .fp-complete .fp-thumb{width:min(100%,245px,30svh);height:auto;aspect-ratio:1200/1754;margin:auto;border-radius:8px;box-shadow:0 8px 32px -14px #20466488}
@@ -73,7 +65,6 @@ body[data-route="me"] :is(.submission-bottom,.jelly-companion){display:none}
  .fp-complete .fp-details p{margin:3px 0}
  .fp-complete .fp-primary{margin-top:11px}
 }
-#fan-name-field{margin:16px 0}
 .fp-account .fp-link{white-space:nowrap}
 #fp-content #fan-display{font-size:clamp(20px,3vw,26px);letter-spacing:.05em;overflow-wrap:anywhere}
 #fan-logout{margin-left:auto}

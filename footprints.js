@@ -12,78 +12,17 @@
       ? `<a href="${esc(visited[0].path)}">回到打卡页 ↗</a>`
       : visited.map(e=>`<a href="${esc(e.path)}">${esc(e.title)} ↗</a>`).join('');
     root.innerHTML = `<div class="fp-welcome">
-        ${n?`<p class="fp-merge">已点亮 ${n} 颗星，登录后会并入你的足迹。</p>`:''}
-        <form id="fan-form">
-          <div class="fp-row"><label for="fan-id">私密 ID</label><span><button type="button" class="fp-link" id="fan-random">随机生成</button><button type="button" class="fp-link" id="fan-copy" hidden>复制 ID</button></span></div>
-          <div class="fp-field"><input type="password" id="fan-id" required autocapitalize="none" spellcheck="false" aria-describedby="fan-help"><button type="button" id="fan-show">显示</button></div>
-          <p id="fan-help"></p>
-          <div id="fan-name-field" hidden>
-            <label for="fan-name">用户名（选填，可修改）</label>
-            <div class="fp-field"><input id="fan-name" autocomplete="off" placeholder="留空自动生成，最多 24 个字符"></div>
-          </div>
-          <label class="fp-ack" hidden><input type="checkbox" id="fan-ack">我已保存 ID，知道丢失后无法找回</label>
-          <p class="fp-error" role="alert"></p>
-          <button class="fp-primary" id="fan-enter" type="submit"></button>
-          <div class="fp-switch"><button type="button" data-action="register">第一次来？创建 ID</button><button type="button" data-action="login" hidden>已有 ID？登录</button></div>
-        </form>
+        ${n?`<p class="fp-merge">已点亮 ${n} 颗星，创建 ID 或登录即可保存。</p>`:''}
+        <div id="fan-access"></div>
     </div>${browse?`<div class="fp-browse">${browse}</div>`:''}`;
-    const input = $('#fan-id'), show = $('#fan-show'), ack = $('#fan-ack');
-    const submit = $('#fan-enter'), error = $('.fp-error');
-    let mode;
-    function reveal(on) {
-      input.type = on?'text':'password';
-      show.textContent=on?'隐藏':'显示';
-    }
-    function switchMode(action) {
-      mode=action;
-      const create=mode==='register';
-      root.querySelectorAll('[data-action]').forEach(b=>{ b.hidden=b.dataset.action===mode; });
-      ack.checked=false; ack.required=create;
-      $('.fp-ack').hidden=!create;
-      $('#fan-name-field').hidden=!create;
-      $('#fan-random').hidden=!create;
-      $('#fan-copy').hidden=!create;
-      input.autocomplete=create?'new-password':'current-password';
-      input.placeholder=create?'12～64 个字符，不含空格':'输入你的登录 ID';
-      $('#fan-help').textContent=create?'私密 ID 是唯一登录标识，生成后不可修改，请务必小心保存。':'只需 ID，区分大小写。请勿分享。';
-      submit.textContent=(create?'创建 ID':'登录')+(n?'并合并足迹':'');
-      error.textContent=''; reveal(false);
-    }
-    root.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>switchMode(b.dataset.action));
-    switchMode('login');
-    show.onclick=()=>reveal(input.type==='password');
-    input.oninput=()=>{ ack.checked=false; error.textContent=''; };
-    $('#fan-copy').onclick=async()=>{
-      if (!input.value.trim()) { input.focus();return; }
-      try {
-        await navigator.clipboard.writeText(input.value.trim());
-        $('#fan-copy').textContent='已复制';
-        setTimeout(()=>{ if ($('#fan-copy')) $('#fan-copy').textContent='复制 ID'; },1800);
-      } catch { reveal(true);input.select();error.textContent='请手动复制并妥善保存。'; }
-    };
-    $('#fan-random').onclick=()=>{
-      const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      input.value=Array.from(crypto.getRandomValues(new Uint8Array(20)),b=>alphabet[b%32]).join('');
-      input.oninput(); reveal(true); input.select();
-    };
-    $('#fan-form').onsubmit=async event=>{
-      event.preventDefault();
-      if (submit.disabled) return;
-      const controls=root.querySelectorAll('form button,form input');
-      const targetVersion=version;
-      controls.forEach(el=>el.disabled=true);
-      error.textContent=''; reveal(false);
-      try {
-        const body={id:input.value,merge:n>0};
-        if (mode==='register') body.displayName=$('#fan-name').value;
-        const data = await AirFan.api(mode,body);
-        input.value='';
-        AirFan.changed();
+    const targetVersion=version;
+    mountFanAccess($('#fan-access'),{
+      merge:n>0,
+      onSuccess(data) {
         if (version===targetVersion) gallery(data);
         else refresh();
-      } catch(e) { error.textContent=e.message; }
-      finally { controls.forEach(el=>el.disabled=false); }
-    };
+      }
+    });
   }
 
   function card(e) {
