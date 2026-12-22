@@ -10,7 +10,7 @@ window.mountFanAccess = (host, {merge, onSuccess}) => {
       </div>
       <div class="fan-input">
         <input id="fan-id" type="password" autocomplete="new-password" autocapitalize="none"
-          autocorrect="off" spellcheck="false" required placeholder="12～64 个字符，不含空格"
+          autocorrect="off" spellcheck="false" required placeholder="8～64 个字符，不含空格"
           aria-describedby="fan-help fan-feedback">
         <button type="button" id="fan-show">显示</button>
       </div>

@@ -2,6 +2,9 @@ import { events } from './fan-events.mjs';
 
 const encoder = new TextEncoder();
 const day = 86400;
+const minIdLength = 8;
+const maxIdLength = 64;
+const duplicateId = 'ID已重复';
 const hex = bytes => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2,'0')).join('');
 const random = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 const digest = async text => hex(await crypto.subtle.digest('SHA-256',encoder.encode(text)));
@@ -16,8 +19,10 @@ async function keyed(secret, text) {
 // because there is no public username to look up a per-account salt.
 async function credential(secret, input, creating=false) {
   const id = typeof input === 'string' ? input.trim().normalize('NFC') : '';
-  if ([...id].length < 12 || [...id].length > 64 || /[\s\p{C}]/u.test(id) || new Set(id).size < 5)
-    fail(400,'请用 12～64 个字符，不含空格，避免简单重复。');
+  const length = [...id].length;
+  if (length < minIdLength || length > maxIdLength || /[\s\p{C}]/u.test(id))
+    fail(400,`请用 ${minIdLength}～${maxIdLength} 个字符，不含空格。`);
+  if (new Set(id).size < 5) fail(400,'请避免简单重复，至少使用 5 种不同的字符。');
   const simple = id.toLowerCase().replace(/^(aircans|air|password|qwerty|abcdef)/,'');
   if (creating && (/^(.{1,8})\1+$/iu.test(id) ||
       ['12345678901234567890','098765432109876543210','abcdefghijklmnopqrstuvwxyz','qwertyuiopasdfghjklzxcvbnm']
@@ -61,7 +66,7 @@ async function displayName(db, input, {id, secret, existingKey}) {
     fail(400,'用户名最多 24 个字符，请包含文字或数字。');
   // The ID is private. On rename we only have its derived key to compare.
   if ((id && (name.includes(id) || (compact(id) && plain.includes(compact(id))))) ||
-      (existingKey && length>=12 && !/\s/u.test(name) && new Set(name).size>=5 &&
+      (existingKey && length>=minIdLength && !/\s/u.test(name) && new Set(name).size>=5 &&
        await credential(secret,name)===existingKey))
     fail(400,'请不要把私密 ID 作为用户名。');
   const {results} = await db.prepare('SELECT term,match_mode FROM fan_name_rules WHERE enabled=1').all();
@@ -172,7 +177,7 @@ export async function handleFan(request, env, {local=false,localCodes=[]}={}) {
     const key = await credential(secret,body.id,action==='register');
     let target = await db.prepare('SELECT id,credential,display_name FROM fan_profiles WHERE credential=?').bind(key).first();
     if (action==='register') {
-      if (target) fail(409,'ID 不可用，请换一个或选择登录。');
+      if (target) fail(409,duplicateId);
       const value = await displayName(db,body.displayName,{id:body.id.trim().normalize('NFC')});
       target = {id:crypto.randomUUID(),credential:key,display_name:value};
       ops.push(db.prepare('INSERT INTO fan_profiles(id,credential,display_name,created_at) VALUES (?,?,?,?)').bind(target.id,key,value,seconds));
@@ -198,7 +203,7 @@ export async function handleFan(request, env, {local=false,localCodes=[]}={}) {
     return reply(await snapshot(db,target));
   } catch (err) {
     if (err.status) return reply({error:err.message},err.status);
-    if (/UNIQUE constraint failed: fan_profiles.credential/.test(err.message)) return reply({error:'ID 不可用，请换一个或选择登录。'},409);
+    if (/UNIQUE constraint failed: fan_profiles.credential/.test(err.message)) return reply({error:duplicateId},409);
     return reply({error:'足迹暂时无法同步，请稍后重试。'},503);
   }
 }

@@ -202,3 +202,35 @@ test('one-field registration saves guest progress, conflicts and typos keep it u
   assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM fan_profiles').first('n'),2);
   assert.deepEqual((await request('login',{id:id+'unique'})).json.events,before);
 });
+
+test('eight-character IDs work for signup and login, but stay private on rename',async t=>{
+  const {request}=setup(t);
+  const shortId='星河Loft27';
+  const tooShort=await request('register',{id:shortId.slice(0,-1)});
+  assert.equal(tooShort.status,400);
+  assert.match(tooShort.json.error,/8～64/);
+  for (const bad of ['12345678','abcdabcd','abc de87','A'.repeat(60)+'bcdef'])
+    assert.equal((await request('register',{id:bad})).status,400);
+  const result=await request('register',{id:shortId});
+  assert.equal(result.status,200);
+  assert.equal((await request('login',{id:shortId})).status,200);
+  const duplicate=await request('register',{id:shortId});
+  assert.equal(duplicate.status,409);
+  assert.equal(duplicate.json.error,'ID已重复');
+  assert.equal((await request('name',{displayName:shortId},result.cookie)).status,400);
+  assert.equal((await request('register',{id:'A'.repeat(59)+'bcdef'})).status,200);
+});
+
+test('guest progress follows the same 30-day session across pages and scans',async t=>{
+  const {scan,request,DB}=setup(t);
+  const first=await scan(1);
+  assert.match(first.setCookie,/Max-Age=2592000;/);
+  const second=await scan(2,first.cookie);
+  assert.equal(second.setCookie,null);
+  const saved=await request('me',null,first.cookie);
+  assert.deepEqual(Object.keys(saved.json.events[0].stars),['1','2']);
+  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM fan_checkins').first('n'),1);
+  assert.deepEqual((await request('me')).json.events[0].stars,{});
+  DB.exec('UPDATE fan_sessions SET expires_at=0');
+  assert.deepEqual((await request('me',null,first.cookie)).json.events[0].stars,{});
+});
