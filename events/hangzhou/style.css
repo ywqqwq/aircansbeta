@@ -163,8 +163,6 @@ button:active,a:active{transform:scale(.95);opacity:.7}
 .done-hint{grid-column:1/-1;font:11px/20.4px var(--ui);color:#436682;margin-top:5px;letter-spacing:.05em}
 .done-hint span{display:block}
 .done-hint span+span{color:var(--ink);font-weight:500}
-.done.is-wechat .done-message{grid-column:1/-1}
-.done.is-wechat .done-hint{grid-row:1;line-height:clamp(20.4px,5.95vw,23.8px);color:var(--ink)}
 .has-result .toast{bottom:calc(10px + env(safe-area-inset-bottom))}
 @media(max-width:360px){
   .event-text{padding-left:8px;margin-left:6px}.ria{font-size:24px}
@@ -220,17 +218,14 @@ button:active,a:active{transform:scale(.95);opacity:.7}
 body.night .demo{color:#edf8ff;--line:#cbeaff57}
 body.night .demo>span:first-child{color:#d2e8f8}
 
-/* The archive is only available on the Aircans profile. */
 #sync{font:13px var(--ui);pointer-events:auto}
-#sync button,#archiveRow>*{text-decoration:underline;text-underline-offset:4px}
-#archiveRow{margin:-4px 0;color:var(--blue);font-size:12px}
-#archiveRow>*{min-height:36px;line-height:36px;letter-spacing:.06em}
-#archiveRow:before,#archiveRow:after{display:none}
-.done-inner:has(#archiveRow:not([hidden])){width:min(100%,max(235px,(100 * var(--vh) - 238px - env(safe-area-inset-bottom) - env(safe-area-inset-top)) * .684),555px)}
+#sync button{text-decoration:underline;text-underline-offset:4px}
 @media(max-height:630px),(max-width:360px){
-  .done-inner:has(#archiveRow:not([hidden])) #posterRank{font-size:12px;letter-spacing:.03em;gap:5px;margin:3px 0 0}
-  .done-inner:has(#archiveRow:not([hidden])) #posterRank:before,.done-inner:has(#archiveRow:not([hidden])) #posterRank:after{width:12px}
-  .done-inner:has(#archiveRow:not([hidden])) .done-actions{margin-top:0}
+  #posterRank{font-size:12px;letter-spacing:.03em;gap:5px;margin:6px 0 0}
+  #posterRank:before,#posterRank:after{width:12px}
+  .done-actions{margin-top:0}
 }
+#idForm{position:relative}
+.name-back{position:absolute;top:-6px;right:-6px;width:44px;font:24px var(--ui);color:var(--blue)}
 .id-note{white-space:pre-line;font-size:13px}
 #idForm[aria-busy] button{opacity:.6}

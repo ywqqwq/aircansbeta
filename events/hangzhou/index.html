@@ -15,7 +15,7 @@
 <link rel="preload" as="image" href="/events/hangzhou/assets/reveal-preview.jpg" media="(max-width:760px)" fetchpriority="high">
 <link rel="preload" as="font" href="/events/hangzhou/assets/fonts/airstar-noto-serif-sc.woff2" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/events/hangzhou/fonts.css?v=1">
-<link rel="stylesheet" href="/events/hangzhou/style.css?v=ria26">
+<link rel="stylesheet" href="/events/hangzhou/style.css?v=ria27">
 
 </head>
 <body>
@@ -102,7 +102,8 @@
     <label class="id-label" for="idInput" data-t="idModal.placeholder">输入你的昵称</label>
     <div class="id-field"><span aria-hidden="true">@</span><input aria-describedby="idNote" id="idInput" type="text" maxlength="16" autocapitalize="none" spellcheck="false" enterkeyhint="done"></div>
     <button class="btn lit-btn" type="submit" data-t="idModal.submit"></button>
-    <button class="id-anon" id="cancelName" type="button" data-t="idModal.cancel"></button>
+    <button class="id-anon" id="idAnon" type="button" data-t="idModal.anonymous"></button>
+    <button class="name-back" id="cancelName" type="button" data-t-attr="aria-label:idModal.cancel" title="回到星图">×</button>
   </form>
 </div>
 
@@ -120,9 +121,6 @@
       <span class="result-loading" id="resultLoading" role="status" data-t="done.loading"></span>
     </figure>
     <p class="poster-rank" id="posterRank" hidden></p>
-    <div id="archiveRow" class="poster-rank" hidden>
-      <a id="archive" href="/#me">前往 Aircans · 我的足迹 ↗</a>
-    </div>
     <div class="done-actions">
       <a class="btn done-save" id="saveImg" aria-disabled="true" download>
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/></svg>
@@ -142,6 +140,6 @@
 <script src="/events/hangzhou/ripple.js?v=ria24"></script>
 <script src="/events/hangzhou/water.js?v=ria23"></script>
 <script src="/events/hangzhou/wind-chime.js?v=ria10"></script>
-<script src="/events/hangzhou/app.js?v=ria26"></script>
+<script src="/events/hangzhou/app.js?v=ria27"></script>
 </body>
 </html>

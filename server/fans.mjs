@@ -45,14 +45,15 @@ async function checkRules(db,name) {
   })) fail(400,'这个昵称不可用，请换一个。');
 }
 
-// Allocate once, in the same D1 batch as the scan or guest merge.
-function finish(db, userId, event) {
+// Allocate once, atomically with the final choice of signature.
+function finish(db, userId, event, sourceId=userId) {
   return db.prepare(`UPDATE fan_checkins
     SET rank=(SELECT COALESCE(MAX(rank),0)+1 FROM fan_checkins WHERE event_id=?),
         completed_at=(SELECT MAX(value) FROM json_each(fan_checkins.spots) WHERE key IN (${event.spots.map(()=>'?').join(',')}))
     WHERE user_id=? AND event_id=? AND rank IS NULL AND
+      EXISTS (SELECT 1 FROM fan_checkins WHERE user_id=? AND event_id=? AND rank IS NULL) AND
       (SELECT COUNT(*) FROM json_each(fan_checkins.spots) WHERE key IN (${event.spots.map(()=>'?').join(',')}))=?`)
-    .bind(event.id,...event.spots,userId,event.id,...event.spots,event.spots.length);
+    .bind(event.id,...event.spots,userId,event.id,sourceId,event.id,...event.spots,event.spots.length);
 }
 
 // An event response contains only the current edition. Public history omits scan times.
@@ -66,13 +67,33 @@ async function snapshot(db, profile, edition=null, publicView=false) {
     const row=results.find(r=>r.event_id===id);
     const times=JSON.parse(row?.spots ?? '{}');
     const stars=Object.fromEntries(spots.filter(s=>Object.hasOwn(times,s)).map(s=>[s,publicView ? true : {t:times[s]}]));
-    return {id,title,city,path,open,stars,total:spots.length,posterName:row?.rank ? nickname : null,
+    return {id,title,city,path,open,stars,total:spots.length,posterName:row?.rank ? (nickname ?? '') : null,
       rank:row?.rank ?? null,completed:row?.completed_at ?? null};
   });
   return {nickname,events:publicView ? records.filter(e=>Object.keys(e.stars).length) : records};
 }
 
 const byName = (db,name)=>db.prepare('SELECT id,nickname FROM fan_profiles WHERE nickname=?').bind(name).first();
+
+// Give each anonymous poster its own profile, outside all nickname histories.
+// Only the original live browser session can resolve this edition-specific key.
+async function finishAnonymous(db,current,event,id,seconds) {
+  if (!current) fail(409,'请先在同一浏览器集齐星星。');
+  const placeholders=event.spots.map(()=>'?').join(',');
+  const eligible=`user_id=? AND event_id=? AND rank IS NULL AND
+    (SELECT COUNT(*) FROM json_each(fan_checkins.spots) WHERE key IN (${placeholders}))=?`;
+  const args=[current.id,event.id,...event.spots,event.spots.length];
+  await db.batch([
+    db.prepare(`INSERT INTO fan_profiles(id,created_at)
+      SELECT ?,? WHERE EXISTS (SELECT 1 FROM fan_checkins WHERE ${eligible})
+      ON CONFLICT(id) DO NOTHING`).bind(id,seconds,...args),
+    db.prepare(`UPDATE fan_checkins SET user_id=? WHERE ${eligible}`).bind(id,...args),
+    finish(db,id,event)
+  ]);
+  const result=await snapshot(db,{id},event);
+  if (!result.events[0].rank) fail(409,'请先集齐本场星星。已生成的海报不能改为匿名。');
+  return result;
+}
 
 // Only a browser with a complete, server-verified set of scans may claim a nickname.
 // The whole merge runs in one D1 batch. A consumed guest cannot claim a second name.
@@ -82,19 +103,26 @@ async function claim(db,current,event,name,seconds,hash) {
   if (Object.keys(before.events[0].stars).length!==event.spots.length) fail(409,'请先集齐本场星星。');
   if (current.nickname) {
     if (current.nickname.toLowerCase()!==name.toLowerCase()) fail(409,'昵称已确定，无法修改。');
-    return before;
+    if (before.events[0].rank) return before;
+    await db.batch([finish(db,current.id,event)]);
+    const saved=await snapshot(db,current,event);
+    if (!saved.events[0].rank) fail(409,'海报已在其他页面生成，请刷新星图。');
+    return saved;
   }
   await checkRules(db,name);
   const target=await byName(db,name);
   const id=target?.id ?? crypto.randomUUID();
+  // Recheck eligibility in the write batch in case another tab chose anonymity.
+  const pending='EXISTS (SELECT 1 FROM fan_checkins WHERE user_id=? AND event_id=? AND rank IS NULL)';
+  const pendingArgs=[current.id,event.id];
   const ops=[];
   // Legacy deployments sharing this D1 delete expired profiles with NULL credential.
   // A non-login marker keeps permanent archives out of that cleanup path.
   if (!target) ops.push(db.prepare(`INSERT INTO fan_profiles(id,nickname,credential,created_at)
-    SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM fan_profiles WHERE id=? AND nickname IS NULL)`)
-    .bind(id,name,'archive:'+id,seconds,current.id));
+    SELECT ?,?,?,? WHERE ${pending}`)
+    .bind(id,name,'archive:'+id,seconds,...pendingArgs));
   ops.push(db.prepare(`INSERT INTO fan_checkins(user_id,event_id,spots)
-    SELECT ?,event_id,spots FROM fan_checkins WHERE user_id=? AND rank IS NULL
+    SELECT ?,event_id,spots FROM fan_checkins WHERE user_id=? AND rank IS NULL AND ${pending}
     ON CONFLICT(user_id,event_id) DO UPDATE SET spots=(
       SELECT json_group_object(key,t) FROM (
         SELECT key,MIN(value) AS t FROM (
@@ -102,12 +130,13 @@ async function claim(db,current,event,name,seconds,hash) {
           UNION ALL SELECT key,value FROM json_each(fan_checkins.spots)
         ) GROUP BY key
       )
-    ) WHERE fan_checkins.rank IS NULL`).bind(id,current.id));
-  for (const e of events) ops.push(finish(db,id,e));
+    ) WHERE fan_checkins.rank IS NULL`).bind(id,current.id,...pendingArgs));
+  ops.push(finish(db,id,event,current.id));
   const link=ops.length;
-  ops.push(db.prepare('UPDATE fan_sessions SET user_id=? WHERE digest=? AND user_id=? RETURNING user_id')
-    .bind(id,hash,current.id));
-  ops.push(db.prepare('DELETE FROM fan_profiles WHERE id=? AND nickname IS NULL AND credential IS NULL').bind(current.id));
+  ops.push(db.prepare(`UPDATE fan_sessions SET user_id=? WHERE digest=? AND user_id=? AND ${pending} RETURNING user_id`)
+    .bind(id,hash,current.id,...pendingArgs));
+  ops.push(db.prepare(`DELETE FROM fan_profiles WHERE id=? AND nickname IS NULL AND credential IS NULL AND ${pending}`)
+    .bind(current.id,...pendingArgs));
   const saved=await db.batch(ops);
   if (!saved[link].results.length) fail(409,'进度已在其他页面保存，请刷新星图。');
   return snapshot(db,{id,nickname:target?.nickname ?? name},event);
@@ -146,8 +175,16 @@ export async function handleFan(request, env, {local=false,localCodes=[]}={}) {
     }
     const event=events.find(e=>e.id===body.event);
     if (!event) fail(400,'没有找到这场活动。');
-    if (action==='progress') return reply(await snapshot(db,current,event));
+    const anonymousId=current ? await digest('anonymous/'+event.id+'/'+raw) : null;
+    const anonymous=anonymousId && await db.prepare('SELECT id FROM fan_profiles WHERE id=?').bind(anonymousId).first();
+    if (action==='progress') return reply(await snapshot(db,anonymous || current,event));
     if (action==='claim') {
+      if (body.anonymous===true) {
+        if (body.nickname!=null) fail(400,'请只选择一种署名方式。');
+        if (anonymous) return reply(await snapshot(db,anonymous,event));
+        return reply(await finishAnonymous(db,current,event,anonymousId,seconds));
+      }
+      if (anonymous) fail(409,'已生成匿名海报，不能再添加署名。');
       const nickname=nicknameOf(body.nickname);
       try {
         return reply(await claim(db,current,event,nickname,seconds,hash));
@@ -177,18 +214,23 @@ export async function handleFan(request, env, {local=false,localCodes=[]}={}) {
       if (index<0 && local && event.id==='hangzhou-01') index = localCodes.indexOf(body.code);
       const spot = event.spots[index];
       if (!spot) fail(400,'链接无效，请在现场重新扫码。');
+      if (anonymous) return reply({...await snapshot(db,anonymous,event),spot,added:false});
       const profile = current || {id:crypto.randomUUID()};
       if (!current) ops.push(db.prepare('INSERT INTO fan_profiles(id,created_at) VALUES (?,?)').bind(profile.id,seconds));
       const setCookie = current ? null : await issue(profile.id,30*day);
-      ops.push(db.prepare(`INSERT INTO fan_checkins(user_id,event_id,spots) VALUES(?,?,json_object(?,?))
+      ops.push(db.prepare(`INSERT INTO fan_checkins(user_id,event_id,spots)
+        SELECT ?,?,json_object(?,?) WHERE NOT EXISTS (SELECT 1 FROM fan_profiles WHERE id=?)
         ON CONFLICT(user_id,event_id) DO UPDATE SET spots=json_patch(fan_checkins.spots,excluded.spots)
         WHERE fan_checkins.rank IS NULL AND NOT EXISTS(SELECT 1 FROM json_each(fan_checkins.spots) WHERE key=?) RETURNING user_id`)
-        .bind(profile.id,event.id,spot,now,spot));
+        .bind(profile.id,event.id,spot,now,anonymousId,spot));
       const i = ops.length-1;
-      if (profile.nickname) ops.push(finish(db,profile.id,event));
       const result = await db.batch(ops);
       setCookie?.();
-      return reply({...await snapshot(db,profile,event),spot,added:!!result[i].results.length});
+      const added=!!result[i].results.length;
+      const data=await snapshot(db,profile,event);
+      if (!added && !data.events[0].stars[spot] && anonymousId)
+        return reply({...await snapshot(db,{id:anonymousId},event),spot,added});
+      return reply({...data,spot,added});
     }
 
   } catch (err) {

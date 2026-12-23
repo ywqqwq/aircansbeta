@@ -18,7 +18,7 @@
   };
   let T;
   try {
-    T = await (await fetch(home+'content.json?v=4',{cache:'no-cache'})).json();
+    T = await (await fetch(home+'content.json?v=5',{cache:'no-cache'})).json();
   } catch { return retry('加载失败。'); }
   const posterPreview = DEMO && params.get('preview') === 'poster';
   document.body.classList.toggle('is-demo', DEMO);
@@ -32,7 +32,8 @@
   const byId = Object.fromEntries(SPOTS.map(s => [s.id, s]));
 
   let syncing = !DEMO;
-  // The live poster is available only after the nickname has been saved.
+  // Undefined means undecided. The empty string is a numbered anonymous poster.
+  let linkedName = null;
   let state = posterPreview
     ? {stars:Object.fromEntries(SPOTS.map((spot,i)=>[spot.id,{t:i+1}])),all:null,name:'小云朵'}
     : {stars:{},all:null};
@@ -287,14 +288,15 @@
     if ($('#lit').dataset.done) toResult();
   };
 
-  // ---------- 海报署名：首次集齐后填写一次 ----------
+  // ---------- 海报署名：每场集齐后选择署名或匿名 ----------
   let idDone = null;
   function askName() {
     $('#idNote').textContent = DEMO ? '仅供演示，不会保存到我的足迹。' : T.idModal.note;
     $('#idNote').classList.remove('warn');
-    $('#idInput').value = state.name || '';
+    $('#idInput').value = linkedName || '';
+    $('#idInput').readOnly = !!linkedName;
     const m = $('#idm');
-    dialog(m,true,$('#cancelName'));
+    dialog(m,true,$('#idAnon'));
     fitKeyboard();
     return new Promise(ok => { idDone = ok; });
   }
@@ -323,10 +325,10 @@
     try {
       if (DEMO) {
         const nickname=name.normalize('NFKC');
-        if (!/^[\p{Script=Han}A-Za-z0-9]{2,16}$/u.test(nickname)) throw Error('昵称请用 2～16 个汉字、英文字母或数字。');
+        if (name && !/^[\p{Script=Han}A-Za-z0-9]{2,16}$/u.test(nickname)) throw Error('昵称请用 2～16 个汉字、英文字母或数字。');
         state.name=nickname;
       } else {
-        load(await AirFan.api('claim',{event,nickname:name}));
+        load(await AirFan.api('claim',name ? {event,nickname:name} : {event,anonymous:true}));
         AirFan.changed();
       }
     } catch (err) {
@@ -350,6 +352,10 @@
     $('#idInput').blur();
     setName(name);
   };
+  $('#idAnon').onclick = () => {
+    $('#idInput').blur();
+    setName('');
+  };
   $('#cancelName').onclick = cancelName;
 
   async function toResult() {
@@ -359,8 +365,6 @@
 
 
   const done = $('#done');
-  done.classList.toggle('is-wechat', wechat);
-  $('#saveImg').hidden = wechat;
 
   let resultUrl = '', renderId = 0;
   const saveLink = $('#saveImg');
@@ -371,7 +375,7 @@
       image.hidden = true;
       image.removeAttribute('src');
     }
-    $('#archiveRow').hidden = $('#doneHint').hidden = $('#posterRank').hidden = true;
+    $('#doneHint').hidden = $('#posterRank').hidden = true;
     $('#resultLoading').hidden = false;
     saveLink.removeAttribute('href');
     saveLink.setAttribute('aria-disabled','true');
@@ -395,7 +399,6 @@
       const result = $('#resultImg'), backing = $('#doneBackdrop');
       $('#posterRank').textContent = credit.copy;
       $('#posterRank').hidden = !credit.serial;
-      $('#archiveRow').hidden = DEMO;
       result.alt = [T.a11y.resultImg,state.name && T.result.idPrefix+state.name,credit.serial].filter(Boolean).join('，');
       result.src = backing.src = resultUrl;
       result.hidden = backing.hidden = $('#doneHint').hidden = false;
@@ -424,7 +427,10 @@
     }
   });
   $('#viewResult').onclick = toResult;
-  saveLink.onclick = () => { if (resultUrl) toast(T.toast.saveHint); };
+  saveLink.onclick = e => {
+    if (!resultUrl || wechat) e.preventDefault();
+    if (resultUrl) toast(wechat ? T.toast.wechatSave : T.toast.saveHint);
+  };
 
   // 演示模式：网址加 ?demo=1 显示底部模拟按钮，仅在当前页面模拟
   if (DEMO) {
@@ -448,6 +454,7 @@
 
   function load(data) {
     const entry = data.events.find(e => e.id === event);
+    linkedName = data.nickname;
     state = {stars:entry.stars, all:entry.rank, name:entry.posterName ?? undefined};
   }
   try {

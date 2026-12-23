@@ -25,13 +25,13 @@
     const title=esc(e.title);
     const date=e.completed ? new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',dateStyle:'long'}).format(e.completed) : '';
     const pending=count(e)===e.total;
-    const status=finished ? date+' · 第 '+e.rank+' 位集齐' : pending ? '已集齐星星，填写昵称即可生成海报。'
+    const status=finished ? date+' · 第 '+e.rank+' 位集齐' : pending ? '已集齐星星，可以生成纪念海报。'
       : e.open ? '还差 '+(e.total-count(e))+' 站，继续点亮星图。' : '留住这一站的回忆';
     return `<article class="fp-card ${finished?'fp-complete':''}" data-event="${esc(e.id)}">
       <div class="fp-thumb">
         <img alt="${title}" src="${path}assets/${finished?'bg':'water-wash'}.jpg">
       </div>
-      <div class="fp-details"><div class="fp-label">${finished?'已集齐':pending?'待署名':e.open?'正在集星':'活动已结束'}</div>
+      <div class="fp-details"><div class="fp-label">${finished?'已集齐':pending?'待生成':e.open?'正在集星':'活动已结束'}</div>
         <h2>${title}</h2>
         <p class="fp-progress">${Array.from({length:e.total},(_,i)=>'<i class="'+(i<count(e)?'on':'')+'">✦</i>').join('')} <strong>${count(e)} / ${e.total}</strong></p>
         <p>${status}</p>

@@ -232,3 +232,67 @@ test('clearing test rows in a disposable database resets ranks, not rules or uni
   assert.equal((await claim('新昵称',fresh)).json.events[0].rank,1);
   assert.throws(()=>DB.exec("INSERT INTO fan_profiles(id,nickname,created_at) VALUES('another','新昵称',1)"),/UNIQUE/);
 });
+
+test('anonymous completion requires all scans, is stable, and uses the shared numbering sequence',async t=>{
+  const {request,claim,collect,scan,DB}=setup(t);
+  const anon=cookie=>request('claim',{event,anonymous:true},cookie);
+  assert.equal((await anon()).status,409);
+  const {cookie}=await scan(2);
+  assert.equal((await anon(cookie)).status,409);
+  await scan(1,cookie);
+  await scan(3,cookie);
+  assert.equal((await request('claim',{event,anonymous:true,nickname:'同名'},cookie)).status,400);
+  const [one,two]=await Promise.all([anon(cookie),anon(cookie)]);
+  assert.equal(one.status,200);
+  assert.deepEqual(two.json,one.json);
+  assert.equal(one.json.nickname,null);
+  const [poster]=one.json.events;
+  assert.equal(poster.posterName,'');
+  assert.equal(poster.rank,1);
+  assert.equal(poster.completed,poster.stars['3'].t);
+  assert.deepEqual((await request('progress',{event},cookie)).json,one.json);
+  assert.deepEqual((await request('me',null,cookie)).json.events[0].stars,{});
+  const duplicate=await scan(3,cookie);
+  assert.equal(duplicate.json.added,false);
+  assert.deepEqual(duplicate.json.events,[poster]);
+  assert.equal((await request('scan',{event,code:'0000000000000000'},cookie)).status,400);
+  assert.equal((await claim('改署名',cookie)).status,409);
+  const other=await collect();
+  assert.equal((await claim('另一人',other)).json.events[0].rank,2);
+  assert.equal((await anon(other)).status,409);
+  const third=await anon(await collect());
+  assert.equal(third.json.events[0].rank,3);
+  DB.exec('UPDATE fan_sessions SET expires_at=0');
+  assert.equal((await anon(await collect())).json.events[0].rank,4);
+  assert.equal(await DB.prepare('SELECT COUNT(*) n FROM fan_checkins WHERE rank IS NOT NULL').first('n'),4);
+});
+
+test('anonymous editions stay out of nickname archives before and after signing in other cities',async t=>{
+  const {request,collect}=setup(t);
+  const cookie=await collect();
+  const anon=(event)=>request('claim',{event,anonymous:true},cookie);
+  const first=await anon(event);
+  for (const id of ['cd','sz']) {
+    events.push({...events[0],id,city:id,spots:['x'],hashes:[digest('secondTestKey001')]});
+    t.after(()=>events.pop());
+    const scanned=await request('scan',{event:id,code:'secondTestKey001'},cookie);
+    assert.equal(scanned.json.events[0].rank,null);
+    const res=id==='cd' ? await request('claim',{event:id,nickname:'星光'},cookie) : await anon(id);
+    assert.equal(res.status,200);
+    assert.equal(res.json.events[0].rank,1);
+    assert.equal(res.json.events[0].posterName,id==='cd'?'星光':'');
+  }
+  const records=await request('history',{nickname:'星光'});
+  assert.deepEqual(records.json.events.map(e=>e.id),['cd']);
+  assert.deepEqual((await request('progress',{event},cookie)).json,first.json);
+  assert.equal((await request('progress',{event:'sz'},cookie)).json.events[0].posterName,'');
+});
+
+test('competing named and anonymous choices cannot duplicate a completed poster',async t=>{
+  const {request,claim,collect,DB}=setup(t);
+  const cookie=await collect();
+  const result=await Promise.all([claim('同行',cookie),request('claim',{event,anonymous:true},cookie)]);
+  assert.deepEqual(result.map(e=>e.status).sort(),[200,409]);
+  assert.equal(await DB.prepare('SELECT COUNT(*) n FROM fan_checkins').first('n'),1);
+  assert.deepEqual((await request('progress',{event},cookie)).json,result.find(e=>e.status===200).json);
+});
