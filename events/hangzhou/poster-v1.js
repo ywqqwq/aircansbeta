@@ -83,10 +83,10 @@ window.hangzhouPoster = (() => {
   }
 
   // Use the artwork's own dimensions. Coordinates below are in the original 1080-wide layout.
-  async function makeResult(T, all, name) {
+  async function makeResult(T, all, name, {demo=false}={}) {
     const {number, serial} = posterCredit(T,all);
     const {headerLead, headerTrail} = T.sky;
-    const caption = headerLead + headerTrail + serial;
+    const caption = headerLead + headerTrail + serial + (demo ? '仅供测试' : '');
     const [img, signature] = await Promise.all([
       loadImg(ART).catch(() => loadImg(JPEG)), loadImg(LETTERING),
       document.fonts?.load('400 32px ' + SERIF, caption + (name || '')).catch(() => {}),
@@ -141,6 +141,20 @@ window.hangzhouPoster = (() => {
         next+=56;
       }
       posterText(ctx,id,next,base-4,{size:40,width:666-next});
+    }
+
+    // Stamp the JPEG itself so downloads and long-press saves keep the label.
+    if (demo) {
+      ctx.save();
+      ctx.translate(W/2,H*.57);
+      ctx.rotate(-Math.PI/12);
+      ctx.fillStyle = 'rgba(247,253,255,.78)';
+      ctx.fillRect(-260,-74,520,148);
+      ctx.strokeStyle = resultBlue;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(-251,-65,502,130);
+      posterText(ctx,'仅供测试',0,32,{align:'center',size:88,weight:600,tracking:.18});
+      ctx.restore();
     }
 
     return new Promise((resolve,reject) =>

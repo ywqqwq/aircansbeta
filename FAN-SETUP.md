@@ -7,7 +7,7 @@
 - Preview 和 Production 绑定同一 `FAN_DB` 时，测试和正式环境读写同一份数据。新版本不再使用私密 ID，旧版本下线前保留 `FAN_ID_SECRET`。寄语、语音和管理后台使用原有绑定。
 - **空库**先执行[四表初始化脚本](setup/fan-database.sql)，再执行[昵称升级脚本](setup/fan-nickname.sql)。**已有四张表**先运行 `PRAGMA table_info(fan_profiles)`，只有缺少 `nickname` 时才执行昵称升级脚本。已执行过的库不用重复执行或安装触发器。通过 `PRAGMA index_list(fan_profiles)` 确认存在唯一索引 `fan_nickname_unique`。
 - 构建命令沿用 `node scripts/prepare-site.mjs`，输出目录为 `.site`。Pages Functions 从根目录的 `functions/` 构建。勿发布仓库根目录、密钥或 `.letters-local/`。请只对可信分支开放可访问共享库的预览构建。
-- [个人主页](https://fan-test.aircansbeta.pages.dev/#me) 和正式站共享数据，两个域名需分别登录。预览的真实扫码会影响正式记录和名次。仅看画面可用[杭州演示](https://fan-test.aircansbeta.pages.dev/events/hangzhou/?demo=1)，不会读写歌迷库。
+- [个人主页](https://fan-test.aircansbeta.pages.dev/#me) 和正式站共享数据，两个域名的浏览器会话各自独立。预览的真实扫码会影响正式记录和名次。仅看画面可用[杭州演示](https://fan-test.aircansbeta.pages.dev/events/hangzhou/?demo=1)，不会读写歌迷库。仅在 `fan-test.aircansbeta.pages.dev` 和本机回环地址带 `?demo=1` 时启用演示。演示页隐藏领礼物说明，导出的 JPEG 带「仅供测试」水印。正式域名及其他部署域名忽略演示参数。
 - 杭州三站沿用参考版的花墙、互动板和痛店合照框，发布前请核对 `events/hangzhou/content.json` 的 `place` 和 `guide.gift` 领礼物说明。固定链接可被转发，仅用于纪念。旧独立站记录不会自动迁移。
 
 ## 杭州短链接

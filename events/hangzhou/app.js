@@ -1,7 +1,9 @@
 (async () => {
   const $ = s => document.querySelector(s);
   const params = new URLSearchParams(location.search);
-  const DEMO = params.has('demo');
+  // Only the dedicated preview alias and local development may simulate scans.
+  const demoHosts = ['fan-test.aircansbeta.pages.dev','localhost','127.0.0.1','[::1]'];
+  const DEMO = demoHosts.includes(location.hostname) && params.get('demo') === '1';
   const event = 'hangzhou-01';
   const home = '/events/hangzhou/';
   const scanPath = home + 's/';
@@ -22,6 +24,7 @@
   } catch { return retry('加载失败。'); }
   const posterPreview = DEMO && params.get('preview') === 'poster';
   document.body.classList.toggle('is-demo', DEMO);
+  if (DEMO) document.querySelectorAll('[data-t="guide.gift"]').forEach(el => el.remove());
   const {loadImg, posterCredit, makeResult} = window.hangzhouPoster;
   const SPOTS = T.spots;
   const ART = home+'assets/illustration-revealed.webp';
@@ -49,7 +52,7 @@
     const [attr, path] = pair.split(':');
     el.setAttribute(attr, pick(path) ?? '');
   }));
-  $('#demoSpots').innerHTML = SPOTS.map(s => `<button data-spot="${esc(s.id)}">${esc(s.name)}</button>`).join('');
+  if (DEMO) $('#demoSpots').innerHTML = SPOTS.map(s => `<button data-spot="${esc(s.id)}">${esc(s.name)}</button>`).join('');
 
   if (!DEMO) $('#hint').textContent = T.sky.hint;
   $('#stars').innerHTML = `
@@ -390,16 +393,16 @@
     try {
       const rank = DEMO ? T.demo.posterRank : state.all;
       const credit = posterCredit(T,rank);
-      const blob = await makeResult(T,rank,state.name);
+      const blob = await makeResult(T,rank,state.name,{demo:DEMO});
       if (ticket!==renderId) return;
       resultUrl = URL.createObjectURL(blob);
       saveLink.href = resultUrl;
-      saveLink.download = T.result.fileName;
+      saveLink.download = (DEMO ? '仅供测试-' : '') + T.result.fileName;
       saveLink.removeAttribute('aria-disabled');
       const result = $('#resultImg'), backing = $('#doneBackdrop');
       $('#posterRank').textContent = credit.copy;
       $('#posterRank').hidden = !credit.serial;
-      result.alt = [T.a11y.resultImg,state.name && T.result.idPrefix+state.name,credit.serial].filter(Boolean).join('，');
+      result.alt = [DEMO && '仅供测试',T.a11y.resultImg,state.name && T.result.idPrefix+state.name,credit.serial].filter(Boolean).join('，');
       result.src = backing.src = resultUrl;
       result.hidden = backing.hidden = $('#doneHint').hidden = false;
       loading.hidden = true;
