@@ -65,10 +65,6 @@ body[data-route="me"] :is(.submission-bottom,.jelly-companion){display:none}
 
 @media(max-width:480px){.fp-account{gap:10px}.fp-account .fp-link{font-size:12px}}
 
-.fp-stats{display:flex;align-items:center;flex-wrap:wrap;row-gap:3px}
-.fp-stats span{white-space:nowrap}
-.fp-stats span+span::before{content:"·";margin:0 clamp(7px,3.2vw,15px)}
-@media(max-width:380px){#fp-content .fp-stats{font-size:13px}}
 #fp-switch{min-height:44px}
 #fp-switcher{inset:0;margin:auto;width:min(380px,calc(100vw - 36px));height:fit-content;max-height:90vh;max-height:90dvh;padding:0;border:1px solid #ffffffdf;border-radius:22px;background:linear-gradient(135deg,#f0fbff,#fffef7);box-shadow:0 20px 70px -16px #143c5466;text-align:center}
 #fp-switcher::backdrop{background:#12364b52;backdrop-filter:blur(4px)}

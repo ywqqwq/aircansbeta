@@ -157,13 +157,12 @@
     releasePosters();
     const mine=events.filter(count).sort((a,b)=>Number(complete(a))-Number(complete(b)) || b.completed-a.completed);
     const cities=new Set(mine.map(e=>e.city)).size;
-    const total=mine.reduce((n,e)=>n+count(e),0);
     root.innerHTML=`<div class="fp-gallery">
       <div class="fp-row fp-account">
         <h2 id="fan-display">${nickname?'@'+esc(nickname):mine.length?'本机打卡进度':'我的足迹'}</h2>
         <button class="fp-link" id="fp-switch" aria-haspopup="dialog" aria-controls="fp-switcher">切换打卡人</button>
       </div>
-      <p class="fp-stats"><span>走过 ${cities} 座城市</span><span>集齐 ${mine.filter(complete).length} 场</span><span>点亮 ${total} 颗星</span></p>
+      <p class="fp-stats">走过 ${cities} 座城市</p>
       <dialog id="fp-switcher" aria-labelledby="fp-switch-title">
         <form id="fp-switch-form" autocomplete="off">
           <h2 id="fp-switch-title">切换打卡人</h2>

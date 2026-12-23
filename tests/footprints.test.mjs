@@ -47,7 +47,7 @@ test('empty nickname history is remembered read-only and can return to local pro
   assert.deepEqual(first.calls,['me','history']);
   const reopened=await profile(history,storage);
   assert.match(reopened.root.innerHTML,/@海风/);
-  assert.match(reopened.root.innerHTML,/走过 0 座城市.*集齐 0 场.*点亮 0 颗星/);
+  assert.match(reopened.root.innerHTML,/<p class="fp-stats">走过 0 座城市<\/p>/);
   assert.doesNotMatch(reopened.root.innerHTML,/class="fp-card/);
   reopened.node('#fp-switch').onclick();
   reopened.node('#fp-local').onclick();
@@ -71,4 +71,17 @@ test('failed or cancelled nickname lookups do not replace the current view',asyn
   await pending;
   assert.match(page.root.innerHTML,/@晴天/);
   assert.equal(page.node('#fp-switcher').open,true);
+});
+
+test('the summary counts distinct visited cities while cards keep individual progress',async()=>{
+  const events=['杭州','杭州','成都','重庆'].map((city,i)=>({
+    city,id:'event-'+i,title:city+'站',path:'/events/',open:true,total:3,
+    stars:i===3?{}:i===0?{1:true,2:true,3:true}:{1:true},rank:i===0?1:null
+  }));
+  const page=await profile(nickname=>({nickname,events}));
+  await page.switchTo('海风');
+  assert.match(page.root.innerHTML,/<p class="fp-stats">走过 2 座城市<\/p>/);
+  assert.equal(page.root.innerHTML.match(/data-event=/g).length,3);
+  assert.match(page.root.innerHTML,/<strong>3 \/ 3<\/strong>/);
+  assert.match(page.root.innerHTML,/<strong>1 \/ 3<\/strong>/);
 });
