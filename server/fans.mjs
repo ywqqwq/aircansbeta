@@ -46,14 +46,15 @@ async function checkRules(db,name) {
 }
 
 // Allocate once, atomically with the final choice of signature.
-function finish(db, userId, event, sourceId=userId) {
+const linked='EXISTS (SELECT 1 FROM fan_sessions WHERE digest=? AND user_id=?)';
+function finish(db, userId, event, sessionHash=null) {
   return db.prepare(`UPDATE fan_checkins
     SET rank=(SELECT COALESCE(MAX(rank),0)+1 FROM fan_checkins WHERE event_id=?),
         completed_at=(SELECT MAX(value) FROM json_each(fan_checkins.spots) WHERE key IN (${event.spots.map(()=>'?').join(',')}))
     WHERE user_id=? AND event_id=? AND rank IS NULL AND
-      EXISTS (SELECT 1 FROM fan_checkins WHERE user_id=? AND event_id=? AND rank IS NULL) AND
+      (? IS NULL OR ${linked}) AND
       (SELECT COUNT(*) FROM json_each(fan_checkins.spots) WHERE key IN (${event.spots.map(()=>'?').join(',')}))=?`)
-    .bind(event.id,...event.spots,userId,event.id,sourceId,event.id,...event.spots,event.spots.length);
+    .bind(event.id,...event.spots,userId,event.id,sessionHash,sessionHash,userId,...event.spots,event.spots.length);
 }
 
 // An event response contains only the current edition. Public history omits scan times.
@@ -121,8 +122,17 @@ async function claim(db,current,event,name,seconds,hash) {
   if (!target) ops.push(db.prepare(`INSERT INTO fan_profiles(id,nickname,credential,created_at)
     SELECT ?,?,?,? WHERE ${pending}`)
     .bind(id,name,'archive:'+id,seconds,...pendingArgs));
+  // Reserve the nickname for this edition inside the same batch as numbering.
+  // A conflicting browser must keep its guest session and all its scans.
+  const link=ops.length;
+  ops.push(db.prepare(`UPDATE fan_sessions SET user_id=?
+    WHERE digest=? AND user_id=? AND ${pending}
+      AND NOT EXISTS (SELECT 1 FROM fan_checkins WHERE user_id=? AND event_id=? AND rank IS NOT NULL)
+    RETURNING user_id`).bind(id,hash,current.id,...pendingArgs,id,event.id));
   ops.push(db.prepare(`INSERT INTO fan_checkins(user_id,event_id,spots)
-    SELECT ?,event_id,spots FROM fan_checkins WHERE user_id=? AND rank IS NULL AND ${pending}
+    SELECT ?,event_id,spots FROM fan_checkins WHERE user_id=? AND rank IS NULL AND ${linked}
+      AND NOT EXISTS (SELECT 1 FROM fan_checkins AS archived
+        WHERE archived.user_id=? AND archived.event_id=fan_checkins.event_id AND archived.rank IS NOT NULL)
     ON CONFLICT(user_id,event_id) DO UPDATE SET spots=(
       SELECT json_group_object(key,t) FROM (
         SELECT key,MIN(value) AS t FROM (
@@ -130,15 +140,16 @@ async function claim(db,current,event,name,seconds,hash) {
           UNION ALL SELECT key,value FROM json_each(fan_checkins.spots)
         ) GROUP BY key
       )
-    ) WHERE fan_checkins.rank IS NULL`).bind(id,current.id,...pendingArgs));
-  ops.push(finish(db,id,event,current.id));
-  const link=ops.length;
-  ops.push(db.prepare(`UPDATE fan_sessions SET user_id=? WHERE digest=? AND user_id=? AND ${pending} RETURNING user_id`)
-    .bind(id,hash,current.id,...pendingArgs));
-  ops.push(db.prepare(`DELETE FROM fan_profiles WHERE id=? AND nickname IS NULL AND credential IS NULL AND ${pending}`)
-    .bind(current.id,...pendingArgs));
+    ) WHERE fan_checkins.rank IS NULL`).bind(id,current.id,hash,id,id));
+  ops.push(finish(db,id,event,hash));
+  ops.push(db.prepare(`DELETE FROM fan_profiles WHERE id=? AND nickname IS NULL AND credential IS NULL AND ${linked}`)
+    .bind(current.id,hash,id));
   const saved=await db.batch(ops);
-  if (!saved[link].results.length) fail(409,'进度已在其他页面保存，请刷新星图。');
+  if (!saved[link].results.length) {
+    if (await db.prepare('SELECT 1 FROM fan_checkins WHERE user_id=? AND event_id=? AND rank IS NOT NULL')
+      .bind(id,event.id).first()) fail(409,`该昵称已在${event.city}站生成过纪念海报，请换一个昵称。`);
+    fail(409,'进度已在其他页面保存，请刷新星图。');
+  }
   return snapshot(db,{id,nickname:target?.nickname ?? name},event);
 }
 

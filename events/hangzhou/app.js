@@ -20,7 +20,7 @@
   };
   let T;
   try {
-    T = await (await fetch(home+'content.json?v=5',{cache:'no-cache'})).json();
+    T = await (await fetch(home+'content.json?v=6',{cache:'no-cache'})).json();
   } catch { return retry('加载失败。'); }
   const posterPreview = DEMO && params.get('preview') === 'poster';
   document.body.classList.toggle('is-demo', DEMO);
@@ -293,9 +293,15 @@
 
   // ---------- 海报署名：每场集齐后选择署名或匿名 ----------
   let idDone = null;
-  function askName() {
+  function resetNameNote() {
     $('#idNote').textContent = DEMO ? '仅供演示，不会保存到我的足迹。' : T.idModal.note;
     $('#idNote').classList.remove('warn');
+  }
+  $('#idInput').oninput = () => {
+    if ($('#idNote').classList.contains('warn')) resetNameNote();
+  };
+  function askName() {
+    resetNameNote();
     $('#idInput').value = linkedName || '';
     $('#idInput').readOnly = !!linkedName;
     const m = $('#idm');

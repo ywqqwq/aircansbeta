@@ -173,17 +173,54 @@ test('cross-city nickname association only returns this edition to the event',as
   assert.deepEqual(closed.json.events[1],{...history.json.events[1],open:false});
 });
 
-test('concurrent repeated and case-varied claims preserve the first archived poster',async t=>{
-  const {claim,collect,DB}=setup(t);
+const taken='该昵称已在杭州站生成过纪念海报，请换一个昵称。';
+
+test('concurrent case-varied claims keep the losing browser independent and able to rename',async t=>{
+  const {claim,collect,DB,request}=setup(t);
   const a=await collect(),b=await collect();
   const saved=await Promise.all([claim('Hello88',a),claim('hello88',b)]);
-  assert.deepEqual(saved.map(x=>x.status),[200,200]);
-  assert.deepEqual(saved[0].json,saved[1].json);
-  const replay=await claim('HELLO88',await collect());
-  assert.deepEqual(replay.json,saved[0].json);
-  const next=await claim('另一人',await collect());
+  assert.deepEqual(saved.map(x=>x.status).sort(),[200,409]);
+  const winner=saved.findIndex(r=>r.status===200);
+  const other=[b,a][winner];
+  assert.equal(saved[winner].json.events[0].rank,1);
+  assert.deepEqual(saved[1-winner].json,{error:taken});
+  const retry=await claim('＠ＨＥＬＬＯ８８',other);
+  assert.equal(retry.status,409);
+  assert.deepEqual(retry.json,{error:taken});
+  const progress=(await request('progress',{event},other)).json;
+  assert.equal(progress.nickname,null);
+  assert.equal(progress.events[0].rank,null);
+  assert.equal(Object.keys(progress.events[0].stars).length,3);
+  const next=await claim('另一人',other);
   assert.equal(next.json.events[0].rank,2);
+  assert.deepEqual((await request('progress',{event},[a,b][winner])).json,saved[winner].json);
   assert.equal(await DB.prepare('SELECT COUNT(*) n FROM fan_checkins').first('n'),2);
+});
+
+test('two guests targeting an existing nickname can only claim this edition once, loser can stay anonymous',async t=>{
+  const {DB,claim,collect,request}=setup(t);
+  DB.exec("INSERT INTO fan_profiles(id,nickname,created_at) VALUES('existing','星光',1)");
+  const guests=await Promise.all([collect(),collect()]);
+  const results=await Promise.all(guests.map(cookie=>claim('星光',cookie)));
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+  const loser=results.findIndex(r=>r.status===409);
+  assert.deepEqual(results[loser].json,{error:taken});
+  const anon=await request('claim',{event,anonymous:true},guests[loser]);
+  assert.equal(anon.json.events[0].rank,2);
+  assert.equal(anon.json.events[0].posterName,'');
+  assert.equal((await request('history',{nickname:'星光'})).json.events[0].rank,1);
+});
+
+test('mixed concurrent claims share unique ranks and the schema rejects duplicate ranks',async t=>{
+  const {DB,claim,collect,request}=setup(t);
+  const guests=await Promise.all(Array.from({length:50},()=>collect()));
+  const results=await Promise.all(guests.map((cookie,i)=>i%2
+    ? claim('星光'+i,cookie)
+    : request('claim',{event,anonymous:true},cookie)));
+  assert.ok(results.every(r=>r.status===200));
+  assert.deepEqual(results.map(r=>r.json.events[0].rank).sort((a,b)=>a-b),guests.map((_,i)=>i+1));
+  assert.throws(()=>DB.exec("UPDATE fan_checkins SET rank=1 WHERE rank=2"),
+    /UNIQUE constraint failed: fan_checkins.event_id, fan_checkins.rank/);
 });
 
 test('racing claims on one visitor cannot re-use scans for a second nickname',async t=>{
