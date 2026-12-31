@@ -318,6 +318,16 @@ function scrollRoute(){
  if(routeTarget?.isConnected)routeTarget.scrollIntoView({block:'start',behavior:'instant'});
  else window.scrollTo({top:scrollPositions.get(routeKey)||0,behavior:'instant'});
 }
+// Bring a deep-linked section into view without moving the page vertically.
+function revealCurrentTab(){
+ const tabs=$('.main-tabs');
+ const active=tabs.querySelector('[aria-current="page"]');
+ if(!active || tabs.scrollWidth<=tabs.clientWidth)return;
+ const item=active.getBoundingClientRect(), bar=tabs.getBoundingClientRect();
+ const inset=parseFloat(getComputedStyle(tabs).paddingLeft);
+ if(item.left<bar.left+inset)tabs.scrollLeft+=item.left-bar.left-inset;
+ else if(item.right>bar.right-inset)tabs.scrollLeft+=item.right-bar.right+inset;
+}
 function renderRoute(){
  if(routeKey)scrollPositions.set(routeKey,window.scrollY);
  routeTarget=null;
@@ -365,6 +375,7 @@ function renderRoute(){
  $('#journeyCover').hidden=page==='messages'||page==='me';
  document.body.dataset.route=page;document.title=page==='home'?pageTitles.home:`${pageTitles[page]} · 艾热 AIR`;
  document.querySelectorAll('.nav a').forEach(link=>{if(link.getAttribute('href')==='#'+page)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current')});
+ revealCurrentTab();
  if(page==='me'){
   const collection=requestedChapter==='saved';
   $('#profile-saved').hidden=!collection;
@@ -385,4 +396,4 @@ window.addEventListener('hashchange',renderRoute);
 renderTree();renderFilters();renderStories();updateCount();renderRoute();updateMotion();
 // Hash routes should open at the cover, rather than jump to the section's anchor.
 window.addEventListener('load',()=>requestAnimationFrame(scrollRoute));
-document.querySelectorAll('.nav a').forEach(link=>link.addEventListener('click',event=>{if(link.hash===location.hash){event.preventDefault();window.scrollTo({top:0,behavior:'instant'})}}));
+document.querySelectorAll('.nav a[href^="#"]').forEach(link=>link.addEventListener('click',event=>{if(link.hash===location.hash){event.preventDefault();window.scrollTo({top:0,behavior:'instant'})}}));
